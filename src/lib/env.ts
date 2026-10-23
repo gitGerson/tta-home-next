@@ -44,6 +44,20 @@ const envSchema = z.object({
   WS_PORT: z.coerce.number().default(4001),
   NEXT_PUBLIC_WS_URL: z.string().default("ws://localhost:4001"),
 
+  // LDAP Configuration
+  LDAP_CONNECTION: z.string().default("default"),
+  LDAP_LOGGING: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
+  LDAP_CACHE: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
+  LDAP_HOST: z.string().default("127.0.0.1"),
+  LDAP_PORT: z.coerce.number().default(389),
+  LDAP_USERNAME: z.string().optional().default(""),
+  LDAP_PASSWORD: z.string().optional().default(""),
+  LDAP_BASE_DN: z.string().default("dc=local,dc=com"),
+  LDAP_TIMEOUT: z.coerce.number().default(5),
+  LDAP_SSL: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
+  LDAP_TLS: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
+  LDAP_SASL: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
+
   // Optional External Integrations (validated only when supplied)
   QONTAK_API_BASE_URL: z.string().url().optional(),
   QONTAK_API_TOKEN: z.string().optional(),
