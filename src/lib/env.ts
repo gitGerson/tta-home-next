@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+const envSchema = z.object({
+  // Application
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  APP_NAME: z.string().default("TongTji-CRM"),
+  APP_ENV: z.string().default("local"),
+  APP_DEBUG: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
+  APP_URL: z.string().url().default("http://localhost:3000"),
+  SESSION_SECRET: z.string().min(16).default("dev-session-secret-change-in-production"),
+
+  // Database
+  DB_CONNECTION: z.string().default("mysql"),
+  DB_HOST: z.string().default("127.0.0.1"),
+  DB_PORT: z.coerce.number().default(3306),
+  DB_DATABASE: z.string().default("tta_crm"),
+  DB_USERNAME: z.string().default("root"),
+  DB_PASSWORD: z.string().default(""),
+  DB_CHARSET: z.string().default("utf8mb4"),
+  DATABASE_URL: z.string().min(1).default("mysql://root:@127.0.0.1:3306/tta_crm?charset=utf8mb4"),
+
+  // Redis & Queues
+  REDIS_CLIENT: z.string().default("ioredis"),
+  REDIS_HOST: z.string().default("127.0.0.1"),
+  REDIS_PORT: z.coerce.number().default(6379),
+  REDIS_PASSWORD: z.string().optional().default(""),
+  REDIS_DB: z.coerce.number().default(0),
+  REDIS_PREFIX: z.string().default("ttacrm:cache:"),
+  QUEUE_REDIS_PREFIX: z.string().default("ttacrm:queue:"),
+  QUEUE_CONCURRENCY: z.coerce.number().default(5),
+
+  // S3 / MinIO Storage
+  AWS_ACCESS_KEY_ID: z.string().optional().default(""),
+  AWS_SECRET_ACCESS_KEY: z.string().optional().default(""),
+  AWS_DEFAULT_REGION: z.string().default("us-east-1"),
+  AWS_BUCKET: z.string().default("tta-crm-attachments"),
+  AWS_ENDPOINT: z.string().optional().default("http://127.0.0.1:9000"),
+  AWS_USE_PATH_STYLE_ENDPOINT: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
+  AWS_URL: z.string().optional().default(""),
+  NEXT_PUBLIC_CDN_URL: z.string().optional().default(""),
+
+  // WebSocket
+  WS_HOST: z.string().default("0.0.0.0"),
+  WS_PORT: z.coerce.number().default(4001),
+  NEXT_PUBLIC_WS_URL: z.string().default("ws://localhost:4001"),
+
+  // Optional External Integrations (validated only when supplied)
+  QONTAK_API_BASE_URL: z.string().url().optional(),
+  QONTAK_API_TOKEN: z.string().optional(),
+  HOME_API_BASE_URL: z.string().url().optional(),
+  HOME_API_TOKEN: z.string().optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+function getValidatedEnv(): Env {
+  const result = envSchema.safeParse(process.env);
+  if (!result.success) {
+    console.error("❌ Invalid environment variables:", result.error.format());
+    throw new Error("Invalid environment configuration. Please check your .env file.");
+  }
+  return result.data;
+}
+
+export const env = getValidatedEnv();
+

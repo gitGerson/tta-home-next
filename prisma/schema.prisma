@@ -1,0 +1,127 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -----------------------------------------------------------------------------
+// Channel Integration & Customer Identity
+// -----------------------------------------------------------------------------
+
+model CustomerIdentity {
+  id                    String             @id @default(cuid())
+  channelIntegrationId String             @map("channel_integration_id")
+  accountUniqId         String             @map("account_uniq_id")
+  name                  String?
+  phoneNumber           String?            @map("phone_number")
+  hasAcceptedConsent    Boolean            @default(false) @map("has_accepted_consent")
+  consentAcceptedAt     DateTime?          @map("consent_accepted_at")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+
+  room                  ConversationRoom?
+
+  @@unique([channelIntegrationId, accountUniqId])
+  @@index([phoneNumber])
+  @@map("customer_identities")
+}
+
+// -----------------------------------------------------------------------------
+// Conversation Rooms & Sessions
+// -----------------------------------------------------------------------------
+
+model ConversationRoom {
+  id                 String                @id @default(cuid())
+  customerIdentityId String                @unique @map("customer_identity_id")
+  customerIdentity   CustomerIdentity      @relation(fields: [customerIdentityId], references: [id], onDelete: Cascade)
+  sessionToken       String                @unique @map("session_token")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+
+  sessions           ConversationSession[]
+
+  @@map("conversation_rooms")
+}
+
+enum SessionStatus {
+  BOT
+  QUEUED
+  ACTIVE
+  RESOLVED
+  CLOSED
+}
+
+model ConversationSession {
+  id                 String            @id @default(cuid())
+  roomId             String            @map("room_id")
+  room               ConversationRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  status             SessionStatus     @default(BOT)
+  serviceCategory    String?           @map("service_category") // PRODUK | KULINER
+  assignedAgentId    String?           @map("assigned_agent_id")
+  resolvedAt         DateTime?         @map("resolved_at")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  messages           Message[]
+
+  @@index([roomId])
+  @@index([status])
+  @@index([assignedAgentId])
+  @@map("conversation_sessions")
+}
+
+// -----------------------------------------------------------------------------
+// Messaging
+// -----------------------------------------------------------------------------
+
+enum SenderType {
+  CUSTOMER
+  AGENT
+  BOT
+  SYSTEM
+}
+
+model Message {
+  id          String              @id @default(cuid())
+  sessionId   String              @map("session_id")
+  session     ConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  senderType  SenderType          @map("sender_type")
+  senderId    String?             @map("sender_id")
+  content     String              @db.Text
+  mediaUrl    String?             @map("media_url")
+  metadata    Json?
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  @@index([sessionId, createdAt])
+  @@map("messages")
+}
+
+// -----------------------------------------------------------------------------
+// Transactional Outbox (Guaranteed Side Effects across crashes)
+// -----------------------------------------------------------------------------
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model OutboxEvent {
+  id          String       @id @default(cuid())
+  type        String       // e.g. "conversation.message_created", "ticket.escalated"
+  scope       String       // Subscription or routing scope e.g. "room:cuid"
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  retryCount  Int          @default(0) @map("retry_count")
+  error       String?      @db.Text
+  createdAt   DateTime     @default(now()) @map("created_at")
+  processedAt DateTime?    @map("processed_at")
+
+  @@index([status, createdAt])
+  @@map("outbox_events")
+}
+
