@@ -12,7 +12,10 @@
     "prisma:migrate": "prisma migrate dev",
     "worker:dev": "tsx server/workers/index.ts",
     "realtime:dev": "tsx server/realtime/index.ts",
-    "ldap:test": "tsx scripts/test-ldap-connection.ts"
+    "ldap:test": "tsx scripts/test-ldap-connection.ts",
+    "rbac:seed": "tsx scripts/seed-rbac.ts",
+    "db:seed": "tsx scripts/seed-rbac.ts",
+    "migrate:fresh": "prisma db push --force-reset && tsx scripts/seed-rbac.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1155.0",
