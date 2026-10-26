@@ -15,17 +15,29 @@ class RealtimeClient {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private readonly maxReconnectDelay = 10000;
   private readonly baseReconnectDelay = 1000;
-  private url: string;
+  private url: string = "";
 
   constructor() {
-    this.url =
-      typeof window !== "undefined"
-        ? (process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:4001")
-        : "";
+    if (typeof window !== "undefined") {
+      this.url = this.getWsUrl();
+    }
+  }
+
+  private getWsUrl(): string {
+    if (typeof window === "undefined") return "";
+    const configuredUrl = process.env.NEXT_PUBLIC_WS_URL;
+    if (configuredUrl && !configuredUrl.includes(":4001")) {
+      return configuredUrl;
+    }
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}/ws`;
   }
 
   public connect(): void {
     if (typeof window === "undefined" || this.socket) return;
+
+    this.url = this.getWsUrl();
+    if (!this.url) return;
 
     this.setState(this.reconnectAttempts > 0 ? "RECONNECTING" : "CONNECTING");
 
@@ -56,14 +68,13 @@ class RealtimeClient {
         this.scheduleReconnect();
       };
 
-      this.socket.onerror = (err) => {
-        console.error("[RealtimeClient] WebSocket error:", err);
+      this.socket.onerror = () => {
+        // Socket error; close to trigger reconnect backoff quietly
         if (this.socket) {
           this.socket.close();
         }
       };
-    } catch (err) {
-      console.error("[RealtimeClient] Connection error:", err);
+    } catch {
       this.scheduleReconnect();
     }
   }

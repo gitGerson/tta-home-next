@@ -1,0 +1,454 @@
+"use client";
+
+import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  Box,
+  Flex,
+  Text,
+  Badge,
+  Button,
+  Callout,
+  IconButton,
+} from "@radix-ui/themes";
+import {
+  MessageSquare,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ArrowLeft,
+  Phone,
+  UserCheck,
+} from "lucide-react";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
+import { realtimeClient } from "@/realtime/client";
+import {
+  getConversationDetailAction,
+  sendAgentMessageAction,
+  markConversationReadAction,
+  resolveConversationAction,
+} from "../actions";
+import { ChatMessageItem } from "./ChatMessageItem";
+import { ChatComposer } from "./ChatComposer";
+import type {
+  ConversationSessionDTO,
+  MessageDTO,
+  SessionStatusType,
+} from "../types";
+
+interface ChatStreamPaneProps {
+  selectedSession: ConversationSessionDTO | null;
+  onSessionUpdated: (updated: ConversationSessionDTO) => void;
+  onBackMobile?: () => void;
+}
+
+function getStatusBadgeColor(
+  status: SessionStatusType
+): "amber" | "jade" | "gray" | "blue" {
+  switch (status) {
+    case "QUEUED":
+      return "amber";
+    case "ACTIVE":
+      return "jade";
+    case "BOT":
+      return "blue";
+    default:
+      return "gray";
+  }
+}
+
+export function ChatStreamPane({
+  selectedSession,
+  onSessionUpdated,
+  onBackMobile,
+}: ChatStreamPaneProps) {
+  const [sessionDetail, setSessionDetail] = useState<ConversationSessionDTO | null>(null);
+  const [messages, setMessages] = useState<MessageDTO[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Resolve confirmation dialog state
+  const [resolveConfirmOpen, setResolveConfirmOpen] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = useCallback((smooth = true) => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: smooth ? "smooth" : "instant",
+    });
+  }, []);
+
+  const sessionId = selectedSession?.id ?? null;
+
+  // Fetch full conversation detail when selectedSession changes
+  useEffect(() => {
+    if (!sessionId) return;
+
+    let ignore = false;
+    async function loadDetail(targetId: string) {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await getConversationDetailAction(targetId);
+        if (ignore) return;
+        if (res.success && res.data) {
+          setSessionDetail(res.data);
+          setMessages(res.data.messages || []);
+          if (res.data.unreadCount > 0) {
+            void markConversationReadAction(targetId);
+          }
+          setTimeout(() => scrollToBottom(false), 40);
+        } else {
+          setError(res.message || "Failed to load conversation messages.");
+        }
+      } catch {
+        if (!ignore) {
+          setError("Network error while loading conversation.");
+        }
+      } finally {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadDetail(sessionId);
+    return () => {
+      ignore = true;
+    };
+  }, [sessionId, scrollToBottom]);
+
+  // Subscribe to real-time message events for the active session
+  useEffect(() => {
+    if (!sessionId) return;
+
+    const scope = `session:${sessionId}`;
+    const unsubscribe = realtimeClient.subscribe<MessageDTO>(scope, (event) => {
+      if (event.type === "conversation.message.created" && event.payload) {
+        const incoming = event.payload;
+        setMessages((prev) => {
+          const existingIndex = prev.findIndex(
+            (m) =>
+              m.id === incoming.id ||
+              (incoming.tempId && m.tempId === incoming.tempId)
+          );
+          if (existingIndex !== -1) {
+            const copy = [...prev];
+            copy[existingIndex] = { ...incoming, pending: false };
+            return copy;
+          }
+          return [...prev, incoming];
+        });
+
+        if (incoming.senderType === "CUSTOMER") {
+          void markConversationReadAction(sessionId);
+        }
+        setTimeout(() => scrollToBottom(true), 40);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [sessionId, scrollToBottom]);
+
+  const handleSendMessage = async (content: string) => {
+    const active = sessionDetail || selectedSession;
+    if (!active) return;
+
+    const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticMsg: MessageDTO = {
+      id: tempId,
+      tempId,
+      sessionId: active.id,
+      senderType: "AGENT",
+      senderId: null,
+      senderName: "You",
+      content,
+      mediaUrl: null,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+      pending: true,
+    };
+
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setTimeout(() => scrollToBottom(true), 30);
+
+    const res = await sendAgentMessageAction({
+      sessionId: active.id,
+      content,
+      tempId,
+    });
+
+    if (res.success && res.data) {
+      const saved = res.data;
+      setMessages((prev) => {
+        const alreadyReplaced = prev.some((m) => m.id === saved.id);
+        if (alreadyReplaced) {
+          return prev.filter((m) => m.id !== tempId);
+        }
+        return prev.map((m) =>
+          m.tempId === tempId ? { ...saved, pending: false } : m
+        );
+      });
+
+      const updatedSession: ConversationSessionDTO = {
+        ...active,
+        status:
+          active.status === "QUEUED" || active.status === "BOT"
+            ? "ACTIVE"
+            : active.status,
+        latestMessage: saved,
+        updatedAt: saved.createdAt,
+        unreadCount: 0,
+      };
+      setSessionDetail(updatedSession);
+      onSessionUpdated(updatedSession);
+    } else {
+      setMessages((prev) => prev.filter((m) => m.tempId !== tempId));
+      setError(res.message || "Failed to send message.");
+    }
+  };
+
+  const handleConfirmResolve = async () => {
+    const active = sessionDetail || selectedSession;
+    if (!active || isResolving) return;
+
+    setIsResolving(true);
+    try {
+      const res = await resolveConversationAction(active.id);
+      if (res.success && res.data) {
+        setSessionDetail(res.data);
+        setMessages(res.data.messages || []);
+        onSessionUpdated(res.data);
+        setResolveConfirmOpen(false);
+        setTimeout(() => scrollToBottom(true), 40);
+      } else {
+        setError(res.message || "Failed to resolve conversation.");
+      }
+    } finally {
+      setIsResolving(false);
+    }
+  };
+
+  if (!selectedSession) {
+    return (
+      <Flex
+        direction="column"
+        align="center"
+        justify="center"
+        p="6"
+        gap="3"
+        style={{
+          flex: 1,
+          height: "100%",
+          backgroundColor: "var(--gray-1)",
+          textAlign: "center",
+        }}
+      >
+        <Box
+          p="4"
+          style={{
+            borderRadius: "9999px",
+            backgroundColor: "var(--jade-a2)",
+            border: "1px solid var(--jade-a4)",
+          }}
+        >
+          <MessageSquare size={28} style={{ color: "var(--jade-11)" }} />
+        </Box>
+        <Flex direction="column" gap="1" style={{ maxWidth: "360px" }}>
+          <Text size="3" weight="medium">
+            No Conversation Selected
+          </Text>
+          <Text size="2" color="gray">
+            Choose a customer conversation from the left queue to view message history and send
+            replies.
+          </Text>
+        </Flex>
+      </Flex>
+    );
+  }
+
+  const active = sessionDetail?.id === selectedSession.id ? sessionDetail : selectedSession;
+  const customerDisplay =
+    active.customer.name ||
+    active.customer.phoneNumber ||
+    active.customer.accountUniqId;
+  const isResolvedOrClosed =
+    active.status === "RESOLVED" || active.status === "CLOSED";
+
+  return (
+    <Flex
+      direction="column"
+      style={{
+        flex: 1,
+        height: "100%",
+        minWidth: 0,
+        backgroundColor: "var(--gray-1)",
+      }}
+    >
+      {/* Top Chat Header */}
+      <Box
+        px="4"
+        py="3"
+        style={{
+          backgroundColor: "var(--color-surface)",
+          borderBottom: "1px solid var(--gray-a4)",
+        }}
+      >
+        <Flex justify="between" align="center" gap="3" wrap="wrap">
+          <Flex align="center" gap="3" style={{ minWidth: 0 }}>
+            {onBackMobile && (
+              <Box display={{ initial: "block", md: "none" }}>
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  onClick={onBackMobile}
+                  aria-label="Back to conversation list"
+                >
+                  <ArrowLeft size={18} />
+                </IconButton>
+              </Box>
+            )}
+
+            <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
+              <Flex align="center" gap="2" wrap="wrap">
+                <Text size="3" weight="bold">
+                  {customerDisplay}
+                </Text>
+                <Badge
+                  size="1"
+                  variant="soft"
+                  color={getStatusBadgeColor(active.status)}
+                >
+                  {active.status}
+                </Badge>
+                {active.serviceCategory && (
+                  <Badge size="1" variant="surface" color="gray">
+                    {active.serviceCategory}
+                  </Badge>
+                )}
+              </Flex>
+
+              <Flex align="center" gap="3" wrap="wrap">
+                {active.customer.phoneNumber && (
+                  <Flex align="center" gap="1">
+                    <Phone size={12} style={{ color: "var(--gray-9)" }} />
+                    <Text
+                      size="1"
+                      color="gray"
+                      style={{ fontVariantNumeric: "tabular-nums" }}
+                    >
+                      {active.customer.phoneNumber}
+                    </Text>
+                  </Flex>
+                )}
+                {active.assignedAgent && (
+                  <Flex align="center" gap="1">
+                    <UserCheck size={12} style={{ color: "var(--jade-11)" }} />
+                    <Text size="1" color="gray">
+                      Assigned to{" "}
+                      <span style={{ color: "var(--gray-12)", fontWeight: 500 }}>
+                        {active.assignedAgent.name}
+                      </span>
+                    </Text>
+                  </Flex>
+                )}
+              </Flex>
+            </Flex>
+          </Flex>
+
+          {/* Header Actions */}
+          <Flex align="center" gap="2">
+            {!isResolvedOrClosed && (
+              <Button
+                size="2"
+                variant="soft"
+                color="jade"
+                onClick={() => setResolveConfirmOpen(true)}
+              >
+                <CheckCircle2 size={15} />
+                <span>Resolve Chat</span>
+              </Button>
+            )}
+          </Flex>
+        </Flex>
+      </Box>
+
+      {/* Error Banner */}
+      {error && (
+        <Box px="4" pt="3">
+          <Callout.Root color="red" size="1">
+            <Callout.Icon>
+              <AlertCircle size={15} />
+            </Callout.Icon>
+            <Callout.Text>{error}</Callout.Text>
+          </Callout.Root>
+        </Box>
+      )}
+
+      {/* Message Feed */}
+      <Box
+        p="4"
+        style={{
+          flex: 1,
+          overflowY: "auto",
+        }}
+      >
+        {isLoading ? (
+          <Flex align="center" justify="center" py="9" gap="2">
+            <Loader2 size={18} className="animate-spin" style={{ color: "var(--jade-11)" }} />
+            <Text size="2" color="gray">
+              Loading conversation history...
+            </Text>
+          </Flex>
+        ) : messages.length === 0 ? (
+          <Flex
+            direction="column"
+            align="center"
+            justify="center"
+            py="9"
+            gap="1"
+            style={{ textAlign: "center" }}
+          >
+            <Text size="2" weight="medium" color="gray">
+              No messages in this session yet
+            </Text>
+            <Text size="1" color="gray">
+              Send a message below to start assisting {customerDisplay}.
+            </Text>
+          </Flex>
+        ) : (
+          <Flex direction="column">
+            {messages.map((msg) => (
+              <ChatMessageItem
+                key={msg.id}
+                message={msg}
+                customerName={customerDisplay}
+              />
+            ))}
+            <div ref={messagesEndRef} />
+          </Flex>
+        )}
+      </Box>
+
+      {/* Bottom Message Composer */}
+      <ChatComposer
+        onSendMessage={handleSendMessage}
+        disabled={isResolvedOrClosed}
+        disabledReason="This conversation is resolved. No further messages can be sent in this session."
+      />
+
+      {/* Resolve Confirmation Dialog */}
+      <ConfirmDialog
+        open={resolveConfirmOpen}
+        onOpenChange={setResolveConfirmOpen}
+        title="Resolve Conversation"
+        description={`Are you sure you want to mark the conversation with ${customerDisplay} as resolved?`}
+        confirmLabel={isResolving ? "Resolving..." : "Resolve Conversation"}
+        onConfirm={() => void handleConfirmResolve()}
+        busy={isResolving}
+      />
+    </Flex>
+  );
+}

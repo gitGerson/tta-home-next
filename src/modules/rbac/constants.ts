@@ -14,6 +14,12 @@ export const PERMISSIONS = {
 
   // Webhook Integration
   WEBHOOK_MANAGE: "webhook.manage",
+
+  // Live Chat & Conversations
+  CONVERSATIONS_READ: "conversations.read",
+  CONVERSATIONS_READ_ALL: "conversations.read_all",
+  CONVERSATIONS_REPLY: "conversations.reply",
+  CONVERSATIONS_RESOLVE: "conversations.resolve",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -39,6 +45,24 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.WEBHOOK_MANAGE,
     description: "Manage webhook integration, channel whitelist, and auto-reply settings",
+  },
+
+  // Conversations
+  {
+    name: PERMISSIONS.CONVERSATIONS_READ,
+    description: "View assigned live chat conversations and message history",
+  },
+  {
+    name: PERMISSIONS.CONVERSATIONS_READ_ALL,
+    description: "View all live chat conversations (including unassigned and other agents' chats)",
+  },
+  {
+    name: PERMISSIONS.CONVERSATIONS_REPLY,
+    description: "Send messages and reply to customer sessions",
+  },
+  {
+    name: PERMISSIONS.CONVERSATIONS_RESOLVE,
+    description: "Resolve active customer sessions",
   },
 ];
 

@@ -1,0 +1,212 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/access";
+import { PERMISSIONS } from "@/modules/rbac/constants";
+import { conversationService } from "./services/conversation.service";
+import {
+  sendAgentMessageSchema,
+  sessionFilterSchema,
+} from "./schemas/conversation.schema";
+import type {
+  ConversationActionResponse,
+  ConversationSessionDTO,
+  MessageDTO,
+  SessionFilterInput,
+} from "./types";
+
+export async function listConversationsAction(
+  filter: SessionFilterInput = {}
+): Promise<ConversationActionResponse<ConversationSessionDTO[]>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const [canRead, canReadAll] = await Promise.all([
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ),
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ_ALL),
+  ]);
+
+  if (!canRead && !canReadAll) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to view conversations.",
+    };
+  }
+
+  const parsed = sessionFilterSchema.safeParse(filter);
+  if (!parsed.success) {
+    return { success: false, message: "Invalid conversation filter." };
+  }
+
+  const queryFilter: SessionFilterInput = { ...parsed.data };
+  // If the user cannot view all conversations, scope strictly to their assigned sessions
+  if (!canReadAll) {
+    queryFilter.assignedAgentId = session.userId;
+  }
+
+  try {
+    const data = await conversationService.listSessions(queryFilter);
+    return { success: true, data };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load conversations.",
+    };
+  }
+}
+
+export async function getConversationDetailAction(
+  sessionId: string
+): Promise<ConversationActionResponse<ConversationSessionDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const [canRead, canReadAll] = await Promise.all([
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ),
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ_ALL),
+  ]);
+
+  if (!canRead && !canReadAll) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to view conversations.",
+    };
+  }
+
+  if (!sessionId || !sessionId.trim()) {
+    return { success: false, message: "Session ID is required." };
+  }
+
+  try {
+    const detail = await conversationService.getSessionDetail(sessionId.trim());
+    if (!detail) {
+      return { success: false, message: "Conversation session not found." };
+    }
+
+    // If agent cannot view all conversations, ensure this session is assigned to them
+    if (!canReadAll && detail.assignedAgentId !== session.userId) {
+      return {
+        success: false,
+        message: "Forbidden. You can only view conversations assigned to you.",
+      };
+    }
+
+    return { success: true, data: detail };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load conversation messages.",
+    };
+  }
+}
+
+export async function sendAgentMessageAction(input: {
+  sessionId: string;
+  content: string;
+  tempId?: string;
+}): Promise<ConversationActionResponse<MessageDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY);
+  if (!allowed) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to reply to conversations.",
+    };
+  }
+
+  const parsed = sendAgentMessageSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message || "Invalid message input.",
+    };
+  }
+
+  try {
+    const message = await conversationService.sendAgentMessage({
+      sessionId: parsed.data.sessionId,
+      agentId: session.userId,
+      agentName: session.username || "Agent",
+      content: parsed.data.content,
+      tempId: parsed.data.tempId,
+    });
+    return { success: true, data: message };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to send message.",
+    };
+  }
+}
+
+export async function markConversationReadAction(
+  sessionId: string
+): Promise<ConversationActionResponse> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ);
+  if (!allowed) {
+    return { success: false, message: "Forbidden." };
+  }
+
+  try {
+    await conversationService.markSessionRead(sessionId);
+    return { success: true };
+  } catch {
+    return { success: false, message: "Failed to mark conversation as read." };
+  }
+}
+
+export async function resolveConversationAction(
+  sessionId: string
+): Promise<ConversationActionResponse<ConversationSessionDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_RESOLVE);
+  if (!allowed) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to resolve conversations.",
+    };
+  }
+
+  try {
+    const updated = await conversationService.resolveSession(
+      sessionId,
+      session.username || "Agent"
+    );
+    if (!updated) {
+      return { success: false, message: "Conversation session not found." };
+    }
+    revalidatePath("/live-chat");
+    return {
+      success: true,
+      message: "Conversation resolved.",
+      data: updated,
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to resolve conversation.",
+    };
+  }
+}

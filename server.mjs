@@ -1,0 +1,247 @@
+import 'dotenv/config';
+import http from 'node:http';
+import { parse } from 'node:url';
+import next from 'next';
+import { WebSocketServer, WebSocket } from 'ws';
+import Redis from 'ioredis';
+import { jwtVerify } from 'jose';
+
+const dev = process.env.NODE_ENV !== 'production';
+const hostname = process.env.HOSTNAME || 'localhost';
+const port = parseInt(process.env.PORT || '3000', 10);
+
+const JWT_SECRET = new TextEncoder().encode(
+  process.env.SESSION_SECRET || 'tta-crm-super-secret-default-key-32chars'
+);
+
+const REDIS_HOST = process.env.REDIS_HOST || '127.0.0.1';
+const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379', 10);
+const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
+const REDIS_DB = parseInt(process.env.REDIS_DB || '0', 10);
+const REALTIME_REDIS_CHANNEL = 'ttacrm:realtime:events';
+
+// Map: scope -> Set of WebSockets
+const topicSubscriptions = new Map();
+
+function addToScope(scope, ws) {
+  if (!topicSubscriptions.has(scope)) {
+    topicSubscriptions.set(scope, new Set());
+  }
+  topicSubscriptions.get(scope).add(ws);
+  if (!ws.subscribedScopes) {
+    ws.subscribedScopes = new Set();
+  }
+  ws.subscribedScopes.add(scope);
+}
+
+function removeFromScope(scope, ws) {
+  if (topicSubscriptions.has(scope)) {
+    topicSubscriptions.get(scope).delete(ws);
+    if (topicSubscriptions.get(scope).size === 0) {
+      topicSubscriptions.delete(scope);
+    }
+  }
+  if (ws.subscribedScopes) {
+    ws.subscribedScopes.delete(scope);
+  }
+}
+
+function removeClientFromAllScopes(ws) {
+  if (ws.subscribedScopes) {
+    for (const scope of ws.subscribedScopes) {
+      if (topicSubscriptions.has(scope)) {
+        topicSubscriptions.get(scope).delete(ws);
+        if (topicSubscriptions.get(scope).size === 0) {
+          topicSubscriptions.delete(scope);
+        }
+      }
+    }
+    ws.subscribedScopes.clear();
+  }
+}
+
+function parseCookie(cookieString) {
+  if (!cookieString) return {};
+  return cookieString.split(';').reduce((acc, cookie) => {
+    const [key, value] = cookie.trim().split('=');
+    if (key && value) {
+      acc[key] = decodeURIComponent(value);
+    }
+    return acc;
+  }, {});
+}
+
+// Initialize Next.js app
+const app = next({ dev, hostname, port });
+const handle = app.getRequestHandler();
+
+await app.prepare();
+const upgradeHandler = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const parsedUrl = parse(req.url, true);
+    await handle(req, res, parsedUrl);
+  } catch (err) {
+    console.error('[HTTP Error]', err);
+    res.statusCode = 500;
+    res.end('internal server error');
+  }
+});
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', async (request, socket, head) => {
+  try {
+    const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
+
+    // Intercept /ws endpoint for our unified realtime gateway
+    if (url.pathname === '/ws') {
+      const cookies = parseCookie(request.headers.cookie);
+      const token =
+        url.searchParams.get('token') ||
+        cookies['auth_session'] ||
+        cookies['auth_token'];
+
+      let user = null;
+      if (token) {
+        try {
+          const { payload } = await jwtVerify(token, JWT_SECRET);
+          user = payload;
+        } catch {
+          // Gracefully continue; non-agent users or customer tokens handled separately
+        }
+      }
+
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        ws.user = user;
+        ws.userId = user?.userId ?? null;
+        ws.isAlive = true;
+        ws.subscribedScopes = new Set();
+        wss.emit('connection', ws, request);
+      });
+      return;
+    }
+
+    // Pass all other upgrade requests (e.g. Next.js Turbopack HMR) to Next.js
+    if (upgradeHandler) {
+      upgradeHandler(request, socket, head);
+    }
+  } catch (err) {
+    console.error('[WS Upgrade Error]', err);
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    socket.destroy();
+  }
+});
+
+wss.on('connection', (ws) => {
+  ws.isAlive = true;
+
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
+
+  ws.on('message', (messageRaw) => {
+    try {
+      const data = JSON.parse(messageRaw.toString());
+      const action = data.action || data.type;
+      const targetScope = data.scope || data.room;
+
+      if (action === 'subscribe' && targetScope) {
+        addToScope(targetScope, ws);
+        ws.send(JSON.stringify({ type: 'subscribed', scope: targetScope }));
+      } else if (action === 'unsubscribe' && targetScope) {
+        removeFromScope(targetScope, ws);
+        ws.send(JSON.stringify({ type: 'unsubscribed', scope: targetScope }));
+      } else if (action === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong' }));
+      }
+    } catch {
+      // Ignore malformed payloads
+    }
+  });
+
+  ws.on('close', () => {
+    removeClientFromAllScopes(ws);
+  });
+
+  ws.on('error', () => {
+    // Handled silently
+  });
+
+  // Welcome handshake
+  ws.send(
+    JSON.stringify({
+      type: 'connected',
+      userId: ws.userId,
+      occurredAt: new Date().toISOString(),
+    })
+  );
+});
+
+// Redis Subscriber setup for cross-process event broadcasting
+async function startRedisSubscription() {
+  try {
+    const redisSub = new Redis({
+      host: REDIS_HOST,
+      port: REDIS_PORT,
+      password: REDIS_PASSWORD,
+      db: REDIS_DB,
+      lazyConnect: true,
+      retryStrategy(times) {
+        return Math.min(times * 200, 3000);
+      },
+    });
+
+    await redisSub.connect();
+    await redisSub.subscribe(REALTIME_REDIS_CHANNEL);
+
+    redisSub.on('message', (channel, message) => {
+      try {
+        if (channel !== REALTIME_REDIS_CHANNEL) return;
+        const event = JSON.parse(message);
+        const scope = event.scope;
+        if (!scope) return;
+
+        const clientSet = topicSubscriptions.get(scope);
+        if (clientSet && clientSet.size > 0) {
+          const outgoing = JSON.stringify({ type: 'event', event });
+          for (const client of clientSet) {
+            if (client.readyState === WebSocket.OPEN) {
+              client.send(outgoing);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[Redis Realtime Dispatch Error]', err);
+      }
+    });
+
+    console.log(`[Realtime] Redis subscriber connected to channel "${REALTIME_REDIS_CHANNEL}"`);
+  } catch (error) {
+    console.warn('[Realtime] Notice: Redis not reachable. Realtime server will fallback to local routing.', error.message);
+  }
+}
+
+// 30s Heartbeat Ping to clean up broken connections
+const heartbeatInterval = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      removeClientFromAllScopes(ws);
+      ws.terminate();
+    } else {
+      ws.isAlive = false;
+      ws.ping();
+    }
+  }
+}, 30000);
+
+wss.on('close', () => {
+  clearInterval(heartbeatInterval);
+});
+
+server.listen(port, (err) => {
+  if (err) throw err;
+  console.log(`> Unified Next.js + WebSocket server listening on http://${hostname}:${port}`);
+  startRedisSubscription();
+});

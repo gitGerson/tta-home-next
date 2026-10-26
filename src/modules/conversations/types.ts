@@ -2,7 +2,7 @@
 // Live Chat & Conversations Domain Types (Minimal Schema)
 // -----------------------------------------------------------------------------
 
-export type SessionStatusType = "QUEUED" | "ACTIVE" | "RESOLVED" | "CLOSED";
+export type SessionStatusType = "BOT" | "QUEUED" | "ACTIVE" | "RESOLVED" | "CLOSED";
 export type SenderTypeEnum = "CUSTOMER" | "AGENT" | "BOT" | "SYSTEM";
 
 export interface CustomerIdentityDTO {
@@ -12,8 +12,8 @@ export interface CustomerIdentityDTO {
   name: string | null;
   phoneNumber: string | null;
   hasAcceptedConsent: boolean;
-  consentAcceptedAt: Date | null;
-  createdAt: Date;
+  consentAcceptedAt: string | null;
+  createdAt: string;
 }
 
 export interface ConversationRoomDTO {
@@ -21,19 +21,22 @@ export interface ConversationRoomDTO {
   customerIdentityId: string;
   sessionToken: string;
   customer: CustomerIdentityDTO;
-  createdAt: Date;
+  createdAt: string;
 }
 
 export interface MessageDTO {
   id: string;
+  tempId?: string;
   sessionId: string;
   senderType: SenderTypeEnum;
   senderId: string | null;
+  senderName?: string | null;
   content: string;
   mediaUrl: string | null;
   metadata?: Record<string, unknown> | null;
-  readAt: Date | null;
-  createdAt: Date;
+  readAt: string | null;
+  createdAt: string;
+  pending?: boolean;
 }
 
 export interface ConversationSessionDTO {
@@ -47,13 +50,13 @@ export interface ConversationSessionDTO {
     name: string;
     username: string;
   } | null;
-  resolvedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
   latestMessage?: MessageDTO | null;
   messages?: MessageDTO[];
-  unreadCount?: number;
-  customer?: CustomerIdentityDTO | null;
+  unreadCount: number;
+  customer: CustomerIdentityDTO;
 }
 
 export interface SessionFilterInput {
@@ -72,4 +75,10 @@ export interface SendMessageInput {
   content: string;
   mediaUrl?: string | null;
   metadata?: Record<string, unknown> | null;
+}
+
+export interface ConversationActionResponse<T = undefined> {
+  success: boolean;
+  message?: string;
+  data?: T;
 }

@@ -117,17 +117,73 @@ export const conversationRepository = {
   },
 
   /**
-   * Create a message in a session.
+   * Create a message in a session and bump session updatedAt.
    */
   async createMessage(data: SendMessageInput) {
-    return prisma.message.create({
+    return prisma.$transaction(async (tx) => {
+      const msg = await tx.message.create({
+        data: {
+          sessionId: data.sessionId,
+          senderType: data.senderType,
+          senderId: data.senderId || null,
+          content: data.content,
+          mediaUrl: data.mediaUrl || null,
+          metadata: data.metadata ? (data.metadata as Prisma.InputJsonValue) : Prisma.JsonNull,
+        },
+      });
+      await tx.conversationSession.update({
+        where: { id: data.sessionId },
+        data: { updatedAt: new Date() },
+      });
+      return msg;
+    });
+  },
+
+  /**
+   * Get full session details with customer and ordered messages.
+   */
+  async getSessionWithMessages(sessionId: string, limit = 150) {
+    return prisma.conversationSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        room: {
+          include: {
+            customerIdentity: true,
+          },
+        },
+        assignedAgent: {
+          select: { id: true, name: true, username: true },
+        },
+        messages: {
+          orderBy: { createdAt: "asc" },
+          take: limit,
+        },
+        _count: {
+          select: {
+            messages: {
+              where: {
+                senderType: "CUSTOMER",
+                readAt: null,
+              },
+            },
+          },
+        },
+      },
+    });
+  },
+
+  /**
+   * Mark unread customer messages in a session as read.
+   */
+  async markCustomerMessagesAsRead(sessionId: string) {
+    return prisma.message.updateMany({
+      where: {
+        sessionId,
+        senderType: "CUSTOMER",
+        readAt: null,
+      },
       data: {
-        sessionId: data.sessionId,
-        senderType: data.senderType,
-        senderId: data.senderId || null,
-        content: data.content,
-        mediaUrl: data.mediaUrl || null,
-        metadata: data.metadata ? (data.metadata as Prisma.InputJsonValue) : Prisma.JsonNull,
+        readAt: new Date(),
       },
     });
   },
@@ -179,7 +235,7 @@ export const conversationRepository = {
    */
   async listSessionsForAgent(filter: SessionFilterInput) {
     const page = Math.max(1, filter.page || 1);
-    const limit = Math.min(100, Math.max(1, filter.limit || 25));
+    const limit = Math.min(100, Math.max(1, filter.limit || 50));
     const skip = (page - 1) * limit;
 
     const where: Prisma.ConversationSessionWhereInput = {};
@@ -194,6 +250,33 @@ export const conversationRepository = {
 
     if (filter.serviceCategory) {
       where.serviceCategory = filter.serviceCategory;
+    }
+
+    if (filter.search && filter.search.trim().length > 0) {
+      const q = filter.search.trim();
+      where.OR = [
+        {
+          room: {
+            customerIdentity: {
+              name: { contains: q },
+            },
+          },
+        },
+        {
+          room: {
+            customerIdentity: {
+              phoneNumber: { contains: q },
+            },
+          },
+        },
+        {
+          room: {
+            customerIdentity: {
+              accountUniqId: { contains: q },
+            },
+          },
+        },
+      ];
     }
 
     const [total, sessions] = await Promise.all([
@@ -215,6 +298,16 @@ export const conversationRepository = {
           messages: {
             orderBy: { createdAt: "desc" },
             take: 1,
+          },
+          _count: {
+            select: {
+              messages: {
+                where: {
+                  senderType: "CUSTOMER",
+                  readAt: null,
+                },
+              },
+            },
           },
         },
       }),

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import Redis from "ioredis";
 import { WebSocketServer, WebSocket } from "ws";
 import { env } from "../../src/lib/env";
 import {
@@ -6,6 +7,7 @@ import {
   type ServerMessage,
   type RealtimeEvent,
 } from "../../src/realtime/contracts";
+import { REALTIME_REDIS_CHANNEL } from "../../src/realtime/publisher";
 
 const port = env.WS_PORT;
 const host = env.WS_HOST;
@@ -98,4 +100,34 @@ export function broadcastRealtimeEvent<T>(event: RealtimeEvent<T>): void {
     }
   }
 }
+
+// Subscribe to Redis Pub/Sub to relay Next.js server events to WebSocket clients
+const subRedis = new Redis({
+  host: env.REDIS_HOST,
+  port: env.REDIS_PORT,
+  password: env.REDIS_PASSWORD || undefined,
+  db: env.REDIS_DB,
+  lazyConnect: true,
+});
+
+subRedis
+  .connect()
+  .then(() => subRedis.subscribe(REALTIME_REDIS_CHANNEL))
+  .then(() => {
+    console.log(`[WebSocket Gateway] Subscribed to Redis channel: ${REALTIME_REDIS_CHANNEL}`);
+  })
+  .catch((err) => {
+    console.warn("[WebSocket Gateway] Redis Pub/Sub unavailable:", err.message);
+  });
+
+subRedis.on("message", (channel, rawMessage) => {
+  if (channel !== REALTIME_REDIS_CHANNEL) return;
+  try {
+    const event = JSON.parse(rawMessage) as RealtimeEvent;
+    broadcastRealtimeEvent(event);
+  } catch (err) {
+    console.error("[WebSocket Gateway] Failed to parse Redis event:", err);
+  }
+});
+
 

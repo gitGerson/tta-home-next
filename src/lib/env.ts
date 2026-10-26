@@ -39,10 +39,10 @@ const envSchema = z.object({
   AWS_URL: z.string().optional().default(""),
   NEXT_PUBLIC_CDN_URL: z.string().optional().default(""),
 
-  // WebSocket
+  // WebSocket (Unified single-port on /ws)
   WS_HOST: z.string().default("0.0.0.0"),
-  WS_PORT: z.coerce.number().default(4001),
-  NEXT_PUBLIC_WS_URL: z.string().default("ws://localhost:4001"),
+  WS_PORT: z.coerce.number().default(3000),
+  NEXT_PUBLIC_WS_URL: z.string().optional().default(""),
 
   // LDAP Configuration
   LDAP_CONNECTION: z.string().default("default"),
