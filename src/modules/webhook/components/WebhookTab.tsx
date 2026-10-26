@@ -731,7 +731,9 @@ export function WebhookTab() {
                           <Table.Cell>
                             <Flex direction="column">
                               <Text size="1" weight="medium">
-                                {ev.senderName || ev.senderNumber || "-"}
+                                {ev.senderName && ev.senderName.toLowerCase() !== "qontak test"
+                                  ? ev.senderName
+                                  : ev.senderNumber || "-"}
                               </Text>
                               <Text size="1" color="gray">
                                 Room: {ev.roomId}

@@ -10,6 +10,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import type { ConversationSessionDTO, SessionStatusType } from "../types";
+import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
 
 export type FilterTabKey = "ALL" | "QUEUED" | "ACTIVE" | "RESOLVED";
 
@@ -59,7 +60,13 @@ function getStatusBadgeColor(
 }
 
 function getInitials(name?: string | null, phone?: string | null): string {
-  if (name && name.trim().length > 0) {
+  const isRealName =
+    name &&
+    name.trim().length > 0 &&
+    name.toLowerCase() !== "qontak test" &&
+    name.toLowerCase() !== "models::systemaccount";
+
+  if (isRealName) {
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
       return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -69,7 +76,7 @@ function getInitials(name?: string | null, phone?: string | null): string {
   if (phone && phone.trim().length >= 2) {
     return phone.trim().slice(-2);
   }
-  return "CU";
+  return "WA";
 }
 
 export function ConversationListPane({
@@ -293,14 +300,15 @@ export function ConversationListPane({
             {filteredSessions.map((session) => {
               const isSelected = session.id === selectedSessionId;
               const hasUnread = session.unreadCount > 0;
-              const displayName =
-                session.customer.name ||
-                session.customer.phoneNumber ||
-                session.customer.accountUniqId;
-              const displayPhone =
-                session.customer.name && session.customer.phoneNumber
-                  ? session.customer.phoneNumber
-                  : null;
+              const displayName = getCustomerDisplayName(session.customer);
+              const hasRealName =
+                session.customer.name &&
+                session.customer.name.trim().length > 0 &&
+                session.customer.name.toLowerCase() !== "qontak test" &&
+                session.customer.name.toLowerCase() !== "models::systemaccount";
+              const displayPhone = hasRealName
+                ? formatPhoneNumber(session.customer.phoneNumber || session.customer.accountUniqId)
+                : null;
               const lastMsg = session.latestMessage;
 
               return (

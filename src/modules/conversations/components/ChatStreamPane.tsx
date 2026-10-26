@@ -35,6 +35,7 @@ import type {
   MessageDTO,
   SessionStatusType,
 } from "../types";
+import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
 
 interface ChatStreamPaneProps {
   selectedSession: ConversationSessionDTO | null;
@@ -284,10 +285,8 @@ export function ChatStreamPane({
   }
 
   const active = sessionDetail?.id === selectedSession.id ? sessionDetail : selectedSession;
-  const customerDisplay =
-    active.customer.name ||
-    active.customer.phoneNumber ||
-    active.customer.accountUniqId;
+  const customerDisplay = getCustomerDisplayName(active.customer);
+  const formattedPhone = formatPhoneNumber(active.customer.phoneNumber || active.customer.accountUniqId);
   const isResolvedOrClosed =
     active.status === "RESOLVED" || active.status === "CLOSED";
 
@@ -345,7 +344,7 @@ export function ChatStreamPane({
               </Flex>
 
               <Flex align="center" gap="3" wrap="wrap">
-                {active.customer.phoneNumber && (
+                {customerDisplay !== formattedPhone && (
                   <Flex align="center" gap="1">
                     <Phone size={12} style={{ color: "var(--gray-9)" }} />
                     <Text
@@ -353,7 +352,7 @@ export function ChatStreamPane({
                       color="gray"
                       style={{ fontVariantNumeric: "tabular-nums" }}
                     >
-                      {active.customer.phoneNumber}
+                      {formattedPhone}
                     </Text>
                   </Flex>
                 )}
@@ -450,13 +449,28 @@ export function ChatStreamPane({
           </Flex>
         ) : (
           <Flex direction="column">
-            {messages.map((msg) => (
-              <ChatMessageItem
-                key={msg.id}
-                message={msg}
-                customerName={customerDisplay}
-              />
-            ))}
+            {messages.map((msg, idx) => {
+              const prevMsg = idx > 0 ? messages[idx - 1] : null;
+              const isDifferentSession = prevMsg && prevMsg.sessionId !== msg.sessionId;
+
+              return (
+                <div key={msg.id}>
+                  {isDifferentSession && (
+                    <Flex justify="center" my="3" align="center" gap="3">
+                      <div style={{ flex: 1, height: "1px", backgroundColor: "var(--gray-a4)" }} />
+                      <Badge variant="surface" color="gray" size="1">
+                        Sesi percakapan baru
+                      </Badge>
+                      <div style={{ flex: 1, height: "1px", backgroundColor: "var(--gray-a4)" }} />
+                    </Flex>
+                  )}
+                  <ChatMessageItem
+                    message={msg}
+                    customerName={customerDisplay}
+                  />
+                </div>
+              );
+            })}
             <div ref={messagesEndRef} />
           </Flex>
         )}

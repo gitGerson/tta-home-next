@@ -37,6 +37,26 @@ export const conversationRepository = {
           },
           include: { room: true },
         });
+      } else {
+        // Clean up mistaken channel name ("Qontak Test") or update if valid name is provided
+        let newName = customer.name;
+        let shouldUpdate = false;
+
+        if (customer.name === "Qontak Test") {
+          newName = data.name && data.name !== "Qontak Test" ? data.name : null;
+          shouldUpdate = true;
+        } else if (data.name && !customer.name) {
+          newName = data.name;
+          shouldUpdate = true;
+        }
+
+        if (shouldUpdate) {
+          customer = await tx.customerIdentity.update({
+            where: { id: customer.id },
+            data: { name: newName },
+            include: { room: true },
+          });
+        }
       }
 
       let room = customer.room;
@@ -58,7 +78,7 @@ export const conversationRepository = {
    * Find customer room by opaque session token.
    */
   async findRoomByToken(sessionToken: string) {
-    return prisma.conversationRoom.findUnique({
+    const room = await prisma.conversationRoom.findUnique({
       where: { sessionToken },
       include: {
         customerIdentity: true,
@@ -69,13 +89,28 @@ export const conversationRepository = {
             assignedAgent: {
               select: { id: true, name: true, username: true },
             },
-            messages: {
-              orderBy: { createdAt: "asc" },
-            },
           },
         },
       },
     });
+
+    if (!room) return null;
+
+    // Load full room message history across all sessions in chronological order
+    const allMessages = await prisma.message.findMany({
+      where: {
+        session: {
+          roomId: room.id,
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 250,
+    });
+
+    return {
+      ...room,
+      allMessages,
+    };
   },
 
   /**
@@ -153,10 +188,10 @@ export const conversationRepository = {
   },
 
   /**
-   * Get full session details with customer and ordered messages.
+   * Get full session details with customer and continuous room messages across sessions.
    */
-  async getSessionWithMessages(sessionId: string, limit = 150) {
-    return prisma.conversationSession.findUnique({
+  async getSessionWithMessages(sessionId: string, limit = 200) {
+    const session = await prisma.conversationSession.findUnique({
       where: { id: sessionId },
       include: {
         room: {
@@ -166,10 +201,6 @@ export const conversationRepository = {
         },
         assignedAgent: {
           select: { id: true, name: true, username: true },
-        },
-        messages: {
-          orderBy: { createdAt: "asc" },
-          take: limit,
         },
         _count: {
           select: {
@@ -183,6 +214,24 @@ export const conversationRepository = {
         },
       },
     });
+
+    if (!session) return null;
+
+    // Load messages across all sessions in this room in chronological order
+    const messages = await prisma.message.findMany({
+      where: {
+        session: {
+          roomId: session.roomId,
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      take: limit,
+    });
+
+    return {
+      ...session,
+      messages,
+    };
   },
 
   /**
@@ -245,93 +294,96 @@ export const conversationRepository = {
 
   /**
    * List sessions for agent workspace.
+   * Grouped by customer room so that each customer appears exactly once (their latest session).
    */
   async listSessionsForAgent(filter: SessionFilterInput) {
     const page = Math.max(1, filter.page || 1);
     const limit = Math.min(100, Math.max(1, filter.limit || 50));
     const skip = (page - 1) * limit;
 
-    const where: Prisma.ConversationSessionWhereInput = {};
-
-    if (filter.status) {
-      where.status = filter.status as Prisma.EnumSessionStatusFilter["equals"];
-    }
-
-    if (filter.assignedAgentId !== undefined) {
-      where.assignedAgentId = filter.assignedAgentId;
-    }
-
-    if (filter.serviceCategory) {
-      where.serviceCategory = filter.serviceCategory;
-    }
+    const roomWhere: Prisma.ConversationRoomWhereInput = {};
 
     if (filter.search && filter.search.trim().length > 0) {
       const q = filter.search.trim();
-      where.OR = [
-        {
-          room: {
-            customerIdentity: {
-              name: { contains: q },
-            },
-          },
-        },
-        {
-          room: {
-            customerIdentity: {
-              phoneNumber: { contains: q },
-            },
-          },
-        },
-        {
-          room: {
-            customerIdentity: {
-              accountUniqId: { contains: q },
-            },
-          },
-        },
-      ];
+      roomWhere.customerIdentity = {
+        OR: [
+          { name: { contains: q } },
+          { phoneNumber: { contains: q } },
+          { accountUniqId: { contains: q } },
+        ],
+      };
     }
 
-    const [total, sessions] = await Promise.all([
-      prisma.conversationSession.count({ where }),
-      prisma.conversationSession.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { updatedAt: "desc" },
-        include: {
-          room: {
-            include: {
-              customerIdentity: true,
+    // Retrieve all customer rooms with their latest session
+    const rooms = await prisma.conversationRoom.findMany({
+      where: roomWhere,
+      include: {
+        customerIdentity: true,
+        sessions: {
+          orderBy: { updatedAt: "desc" },
+          take: 1,
+          include: {
+            assignedAgent: {
+              select: { id: true, name: true, username: true },
             },
-          },
-          assignedAgent: {
-            select: { id: true, name: true, username: true },
-          },
-          messages: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          _count: {
-            select: {
-              messages: {
-                where: {
-                  senderType: "CUSTOMER",
-                  readAt: null,
+            messages: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+            },
+            _count: {
+              select: {
+                messages: {
+                  where: {
+                    senderType: "CUSTOMER",
+                    readAt: null,
+                  },
                 },
               },
             },
           },
         },
-      }),
-    ]);
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    let roomSessions = rooms
+      .map((r) => {
+        const latest = r.sessions[0];
+        if (!latest) return null;
+        return {
+          ...latest,
+          room: {
+            id: r.id,
+            sessionToken: r.sessionToken,
+            customerIdentity: r.customerIdentity,
+          },
+        };
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null);
+
+    if (filter.status) {
+      roomSessions = roomSessions.filter((s) => s.status === filter.status);
+    }
+
+    if (filter.assignedAgentId !== undefined) {
+      roomSessions = roomSessions.filter((s) => s.assignedAgentId === filter.assignedAgentId);
+    }
+
+    if (filter.serviceCategory) {
+      roomSessions = roomSessions.filter((s) => s.serviceCategory === filter.serviceCategory);
+    }
+
+    roomSessions.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+
+    const total = roomSessions.length;
+    const pagedSessions = roomSessions.slice(skip, skip + limit);
 
     return {
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      sessions,
+      sessions: pagedSessions,
     };
   },
 };

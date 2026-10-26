@@ -221,7 +221,16 @@ export const webhookService = {
     const channelType = safeText(source.channel || input.channel, 40);
     const accountUniqId =
       safeText(source.account_uniq_id || input.account_uniq_id || input.sender_id, 64) || roomId;
-    const customerName = safeText(source.name || input.name || input.sender_name, 191) || null;
+    const channelAccount = safeText(source.channel_account || input.channel_account, 191);
+    const rawName = safeText(source.name || input.name || input.sender_name, 191);
+
+    // If raw name matches the channel account (e.g. "Qontak Test") or system bot, treat as null
+    const isChannelName =
+      Boolean(channelAccount && rawName && rawName.toLowerCase() === channelAccount.toLowerCase()) ||
+      rawName?.toLowerCase() === "qontak test" ||
+      rawName?.toLowerCase() === "models::systemaccount";
+
+    const customerName = rawName && !isChannelName ? rawName : null;
 
     if (!isLifecycle) {
       const reason = "Ignored: Only room_created and room_resolved lifecycle events are processed.";

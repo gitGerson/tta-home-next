@@ -265,7 +265,9 @@ export const conversationService = {
       };
     }
 
-    const messages = latestSession.messages.map(mapMessageDTO);
+    const rawList =
+      (room as { allMessages?: unknown[] }).allMessages || [];
+    const messages = (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO);
     return {
       room: {
         id: room.id,
@@ -316,7 +318,7 @@ export const conversationService = {
         session = activeOrNew;
       } else {
         const createdSession = await conversationRepository.createSession(room.id);
-        session = { ...createdSession, messages: [] };
+        session = { ...createdSession, assignedAgent: null };
       }
     }
 

@@ -359,12 +359,27 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         {/* Message Stream */}
         {messages.map((msg, idx) => {
           const itemKey = msg.id || msg.tempId || `msg_${idx}`;
+          const prevMsg = idx > 0 ? messages[idx - 1] : null;
+          const isDifferentSession =
+            Boolean(prevMsg && msg.sessionId && prevMsg.sessionId && prevMsg.sessionId !== msg.sessionId);
+
           if (msg.senderType === "SYSTEM") {
             return (
-              <div key={itemKey} className="flex justify-center my-1.5">
-                <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600">
-                  {msg.content}
-                </span>
+              <div key={itemKey} className="flex flex-col gap-2 my-1">
+                {isDifferentSession && (
+                  <div className="flex items-center gap-3 my-2">
+                    <div className="flex-1 h-px bg-gray-200" />
+                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
+                      Sesi Percakapan Baru
+                    </span>
+                    <div className="flex-1 h-px bg-gray-200" />
+                  </div>
+                )}
+                <div className="flex justify-center">
+                  <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600">
+                    {msg.content}
+                  </span>
+                </div>
               </div>
             );
           }
