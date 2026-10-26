@@ -11,7 +11,13 @@ export class QontakAdapterError extends Error {
 }
 
 export function getQontakAccessToken(): string {
-  const token = (env.QONTAK_ACCESS_TOKEN || env.QONTAK_API_TOKEN || "").trim();
+  const token = (
+    process.env.QONTAK_ACCESS_TOKEN ??
+    process.env.QONTAK_API_TOKEN ??
+    env.QONTAK_ACCESS_TOKEN ??
+    env.QONTAK_API_TOKEN ??
+    ""
+  ).trim();
   if (!token) {
     throw new QontakAdapterError(
       "QONTAK_ACCESS_TOKEN is not configured in the server environment.",
@@ -22,7 +28,11 @@ export function getQontakAccessToken(): string {
 }
 
 export function getQontakBaseUrl(): string {
-  const raw = (env.QONTAK_API_BASE_URL || "https://service-chat.qontak.com/api/open").trim();
+  const raw = (
+    process.env.QONTAK_API_BASE_URL ||
+    env.QONTAK_API_BASE_URL ||
+    "https://service-chat.qontak.com/api/open"
+  ).trim();
   let parsed: URL;
   try {
     parsed = new URL(raw);

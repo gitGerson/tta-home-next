@@ -2,6 +2,7 @@ import { env } from "@/lib/env";
 import {
   createQontakClient,
   getQontakAccessToken,
+  getQontakBaseUrl,
   QontakAdapterError,
   redactSensitiveData,
 } from "./client";
@@ -154,80 +155,91 @@ export async function checkAndRegisterQontakWebhook(
   };
 }
 
+export async function sendWhatsAppMessage(
+  body: SendMessagePayload,
+  channel: string,
+  timeoutMs = 10000
+): Promise<{
+  status: "accepted" | "failed" | "unknown";
+  httpCode: number;
+  messageId?: string;
+}> {
+  const token = getQontakAccessToken();
+  const parsedChannel = whatsappChannelSchema.safeParse(channel);
+  if (!parsedChannel.success) {
+    throw new QontakAdapterError("Unsupported WhatsApp channel type.", 400);
+  }
+
+  const endpoint = parsedChannel.data === "wa_cloud" ? "wa_cloud" : "whatsapp";
+
+  const parsedBody = sendMessagePayloadSchema.safeParse(body);
+  if (!parsedBody.success) {
+    throw new QontakAdapterError("Invalid WhatsApp message payload.", 400);
+  }
+
+  const base = getQontakBaseUrl();
+  const form = new FormData();
+  form.set("room_id", parsedBody.data.room_id);
+  form.set("type", parsedBody.data.type);
+  form.set("text", parsedBody.data.text);
+
+  const response = await fetch(`${base}/v1/messages/${endpoint}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    body: form,
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: "error",
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  const validJson = Boolean(data && typeof data === "object" && !Array.isArray(data));
+  const innerData =
+    validJson && data?.data && typeof data.data === "object"
+      ? (data.data as Record<string, unknown>)
+      : null;
+
+  const success =
+    response.ok &&
+    data?.status === "success" &&
+    typeof innerData?.id === "string" &&
+    innerData.id.trim().length > 0;
+
+  return {
+    status: success
+      ? ("accepted" as const)
+      : !validJson || response.ok || response.status >= 500
+        ? ("unknown" as const)
+        : ("failed" as const),
+    httpCode: response.status,
+    messageId: success ? (innerData!.id as string) : undefined,
+  };
+}
+
 export async function sendWhatsAppOpeningMessage(
   payload: SendMessagePayload,
   channel: string,
   timeoutMs = 10000
 ): Promise<SendMessageResult> {
-  const parsedChannel = whatsappChannelSchema.safeParse(channel);
-  if (!parsedChannel.success) {
-    return {
-      status: "failed",
-      httpCode: 400,
-      detail: `Unsupported WhatsApp channel type: ${channel}`,
-    };
-  }
-
-  const endpoint = parsedChannel.data === "wa_cloud" ? "wa_cloud" : "whatsapp";
-
-  const parsedPayload = sendMessagePayloadSchema.safeParse(payload);
-  if (!parsedPayload.success) {
-    return {
-      status: "failed",
-      httpCode: 400,
-      detail: "Invalid outgoing WhatsApp message payload.",
-    };
-  }
-
-  let client: ReturnType<typeof createQontakClient>;
   try {
-    client = createQontakClient(timeoutMs);
+    const result = await sendWhatsAppMessage(payload, channel, timeoutMs);
+    return {
+      ...result,
+      detail:
+        result.status === "accepted"
+          ? `Message accepted by Qontak (HTTP ${result.httpCode}).`
+          : `Send message returned ${result.status} (HTTP ${result.httpCode}).`,
+    };
   } catch (err) {
-    return {
-      status: "failed",
-      httpCode: 503,
-      detail: err instanceof Error ? err.message : "Missing Qontak access token.",
-    };
-  }
-
-  const form = new FormData();
-  form.set("room_id", parsedPayload.data.room_id);
-  form.set("type", parsedPayload.data.type);
-  form.set("text", parsedPayload.data.text);
-
-  try {
-    const response = await client.post(`v1/messages/${endpoint}`, {
-      body: form,
-    });
-
-    const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    const isObject = Boolean(data && typeof data === "object" && !Array.isArray(data));
-    const innerData =
-      isObject && data?.data && typeof data.data === "object"
-        ? (data.data as Record<string, unknown>)
-        : null;
-    const messageId =
-      typeof innerData?.id === "string" && innerData.id.trim().length > 0
-        ? innerData.id.trim()
-        : undefined;
-
-    const accepted = response.ok && data?.status === "success" && Boolean(messageId);
-
-    const status = accepted
-      ? ("accepted" as const)
-      : !isObject || response.ok || response.status >= 500
-        ? ("unknown" as const)
-        : ("failed" as const);
-
-    return {
-      status,
-      httpCode: response.status,
-      messageId,
-      detail: accepted
-        ? `Message accepted by Qontak (HTTP ${response.status}).`
-        : `Send message returned ${status} (HTTP ${response.status}).`,
-    };
-  } catch {
+    if (err instanceof QontakAdapterError) {
+      return {
+        status: "failed",
+        httpCode: err.status,
+        detail: err.message,
+      };
+    }
     return {
       status: "unknown",
       httpCode: 0,
@@ -235,4 +247,5 @@ export async function sendWhatsAppOpeningMessage(
     };
   }
 }
+
 

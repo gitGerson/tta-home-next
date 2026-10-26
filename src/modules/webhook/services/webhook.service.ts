@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import {
   buildWebhookCallbackUrls,
@@ -40,6 +40,13 @@ function parseWhitelistedChannels(raw?: string): string[] {
 
 function safeText(value: unknown, maxLen = 200): string {
   return typeof value === "string" ? value.trim().slice(0, maxLen) : "";
+}
+
+function parseRoomTimestamp(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const result = Date.parse(value);
+  if (Number.isFinite(result) && result <= Date.now() + 60000) return result;
+  return undefined;
 }
 
 export const webhookService = {
@@ -253,6 +260,21 @@ export const webhookService = {
       return { status: "ignored", reason };
     }
 
+    const organizationId = safeText(input.organization_id, 120);
+    if (!organizationId || !roomId || roomId === "unknown") {
+      const reason = "Ignored: Invalid organization_id or room_id.";
+      await webhookRepository.createWebhookEvent({
+        event: dataEvent,
+        roomId,
+        channelId,
+        senderNumber: accountUniqId,
+        senderName: customerName,
+        status: "ignored",
+        detail: reason,
+      });
+      return { status: "ignored", reason };
+    }
+
     if (dataEvent === "room_resolved") {
       const reason = "Room resolved event recorded.";
       await webhookRepository.createWebhookEvent({
@@ -267,9 +289,35 @@ export const webhookService = {
       return { status: "accepted", reason };
     }
 
-    // Handle room_created
-    const existingRecent = await webhookRepository.findRecentRoomCreatedEvent(roomId, 5);
-    if (existingRecent) {
+    // Handle room_created: validate timestamp and deduplicate by (organizationId, roomId, channelId, roomCreatedAt, roomUpdatedAt)
+    const createdAtMs = parseRoomTimestamp(input.created_at);
+    if (createdAtMs === undefined) {
+      const reason = "Ignored: Invalid or missing room created_at timestamp.";
+      await webhookRepository.createWebhookEvent({
+        event: dataEvent,
+        roomId,
+        channelId,
+        senderNumber: accountUniqId,
+        senderName: customerName,
+        status: "ignored",
+        detail: reason,
+      });
+      return { status: "ignored", reason };
+    }
+
+    const updatedAtMs = parseRoomTimestamp(input.updated_at) ?? createdAtMs;
+    const roomCreatedAt = new Date(createdAtMs);
+    const roomUpdatedAt = new Date(updatedAtMs);
+
+    const existingCreation = await webhookRepository.findRoomCreation({
+      organizationId,
+      roomId,
+      channelId,
+      roomCreatedAt,
+      roomUpdatedAt,
+    });
+
+    if (existingCreation) {
       const reason = "Duplicate room_created event ignored.";
       await webhookRepository.createWebhookEvent({
         event: dataEvent,
@@ -297,6 +345,8 @@ export const webhookService = {
       ? settings.openingMessageTemplate.replaceAll("{link}", personalChatLink)
       : `${settings.openingMessageTemplate}\n${personalChatLink}`;
 
+    const enabledAtReceipt = settings.autoReplyEnabled && settings.accessTokenConfigured;
+
     const initialDetail = !settings.autoReplyEnabled
       ? "Room created & session initialized (Auto-reply is currently disabled)."
       : !settings.accessTokenConfigured
@@ -313,11 +363,47 @@ export const webhookService = {
       detail: initialDetail,
     });
 
-    if (!settings.autoReplyEnabled || !settings.accessTokenConfigured) {
+    const roomCreation = await webhookRepository.createRoomCreation({
+      organizationId,
+      roomId,
+      channelId,
+      channel: channelType,
+      roomCreatedAt,
+      roomUpdatedAt,
+      eventId: createdEvent.id,
+      enabledAtReceipt,
+    });
+
+    if (!enabledAtReceipt) {
       return { status: "accepted", reason: initialDetail };
     }
 
     const dispatchReply = async () => {
+      // Re-verify settings at execution time
+      const currentSettings = await this.getWebhookSettings();
+      if (
+        !roomCreation.enabledAtReceipt ||
+        !currentSettings.autoReplyEnabled ||
+        !currentSettings.accessTokenConfigured ||
+        !currentSettings.whitelistedChannelIds.includes(channelId)
+      ) {
+        await webhookRepository.updateWebhookEventDetail(
+          createdEvent.id,
+          "Not sent: Auto-reply or channel whitelist was disabled before dispatch."
+        );
+        return;
+      }
+
+      const attemptId = randomUUID();
+      const claimed = await webhookRepository.claimRoomCreationAttempt(
+        roomCreation.id,
+        attemptId,
+        messageText
+      );
+      if (!claimed) {
+        return;
+      }
+
       const replyLog = await webhookRepository.createReplyLog({
         webhookEventId: createdEvent.id,
         roomId,
@@ -337,6 +423,11 @@ export const webhookService = {
       );
 
       await Promise.all([
+        webhookRepository.updateRoomCreationAttempt(roomCreation.id, {
+          attemptStatus: sendResult.status,
+          attemptHttpCode: sendResult.httpCode || null,
+          attemptMessageId: sendResult.messageId || null,
+        }),
         webhookRepository.updateReplyLog(replyLog.id, {
           status: sendResult.status,
           httpCode: sendResult.httpCode || null,

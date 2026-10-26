@@ -247,5 +247,30 @@ model QontakReplyLog {
   @@map("qontak_reply_logs")
 }
 
+model QontakRoomCreation {
+  id               String    @id @default(cuid())
+  organizationId   String    @map("organization_id") @db.VarChar(120)
+  roomId           String    @map("room_id") @db.VarChar(120)
+  channelId        String    @map("channel_id") @db.VarChar(120)
+  channel          String    @db.VarChar(40)
+  roomCreatedAt    DateTime  @map("room_created_at")
+  roomUpdatedAt    DateTime  @map("room_updated_at")
+  eventId          String    @map("event_id") @db.VarChar(64)
+  enabledAtReceipt Boolean   @default(false) @map("enabled_at_receipt")
+  attemptId        String?   @map("attempt_id") @db.VarChar(64)
+  attemptStatus    String?   @map("attempt_status") @db.VarChar(32)
+  attemptHttpCode  Int?      @map("attempt_http_code")
+  attemptMessageId String?   @map("attempt_message_id") @db.VarChar(191)
+  attemptText      String?   @map("attempt_text") @db.Text
+  attemptedAt      DateTime? @map("attempted_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@unique([organizationId, roomId, channelId, roomCreatedAt, roomUpdatedAt], name: "uq_qontak_room_creation")
+  @@index([attemptedAt(sort: Desc)])
+  @@map("qontak_room_creations")
+}
+
+
 
 

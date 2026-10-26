@@ -36,16 +36,72 @@ export const webhookRepository = {
     });
   },
 
-  async findRecentRoomCreatedEvent(roomId: string, withinMinutes = 10) {
-    const cutoff = new Date(Date.now() - withinMinutes * 60 * 1000);
-    return prisma.qontakWebhookEvent.findFirst({
+  async findRoomCreation(key: {
+    organizationId: string;
+    roomId: string;
+    channelId: string;
+    roomCreatedAt: Date;
+    roomUpdatedAt: Date;
+  }) {
+    return prisma.qontakRoomCreation.findUnique({
       where: {
-        roomId,
-        event: "room_created",
-        status: "accepted",
-        createdAt: { gte: cutoff },
+        uq_qontak_room_creation: {
+          organizationId: key.organizationId,
+          roomId: key.roomId,
+          channelId: key.channelId,
+          roomCreatedAt: key.roomCreatedAt,
+          roomUpdatedAt: key.roomUpdatedAt,
+        },
       },
-      orderBy: { createdAt: "desc" },
+    });
+  },
+
+  async createRoomCreation(data: {
+    organizationId: string;
+    roomId: string;
+    channelId: string;
+    channel: string;
+    roomCreatedAt: Date;
+    roomUpdatedAt: Date;
+    eventId: string;
+    enabledAtReceipt: boolean;
+  }) {
+    return prisma.qontakRoomCreation.create({
+      data,
+    });
+  },
+
+  async claimRoomCreationAttempt(
+    id: string,
+    attemptId: string,
+    attemptText: string
+  ): Promise<boolean> {
+    const result = await prisma.qontakRoomCreation.updateMany({
+      where: {
+        id,
+        attemptId: null,
+      },
+      data: {
+        attemptId,
+        attemptStatus: "sending",
+        attemptText,
+        attemptedAt: new Date(),
+      },
+    });
+    return result.count === 1;
+  },
+
+  async updateRoomCreationAttempt(
+    id: string,
+    data: {
+      attemptStatus: string;
+      attemptHttpCode?: number | null;
+      attemptMessageId?: string | null;
+    }
+  ) {
+    return prisma.qontakRoomCreation.update({
+      where: { id },
+      data,
     });
   },
 
