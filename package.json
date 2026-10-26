@@ -23,6 +23,8 @@
     "ldap:test": "tsx scripts/test-ldap-connection.ts",
     "rbac:seed": "tsx scripts/seed-rbac.ts",
     "db:seed": "tsx scripts/seed-rbac.ts",
+    "secret:generate": "node scripts/generate-secret.mjs",
+    "session:secret": "node scripts/generate-secret.mjs",
     "migrate:fresh": "prisma db push --force-reset && tsx scripts/seed-rbac.ts"
   },
   "dependencies": {
