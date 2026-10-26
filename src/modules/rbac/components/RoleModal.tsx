@@ -32,16 +32,9 @@ interface RoleModalProps {
   onSuccess: (savedRole: RoleDTO, isNew: boolean) => void;
 }
 
-// Group definitions for clean UI presentation
+// Group definitions for clean UI presentation (only for existing modules)
 const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
-  { key: "conversations", label: "Live Chat & Conversations", prefix: "conversations." },
-  { key: "chatbot", label: "Chatbot Flow Builder", prefix: "chatbot." },
-  { key: "office_hours", label: "Office Hours", prefix: "office_hours." },
-  { key: "canned_responses", label: "Canned Responses", prefix: "canned_responses." },
-  { key: "forms", label: "Custom Form Builder", prefix: "forms." },
-  { key: "tickets", label: "Customer Tickets", prefix: "tickets." },
-  { key: "work_orders", label: "Work Orders (HOME)", prefix: "work_orders." },
-  { key: "users", label: "Users & Access Control", prefix: "users." },
+  { key: "users", label: "Users Management", prefix: "users." },
   { key: "roles", label: "Roles Management", prefix: "roles." },
 ];
 

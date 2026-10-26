@@ -36,9 +36,6 @@ import type { RoleDTO, PermissionDTO } from "../types";
 
 const SYSTEM_ROLES: string[] = [
   ROLES.SUPER_ADMIN,
-  ROLES.ADMIN,
-  ROLES.AGENT_PRODUK,
-  ROLES.AGENT_KULINER,
 ];
 
 export function RolesTab() {

@@ -5,7 +5,7 @@ import { rbacService } from "../src/modules/rbac/services/rbac.service";
 import { ROLES } from "../src/modules/rbac/constants";
 
 async function main() {
-  console.log("🌱 Seeding CRM default permissions and roles...");
+  console.log("🌱 Seeding CRM permissions and super_admin role...");
   try {
     const result = await rbacService.seedDefaultRbac();
     console.log(`✅ Permissions & Roles seeded:`);
@@ -14,8 +14,6 @@ async function main() {
 
     // Roles map
     const superAdminRole = await prisma.role.findUnique({ where: { name: ROLES.SUPER_ADMIN } });
-    const agentProdukRole = await prisma.role.findUnique({ where: { name: ROLES.AGENT_PRODUK } });
-    const agentKulinerRole = await prisma.role.findUnique({ where: { name: ROLES.AGENT_KULINER } });
 
     // Seed default admin user if not exists
     const defaultPasswordHash = await hashPassword("admin123");
@@ -28,22 +26,6 @@ async function main() {
         email: "admin@tongtji.com",
         domain: "default",
         roleId: superAdminRole?.id,
-      },
-      {
-        username: "agent.produk",
-        password: defaultPasswordHash,
-        name: "Agent Produk (Tong Tji Tea)",
-        email: "agent.produk@tongtji.com",
-        domain: "default",
-        roleId: agentProdukRole?.id,
-      },
-      {
-        username: "agent.kuliner",
-        password: defaultPasswordHash,
-        name: "Agent Kuliner (Tea House / F&B)",
-        email: "agent.kuliner@tongtji.com",
-        domain: "default",
-        roleId: agentKulinerRole?.id,
       },
     ];
 
@@ -82,13 +64,13 @@ async function main() {
               roleId: u.roleId,
             },
           });
-          console.log(`     ↳ Assigned role ID ${u.roleId} to @${u.username}`);
+          console.log(`     ↳ Assigned role ID ${u.roleId} (${ROLES.SUPER_ADMIN}) to @${u.username}`);
         }
       }
     }
 
     console.log("\n🎉 Database seeding completed successfully!");
-    console.log("   Credentials: username: [admin / agent.produk / agent.kuliner] | password: [admin123]\n");
+    console.log("   Credentials: username: [admin] | password: [admin123]\n");
     process.exit(0);
   } catch (error) {
     console.error("❌ Failed to seed RBAC defaults:", error);

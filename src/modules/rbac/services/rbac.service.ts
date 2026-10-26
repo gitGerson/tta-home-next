@@ -138,8 +138,8 @@ export const rbacService = {
       throw new Error("Role not found");
     }
 
-    if (role.name === ROLES.ADMIN || role.name === ROLES.SUPER_ADMIN) {
-      throw new Error("System core roles cannot be deleted");
+    if (role.name === ROLES.SUPER_ADMIN) {
+      throw new Error("System super_admin role cannot be deleted");
     }
 
     await rbacRepository.deleteRole(id);
