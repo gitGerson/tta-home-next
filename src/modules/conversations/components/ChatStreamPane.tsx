@@ -421,6 +421,8 @@ export function ChatStreamPane({
         style={{
           flex: 1,
           overflowY: "auto",
+          overscrollBehaviorY: "contain",
+          willChange: "scroll-position",
         }}
       >
         {isLoading ? (

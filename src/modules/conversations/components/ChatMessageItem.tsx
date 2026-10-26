@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, memo } from "react";
 import Image from "next/image";
 import { Box, Flex, Text, Badge } from "@radix-ui/themes";
 import { Clock, Bot, FileText, Download, X, ExternalLink } from "lucide-react";
@@ -49,7 +49,10 @@ function getInitials(label: string): string {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
-export function ChatMessageItem({ message, customerName }: ChatMessageItemProps) {
+export const ChatMessageItem = memo(function ChatMessageItem({
+  message,
+  customerName,
+}: ChatMessageItemProps) {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewPdf, setPreviewPdf] = useState<{
     url: string;
@@ -58,6 +61,7 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
   } | null>(null);
 
   useEffect(() => {
+    if (!previewImage && !previewPdf) return;
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
         setPreviewImage(null);
@@ -66,7 +70,7 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [previewImage, previewPdf]);
 
   if (message.senderType === "SYSTEM") {
     return (
@@ -120,7 +124,11 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
         direction="column"
         align={isAgent ? "end" : "start"}
         mb="3"
-        style={{ width: "100%" }}
+        style={{
+          width: "100%",
+          contentVisibility: "auto",
+          containIntrinsicSize: "auto 75px",
+        }}
       >
         <Box
           px="3"
@@ -485,4 +493,4 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
       )}
     </>
   );
-}
+});

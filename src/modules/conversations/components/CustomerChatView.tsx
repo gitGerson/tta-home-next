@@ -115,6 +115,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!previewImage && !previewPdf) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setPreviewImage(null);
@@ -123,7 +124,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [previewImage, previewPdf]);
 
   const scrollToBottom = useCallback((smooth = true) => {
     messagesEndRef.current?.scrollIntoView({
@@ -320,7 +321,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       </header>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative">
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]">
         {/* T&C Consent Gate Modal if not accepted */}
         {!hasConsented && (
           <div className="absolute inset-0 z-30 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -383,6 +384,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
           return (
             <div
               key={itemKey}
+              style={{ contentVisibility: "auto", containIntrinsicSize: "auto 60px" }}
               className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[85%] ${
                 isMe ? "self-end" : "self-start"
               }`}
@@ -420,7 +422,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                           onClick={() => setPreviewImage(img.url)}
                           className="max-h-72 w-auto max-w-[280px] sm:max-w-[320px] rounded-2xl object-cover hover:opacity-95 transition-opacity"
                         />
-                        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-white text-[10px] font-mono select-none">
+                        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono select-none">
                           {formatMessageTime(msg.createdAt)}
                         </div>
                       </div>
