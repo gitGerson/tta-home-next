@@ -117,13 +117,24 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
           style={{ minHeight: "100vh" }}
         >
           <Box width="100%" maxWidth="384px">
-            {/* Logo */}
-            <Flex justify="center" mb="5">
+            {/* Logos */}
+            <Flex justify="center" mb="3">
               <Image
                 src="/assets/logo.png"
                 alt="Tong Tji Logo"
                 width={130}
                 height={54}
+                style={{ objectFit: "contain" }}
+                priority
+              />
+            </Flex>
+
+            <Flex justify="center" mb="6">
+              <Image
+                src="/assets/logocrm-rbg.png"
+                alt="Tong Tji CRM Logo"
+                width={110}
+                height={110}
                 style={{ objectFit: "contain" }}
                 priority
               />
