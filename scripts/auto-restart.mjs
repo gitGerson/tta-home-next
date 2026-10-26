@@ -2,8 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 
-function findRestartScript() {
-  // 1. Explicit environment variable
+// Target environment passed as argument (e.g. `node scripts/auto-restart.mjs dev` or `stg`)
+// or via APP_ENV / NODE_ENV
+const rawArg = process.argv[2] || process.env.APP_ENV || "";
+const targetEnv = rawArg.trim().toLowerCase();
+
+function findRestartScript(env) {
+  // 1. Explicit environment variable override
   if (process.env.AUTO_RESTART_SCRIPT) {
     return process.env.AUTO_RESTART_SCRIPT;
   }
@@ -13,48 +18,53 @@ function findRestartScript() {
     return null;
   }
 
-  // 2. Known default candidates for CRM
-  const candidates = [
-    path.join(scriptsDir, "auto_restart_dev_crm.sh"),
-    path.join(scriptsDir, "auto_restart_crm.sh"),
-    path.join(scriptsDir, "dev_tta_crm.sh"),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  // Determine expected script name based on target environment:
+  // - "dev" -> auto_restart_dev_crm.sh
+  // - "stg" or "staging" -> auto_restart_stg_crm.sh
+  // - default (prod) -> auto_restart_crm.sh
+  let expectedScriptName = "auto_restart_crm.sh";
+  if (env === "dev" || env === "development") {
+    expectedScriptName = "auto_restart_dev_crm.sh";
+  } else if (env === "stg" || env === "staging") {
+    expectedScriptName = "auto_restart_stg_crm.sh";
+  }
+
+  const primaryPath = path.join(scriptsDir, expectedScriptName);
+  if (fs.existsSync(primaryPath)) {
+    return primaryPath;
+  }
+
+  // Fallback checks if exact primary name is not found
+  if (env === "dev" || env === "development") {
+    const devFallbacks = [
+      path.join(scriptsDir, "auto_restart_dev_crm.sh"),
+      path.join(scriptsDir, "dev_tta_crm.sh"),
+      path.join(scriptsDir, "auto_restart_crm_dev.sh"),
+    ];
+    for (const f of devFallbacks) {
+      if (fs.existsSync(f)) return f;
+    }
+  } else if (env === "stg" || env === "staging") {
+    const stgFallbacks = [
+      path.join(scriptsDir, "auto_restart_stg_crm.sh"),
+      path.join(scriptsDir, "stg_tta_crm.sh"),
+      path.join(scriptsDir, "auto_restart_crm_stg.sh"),
+    ];
+    for (const f of stgFallbacks) {
+      if (fs.existsSync(f)) return f;
+    }
+  } else {
+    const prodFallbacks = [
+      path.join(scriptsDir, "auto_restart_crm.sh"),
+      path.join(scriptsDir, "auto_restart_prod_crm.sh"),
+      path.join(scriptsDir, "tta_crm.sh"),
+    ];
+    for (const f of prodFallbacks) {
+      if (fs.existsSync(f)) return f;
     }
   }
 
-  // 3. Search for matching script based on directory name or project keywords
-  try {
-    const files = fs.readdirSync(scriptsDir);
-    // Prefer matching current folder name (e.g. dev-tta-crm-core)
-    const currentFolder = path.basename(process.cwd()).toLowerCase();
-    const folderMatch = files.find(
-      (f) =>
-        f.startsWith("auto_restart_") &&
-        f.toLowerCase().includes(currentFolder) &&
-        f.endsWith(".sh")
-    );
-    if (folderMatch) {
-      return path.join(scriptsDir, folderMatch);
-    }
-
-    // Keyword match (crm / tta)
-    const keywordMatch = files.find(
-      (f) =>
-        f.startsWith("auto_restart_") &&
-        (f.toLowerCase().includes("crm") || f.toLowerCase().includes("tta")) &&
-        f.endsWith(".sh")
-    );
-    if (keywordMatch) {
-      return path.join(scriptsDir, keywordMatch);
-    }
-  } catch {
-    // Non-blocking
-  }
-
-  return null;
+  return primaryPath;
 }
 
 if (process.platform === "linux") {
@@ -66,10 +76,10 @@ if (process.platform === "linux") {
     // Non-blocking fallback
   }
 
-  const scriptPath = findRestartScript();
+  const scriptPath = findRestartScript(targetEnv);
 
   if (scriptPath && fs.existsSync(scriptPath)) {
-    console.log(`> Executing auto restart script: ${scriptPath}`);
+    console.log(`> Executing auto restart script (${targetEnv || "prod"}): ${scriptPath}`);
     try {
       execSync(`bash ${scriptPath}`, { stdio: "inherit" });
       console.log(`> Successfully restarted Node service via ${scriptPath}`);
@@ -77,13 +87,13 @@ if (process.platform === "linux") {
       console.error(`Failed to execute ${scriptPath}:`, err.message);
     }
   } else {
+    console.log(`> Notice: Expected restart script not found: ${scriptPath}`);
     console.log(
-      "> Notice: No auto_restart_*.sh script found in /www/server/nodejs/vhost/scripts/."
-    );
-    console.log(
-      "> You can restart the service via aaPanel Website -> Node project, or set AUTO_RESTART_SCRIPT in .env."
+      "> You can restart the service via aaPanel Website -> Node project, or verify script path."
     );
   }
 } else {
-  console.log(`> Local environment (${process.platform}): skipping auto-restart script.`);
+  console.log(
+    `> Local environment (${process.platform}): skipping auto-restart script for target '${targetEnv || "prod"}'.`
+  );
 }
