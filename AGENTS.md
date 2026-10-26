@@ -105,6 +105,14 @@ Create modules and integrations only as features are implemented:
 - Derive actor identity strictly from the authenticated server request (agent/admin session or customer opaque room token), not browser-supplied arguments.
 - Enforce least-privilege authorization inside services and data boundaries (and apply the exact same policies to WebSocket upgrades, topic subscriptions, and signed S3 URLs).
 
+### RBAC & Module Permission Lifecycle Rules
+- **No Pre-Emptive Permissions or Roles:** Define roles and permissions **strictly** for domain modules that actually exist and are implemented in the codebase. Never speculative-code or pre-declare permissions for unbuilt features.
+- **Mandatory On New Module Creation:** Every time a new domain module is implemented (e.g., `conversations`, `chatbot`, `office-hours`, `canned-responses`, `forms`, `tickets`, `work-orders`):
+  1. Declare its granular permissions in `src/modules/rbac/constants.ts` (`PERMISSIONS` and `INITIAL_PERMISSIONS`).
+  2. Register the module domain category in `PERMISSION_DOMAINS` inside `src/modules/rbac/components/RoleModal.tsx`.
+  3. **Always assign all new permissions to the `super_admin` role** in `INITIAL_ROLES` (`src/modules/rbac/constants.ts`) and ensure `rbacService.seedDefaultRbac()` synchronizes them.
+  4. Run `pnpm run rbac:seed` (or update migrations) so the database reflects the new permissions and grants them to `super_admin`.
+
 ---
 
 ## 4. Environment Configuration Standard (`docs/ARCHITECTURE.md`)
@@ -186,10 +194,11 @@ Maintain one canonical `.env.example` contract with placeholders only (never com
 Before completing any feature or module task:
 1. **Verify Docs & Conventions:** Check `docs/PRODUCT-PRD.md`, `docs/ARCHITECTURE.md`, `docs/UIUX.md`, and `node_modules/next/dist/docs/`.
 2. **Environment & Boundaries First:** Validate required env vars in `src/lib/env.ts`, define Zod boundary schemas, and implement server-side services with authorization before wiring Server Actions or Route Handlers.
-3. **Infrastructure Discipline:** Use the S3 adapter only when managing files, Redis/BullMQ for async jobs/ephemeral cache, and `src/integrations/<provider>/` (`Ky + Zod`) for external HTTP providers (Qontak, HOME).
-4. **Cache & Real-Time Sync:** Invalidate affected Next.js caches (`revalidatePath` / `revalidateTag`) and publish post-commit `RealtimeEvent` payloads (or transactional outbox records) where applicable.
-5. **UI States & Accessibility:** Verify keyboard navigation, focus management, responsive layout, unsaved-draft protection, and semantic theme token usage.
-6. **Testing & Verification:**
+3. **RBAC & Permissions Registration:** Whenever introducing a new domain module, declare its permissions in `src/modules/rbac/constants.ts`, register the domain group in `src/modules/rbac/components/RoleModal.tsx`, assign the new permissions to `super_admin` in `INITIAL_ROLES`, and execute `pnpm run rbac:seed`.
+4. **Infrastructure Discipline:** Use the S3 adapter only when managing files, Redis/BullMQ for async jobs/ephemeral cache, and `src/integrations/<provider>/` (`Ky + Zod`) for external HTTP providers (Qontak, HOME).
+5. **Cache & Real-Time Sync:** Invalidate affected Next.js caches (`revalidatePath` / `revalidateTag`) and publish post-commit `RealtimeEvent` payloads (or transactional outbox records) where applicable.
+6. **UI States & Accessibility:** Verify keyboard navigation, focus management, responsive layout, unsaved-draft protection, and semantic theme token usage.
+7. **Testing & Verification:**
    - Unit-test Zod schemas and service domain rules (e.g., office-hours evaluation, Round-Robin assignment, chatbot graph validation, ticket transitions).
    - Integration-test Prisma queries, atomic assignment transactions, and database constraints against a test database.
    - Test Redis cache TTL/invalidation, BullMQ job retries/failures/worker restarts, and transactional outbox replay when used.

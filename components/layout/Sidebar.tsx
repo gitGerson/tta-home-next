@@ -7,11 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
-  MessageSquare,
-  Ticket,
-  Users,
   Settings,
-  Bot,
   LogOut,
 } from "lucide-react";
 import { Box, Flex, Text, Tooltip } from "@radix-ui/themes";
@@ -25,10 +21,6 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home },
-  { title: "Live Chat", href: "/qontak", icon: MessageSquare },
-  { title: "Tickets", href: "/tickets", icon: Ticket },
-  { title: "Chatbot Builder", href: "/chatbot-builder", icon: Bot },
-  { title: "Customers", href: "/customers", icon: Users },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -45,7 +37,7 @@ export function Sidebar() {
         width: collapsed ? "64px" : "240px",
         minHeight: "100vh",
         backgroundColor: "var(--color-surface)",
-        borderRight: "1px solid var(--gray-a4)",
+        borderRight: "1px solid var(--gray-a3)",
         display: "flex",
         flexDirection: "column",
         transition: `width ${transitionDuration} ${easeCurve}`,
