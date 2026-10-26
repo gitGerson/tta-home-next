@@ -74,13 +74,10 @@
 │       ├── access.ts                   # When authorization is needed
 │       ├── errors.ts
 │       └── env.ts
+├── server.mjs                          # Unified Next.js HTTP + WebSocket server (/ws)
 ├── server/
-│   ├── workers/                        # Long-lived BullMQ worker process
-│   │   └── index.ts
-│   └── realtime/                       # Long-lived Node.js uWebSockets.js gateway
-│       ├── index.ts
-│       ├── authenticate.ts
-│       └── publish.ts
+│   └── workers/                        # Long-lived BullMQ worker process
+│       └── index.ts
 └── package.json
 ```
 
@@ -95,7 +92,7 @@ Use **one documented `.env.example` contract** across projects. Keep the variabl
 - **Redis** uses `REDIS_*`; BullMQ and caching may share one Redis server but should use distinct key prefixes (and separate Redis instances where isolation is needed). Use a durable Redis configuration for queues; do not rely on an eviction-prone cache for essential jobs. `REDIS_CLIENT=ioredis` records the chosen client.
 - **Session** uses `SESSION_SECRET`, generated cryptographically for each environment. Use at least 32 random bytes and a secure session implementation. Do not ship a shared example secret.
 - **LDAP** retains the provided `LDAP_*` names for projects with directory authentication; LDAP is a supported integration, **not a requirement** for every application. Prefer LDAPS or StartTLS in production; never use plaintext credential binds over an untrusted network. Avoid logging sensitive directory information.
-- **WebSocket** uses `WS_*`; `NEXT_PUBLIC_WS_URL` is browser-visible and must use `wss://` in production. The gateway and application must share a trusted auth/authorization mechanism but not expose internal secrets to the browser.
+- **WebSocket** uses single-port unified architecture (`server.mjs`) on `/ws`. Browser client automatically connects to the current host (`/ws`) when `NEXT_PUBLIC_WS_URL` is omitted. For reverse proxies or separate domains, `NEXT_PUBLIC_WS_URL` must use `wss://` in production. Dedicated gateway port (`WS_PORT=4001`) is replaced by the unified server listening on the primary `PORT` (default 3000).
 - **API adapters** use provider-prefixed values such as `QONTAK_API_BASE_URL` and `QONTAK_API_TOKEN`; do not create placeholder provider variables unless the integration is actually installed. Providers' private tokens stay server-only.
 - **Queue/worker** uses `QUEUE_*` for prefixes/concurrency; workers are separate processes. Set jobs and retries in code, not by relying on implicit HTTP retry behavior.
 
@@ -113,7 +110,7 @@ Canonical examples live in `.env.example` alongside this document. Validate all 
 | Service | Application rules, authorization, transaction orchestration | HTTP request/response objects |
 | Repository (optional) | Reusable or complex Prisma queries | Business decisions, generic CRUD ceremony |
 | Prisma / MySQL | Persistence and database constraints | UX state and WebSocket transport |
-| Real-time gateway | Authenticated connections, subscriptions, event delivery | Primary durable record storage |
+| Real-time gateway | Unified Next.js + ws server (`server.mjs`) on `/ws`: Authenticated connections, room subscriptions, event delivery via Redis Pub/Sub | Primary durable record storage |
 | Shared real-time client | Connection state, subscription lifecycle, deduplication, reconciliation | Direct database mutations |
 | Redis infrastructure | Cache, rate limiting, ephemeral coordination, BullMQ backend | Durable application record of truth |
 | Background workers / BullMQ | Asynchronous processing, bounded retries, idempotent execution, failure recording | HTTP rendering or permanent business data storage |
@@ -246,12 +243,14 @@ All applications using this guideline must define and implement a shared WebSock
 
 ### 7.1 Transport and runtime
 
-- Browser: **native WebSocket API** via one shared connection manager per relevant app session; do not open sockets independently in presentational components.
-- Server: **uWebSockets.js** as the preferred gateway, in a supported, long-lived Node.js process. Do not assume Next.js serverless Route Handlers support persistent WebSocket upgrades.
-- Production: use `wss://`, authenticate upgrades and authorize each subscription/event, enforce origin/payload/rate limits.
-- Reverse proxy: HTTP and WebSocket may share one public origin with different upstream services/ports; configure upgrade forwarding correctly.
-- Keep an event publisher interface server-side so services do not depend on connection objects.
-- For multiple gateway instances, add appropriate cross-instance pub/sub and shared delivery/recovery infrastructure when needed.
+- Browser: **native WebSocket API** via one shared connection manager per relevant app session (`src/realtime/client.ts`), connecting to `/ws` on current origin or `NEXT_PUBLIC_WS_URL`; do not open sockets independently in presentational components.
+- Server: **Unified Next.js + WebSocket Server (`server.mjs`)** using Node.js `http.createServer` and `ws` (`WebSocketServer({ noServer: true })`) on the single primary application port (`PORT`, default `3000`).
+  - Intercepts HTTP `upgrade` requests on path `/ws`.
+  - Authenticates clients via session cookies (`auth_session`) or token (`?token=`).
+  - Non-`/ws` upgrade requests (such as Next.js Turbopack HMR) are delegated directly to Next.js `app.getUpgradeHandler()`.
+  - Multi-instance event broadcasting is coordinated across server processes via Redis Pub/Sub relay (`REALTIME_REDIS_CHANNEL`).
+- Production: use `wss://` behind reverse proxy (Nginx / aaPanel), authenticate upgrades, enforce origin/payload limits.
+- Keep an event publisher interface server-side (`src/realtime/publisher.ts`) so services do not depend on connection objects.
 
 ### 7.2 Standard event envelope
 
@@ -443,7 +442,7 @@ Use an environment variable validated during server startup; the optional `EXAMP
 - https://nextjs.org/docs/app/guides/authentication
 - https://nextjs.org/docs/app/getting-started/mutating-data
 - https://www.prisma.io/docs/orm
-- https://github.com/uNetworking/uWebSockets.js
+- https://github.com/websockets/ws
 - https://redis.io/docs/latest/
 - https://docs.bullmq.io/
 - https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html

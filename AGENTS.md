@@ -34,7 +34,7 @@ Always consult the project documentation in `docs/` before designing or implemen
 | Cache & Queues | **Redis** (`ioredis`) + **BullMQ** (long-lived worker process in `server/workers/`) |
 | Object Storage | Private **S3-compatible storage** (MinIO / AWS S3) behind `src/infrastructure/storage/` |
 | External APIs | Provider-owned adapters (`src/integrations/<provider>/`): **Ky + Zod** for **Mekari Qontak** and **HOME**, official SDK for **Firebase**, dedicated client for **LDAP** |
-| Real-Time Sync | **Mandatory WebSocket architecture**: **uWebSockets.js** (`server/realtime/`) + shared native browser `WebSocket` (`src/realtime/`) |
+| Real-Time Sync | **Unified Single-Port WebSocket architecture**: Custom Next.js server (`server.mjs`) on `/ws` using Node `http` + `ws` (`noServer: true`) + Redis Pub/Sub relay, with shared native browser `WebSocket` (`src/realtime/`) |
 
 ---
 
@@ -124,7 +124,7 @@ Maintain one canonical `.env.example` contract with placeholders only (never com
 - **S3 Storage (`AWS_*`, `NEXT_PUBLIC_CDN_URL`):** Use Laravel-compatible `AWS_*` names (`AWS_ENDPOINT`, optional `AWS_URL`). `NEXT_PUBLIC_CDN_URL` is for intentionally public objects only and must never contain credentials or private bucket paths.
 - **Session (`SESSION_SECRET`):** At least 32 cryptographically random bytes per environment.
 - **LDAP (`LDAP_*`):** Optional directory integration; use LDAPS or StartTLS in production and never log sensitive directory data.
-- **WebSocket (`WS_*`, `NEXT_PUBLIC_WS_URL`):** `NEXT_PUBLIC_WS_URL` must use `wss://` in production. Never expose internal gateway secrets in `NEXT_PUBLIC_*`.
+- **WebSocket (`WS_*`, `NEXT_PUBLIC_WS_URL`):** Single-port unified architecture via `server.mjs`. Browser client defaults to `${protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws` when `NEXT_PUBLIC_WS_URL` is omitted. In production reverse proxy or custom deployments, `NEXT_PUBLIC_WS_URL` must use `wss://`. Never expose internal gateway secrets in `NEXT_PUBLIC_*`. Dedicated secondary port (`4001`) is deprecated in favor of unified `/ws`.
 - **External Providers:** Use provider-prefixed server-only variables (e.g., `QONTAK_API_BASE_URL`, `QONTAK_API_TOKEN`, `HOME_*`, `FIREBASE_*`) only when the integration is installed.
 
 ---
@@ -132,7 +132,7 @@ Maintain one canonical `.env.example` contract with placeholders only (never com
 ## 5. Mandatory Infrastructure Patterns (`docs/ARCHITECTURE.md`)
 
 ### 5.1 Mandatory WebSocket Synchronization
-- **Transport:** Run `uWebSockets.js` in a dedicated long-lived Node.js process (`server/realtime/`). Browser clients use one shared native `WebSocket` manager (`src/realtime/client.ts`, `contracts.ts`, `sync.ts`). **Presentational components must never open direct WebSocket connections.**
+- **Transport & Unified Server:** Run a custom unified Node.js HTTP server (`server.mjs`) that serves Next.js App Router on the primary application port (`PORT`, default `3000`) and intercepts HTTP `upgrade` requests on path `/ws` using `ws` (`WebSocketServer({ noServer: true })`). Non-`/ws` upgrade requests (such as Next.js Turbopack HMR) are delegated directly to `app.getUpgradeHandler()`. Multi-instance event broadcasting is coordinated across processes via Redis Pub/Sub (`REALTIME_REDIS_CHANNEL`). Browser clients use one shared native `WebSocket` manager (`src/realtime/client.ts`, `contracts.ts`, `sync.ts`). **Presentational components must never open direct WebSocket connections.**
 - **Source of Truth & Outbox:** A committed MySQL write is the only source of truth. Never broadcast before a transaction commits. For guaranteed delivery across crashes, persist an outbox event in the same MySQL transaction and publish asynchronously via a worker.
 - **Standard Event Envelope (`RealtimeEvent<T>`):**
   ```ts
