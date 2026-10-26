@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
+  MessageSquare,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -21,6 +22,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home },
+  { title: "Live Chat", href: "/live-chat", icon: MessageSquare },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 

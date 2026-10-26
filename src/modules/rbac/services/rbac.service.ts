@@ -169,6 +169,16 @@ export const rbacService = {
       });
     }
 
+    // Delete permissions not in INITIAL_PERMISSIONS
+    const activePermNames = INITIAL_PERMISSIONS.map((p) => p.name);
+    await prisma.permission.deleteMany({
+      where: {
+        name: {
+          notIn: activePermNames,
+        },
+      },
+    });
+
     // 2. Fetch all permission records
     const allPermissions = await prisma.permission.findMany();
     const permMap = new Map(allPermissions.map((p) => [p.name, p.id]));
