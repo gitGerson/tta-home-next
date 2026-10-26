@@ -69,6 +69,29 @@ async function main() {
       }
     }
 
+    // Ensure User ID 1 (or ID specified via argument) also has super_admin role
+    const customIdArg = process.argv[2] ? parseInt(process.argv[2], 10) : 1;
+    if (superAdminRole && !isNaN(customIdArg)) {
+      const targetUser = await prisma.user.findUnique({
+        where: { id: customIdArg },
+        include: { userRoles: true },
+      });
+      if (targetUser) {
+        const hasSuperAdmin = targetUser.userRoles.some((ur) => ur.roleId === superAdminRole.id);
+        if (!hasSuperAdmin) {
+          await prisma.userRole.create({
+            data: {
+              userId: targetUser.id,
+              roleId: superAdminRole.id,
+            },
+          });
+          console.log(`     ↳ Explicitly assigned ${ROLES.SUPER_ADMIN} to User ID ${targetUser.id} (@${targetUser.username})`);
+        } else {
+          console.log(`     ✓ User ID ${targetUser.id} (@${targetUser.username}) already has role ${ROLES.SUPER_ADMIN}`);
+        }
+      }
+    }
+
     console.log("\n🎉 Database seeding completed successfully!");
     console.log("   Credentials: username: [admin] | password: [admin123]\n");
     process.exit(0);
