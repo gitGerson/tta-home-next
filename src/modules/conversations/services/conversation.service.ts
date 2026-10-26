@@ -145,6 +145,8 @@ export const conversationService = {
     agentId: number;
     agentName: string;
     content: string;
+    mediaUrl?: string | null;
+    metadata?: Record<string, unknown> | null;
     tempId?: string;
   }): Promise<MessageDTO> {
     const current = await conversationRepository.getSessionWithMessages(params.sessionId, 1);
@@ -165,7 +167,9 @@ export const conversationService = {
       senderType: "AGENT",
       senderId: String(params.agentId),
       content: params.content,
+      mediaUrl: params.mediaUrl,
       metadata: {
+        ...(params.metadata || {}),
         senderName: params.agentName,
       },
     });

@@ -152,7 +152,17 @@ export function ChatStreamPane({
     };
   }, [sessionId, scrollToBottom]);
 
-  const handleSendMessage = async (content: string) => {
+  const handleSendMessage = async (payload: {
+    content: string;
+    mediaUrl?: string | null;
+    attachments?: Array<{
+      url: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+      isImage?: boolean;
+    }>;
+  }) => {
     const active = sessionDetail || selectedSession;
     if (!active) return;
 
@@ -164,8 +174,9 @@ export function ChatStreamPane({
       senderType: "AGENT",
       senderId: null,
       senderName: "You",
-      content,
-      mediaUrl: null,
+      content: payload.content,
+      mediaUrl: payload.mediaUrl || payload.attachments?.[0]?.url || null,
+      metadata: payload.attachments?.length ? { attachments: payload.attachments } : null,
       readAt: null,
       createdAt: new Date().toISOString(),
       pending: true,
@@ -176,7 +187,9 @@ export function ChatStreamPane({
 
     const res = await sendAgentMessageAction({
       sessionId: active.id,
-      content,
+      content: payload.content,
+      mediaUrl: payload.mediaUrl,
+      metadata: payload.attachments?.length ? { attachments: payload.attachments } : null,
       tempId,
     });
 

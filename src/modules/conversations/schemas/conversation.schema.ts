@@ -14,15 +14,21 @@ export const updateSessionStatusSchema = z.object({
   status: z.enum(["BOT", "QUEUED", "ACTIVE", "RESOLVED", "CLOSED"]),
 });
 
-export const sendAgentMessageSchema = z.object({
-  sessionId: z.string().trim().min(1, "Session ID is required"),
-  content: z
-    .string()
-    .trim()
-    .min(1, "Message content cannot be empty")
-    .max(4000, "Message content cannot exceed 4000 characters"),
-  tempId: z.string().optional(),
-});
+export const sendAgentMessageSchema = z
+  .object({
+    sessionId: z.string().trim().min(1, "Session ID is required"),
+    content: z.string().max(8000, "Message content cannot exceed 8000 characters").default(""),
+    mediaUrl: z.string().optional().nullable(),
+    metadata: z.record(z.string(), z.unknown()).optional().nullable(),
+    tempId: z.string().optional(),
+  })
+  .refine(
+    (data) =>
+      data.content.trim().length > 0 ||
+      Boolean(data.mediaUrl) ||
+      Boolean((data.metadata as Record<string, unknown> | null | undefined)?.attachments),
+    { message: "Message content or attachment is required" }
+  );
 
 export const sessionFilterSchema = z.object({
   status: z.enum(["BOT", "QUEUED", "ACTIVE", "RESOLVED", "CLOSED"]).optional(),

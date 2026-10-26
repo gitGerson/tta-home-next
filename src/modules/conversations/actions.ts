@@ -110,6 +110,8 @@ export async function getConversationDetailAction(
 export async function sendAgentMessageAction(input: {
   sessionId: string;
   content: string;
+  mediaUrl?: string | null;
+  metadata?: Record<string, unknown> | null;
   tempId?: string;
 }): Promise<ConversationActionResponse<MessageDTO>> {
   const session = await getSession();
@@ -139,6 +141,8 @@ export async function sendAgentMessageAction(input: {
       agentId: session.userId,
       agentName: session.username || "Agent",
       content: parsed.data.content,
+      mediaUrl: parsed.data.mediaUrl,
+      metadata: parsed.data.metadata,
       tempId: parsed.data.tempId,
     });
     return { success: true, data: message };

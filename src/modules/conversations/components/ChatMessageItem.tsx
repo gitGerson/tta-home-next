@@ -1,12 +1,22 @@
 "use client";
 
+import { useState, useEffect } from "react";
+import Image from "next/image";
 import { Box, Flex, Text, Badge } from "@radix-ui/themes";
-import { Clock, Bot } from "lucide-react";
+import { Clock, Bot, FileText, Download, X } from "lucide-react";
 import type { MessageDTO } from "../types";
 
 interface ChatMessageItemProps {
   message: MessageDTO;
   customerName: string;
+}
+
+interface AttachmentItem {
+  url: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  isImage?: boolean;
 }
 
 function formatMessageTime(isoString: string): string {
@@ -20,6 +30,14 @@ function formatMessageTime(isoString: string): string {
   });
 }
 
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes === 0) return "";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
 function getInitials(label: string): string {
   const trimmed = label.trim();
   if (!trimmed) return "U";
@@ -31,6 +49,18 @@ function getInitials(label: string): string {
 }
 
 export function ChatMessageItem({ message, customerName }: ChatMessageItemProps) {
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewImage(null);
+    };
+    if (previewImage) {
+      window.addEventListener("keydown", handleKeyDown);
+    }
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [previewImage]);
+
   if (message.senderType === "SYSTEM") {
     return (
       <Flex justify="center" my="2">
@@ -59,104 +89,226 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
       ? "Tong Tji Bot"
       : customerName;
 
+  const isHtml = /<\/?[a-z][\s\S]*>/i.test(message.content);
+
+  // Extract attachments from metadata or mediaUrl
+  const metaAttachments = Array.isArray(
+    (message.metadata as Record<string, unknown> | null)?.attachments
+  )
+    ? ((message.metadata as Record<string, unknown>).attachments as AttachmentItem[])
+    : [];
+
+  const hasMediaUrl = Boolean(message.mediaUrl);
+  const isMediaImage =
+    hasMediaUrl &&
+    (message.mediaUrl!.match(/\.(jpeg|jpg|png|gif|webp|svg|bmp)(\?.*)?$/i) ||
+      !metaAttachments.some((a) => a.url === message.mediaUrl));
+
   return (
-    <Flex
-      direction="column"
-      align={isAgent ? "end" : "start"}
-      mb="3"
-      style={{ width: "100%" }}
-    >
-      <Box
-        px="3"
-        py="2"
-        style={{
-          maxWidth: "78%",
-          borderRadius: "12px",
-          borderTopRightRadius: isAgent ? "4px" : "12px",
-          borderTopLeftRadius: !isAgent ? "4px" : "12px",
-          backgroundColor: isAgent ? "var(--jade-a2)" : "var(--color-surface)",
-          border: isAgent
-            ? "1px solid var(--jade-a5)"
-            : "1px solid var(--gray-a4)",
-          opacity: message.pending ? 0.72 : 1,
-        }}
+    <>
+      <Flex
+        direction="column"
+        align={isAgent ? "end" : "start"}
+        mb="3"
+        style={{ width: "100%" }}
       >
-        {/* Author Header */}
-        <Flex align="center" gap="2" mb="1">
-          <div
-            style={{
-              width: "24px",
-              height: "24px",
-              borderRadius: "9999px",
-              backgroundColor: isAgent
-                ? "var(--jade-9)"
-                : isBot
-                  ? "var(--blue-a3)"
-                  : "var(--gray-a3)",
-              color: isAgent
-                ? "#ffffff"
-                : isBot
-                  ? "var(--blue-11)"
-                  : "var(--gray-12)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "10px",
-              fontWeight: 600,
-              flexShrink: 0,
-            }}
-          >
-            {isBot ? <Bot size={13} /> : getInitials(authorDisplay)}
-          </div>
-
-          <Flex direction="column" style={{ minWidth: 0 }}>
-            <Flex align="center" gap="2">
-              <Text size="1" weight="bold">
-                {authorDisplay}
-              </Text>
-              {isAgent && (
-                <Badge size="1" color="jade" variant="soft">
-                  Agent
-                </Badge>
-              )}
-              {isBot && (
-                <Badge size="1" color="blue" variant="soft">
-                  Bot
-                </Badge>
-              )}
-            </Flex>
-            <Flex align="center" gap="1">
-              <Text
-                size="1"
-                color="gray"
-                style={{ fontSize: "10px", fontVariantNumeric: "tabular-nums" }}
-              >
-                {formatMessageTime(message.createdAt)}
-              </Text>
-              {message.pending && (
-                <Flex align="center" gap="1">
-                  <Clock size={10} className="animate-spin" style={{ color: "var(--jade-11)" }} />
-                  <Text size="1" style={{ fontSize: "10px", color: "var(--jade-11)" }}>
-                    Sending...
-                  </Text>
-                </Flex>
-              )}
-            </Flex>
-          </Flex>
-        </Flex>
-
-        {/* Message Body */}
         <Box
-          pt="1"
+          px="3"
+          py="2"
           style={{
-            whiteSpace: "pre-wrap",
-            wordBreak: "break-word",
+            maxWidth: "78%",
+            borderRadius: "14px",
+            borderTopRightRadius: isAgent ? "4px" : "14px",
+            borderTopLeftRadius: !isAgent ? "4px" : "14px",
+            backgroundColor: isAgent ? "var(--jade-a2)" : "var(--color-surface)",
+            border: isAgent ? "1px solid var(--jade-a5)" : "1px solid var(--gray-a4)",
+            opacity: message.pending ? 0.72 : 1,
           }}
         >
-          <Text size="2">{message.content}</Text>
+          {/* Author Header */}
+          <Flex align="center" gap="2" mb="1">
+            <div
+              style={{
+                width: "24px",
+                height: "24px",
+                borderRadius: "9999px",
+                backgroundColor: isAgent
+                  ? "var(--jade-9)"
+                  : isBot
+                    ? "var(--blue-a3)"
+                    : "var(--gray-a3)",
+                color: isAgent ? "#ffffff" : isBot ? "var(--blue-11)" : "var(--gray-12)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "10px",
+                fontWeight: 600,
+                flexShrink: 0,
+              }}
+            >
+              {isBot ? <Bot size={13} /> : getInitials(authorDisplay)}
+            </div>
+
+            <Flex direction="column" style={{ minWidth: 0 }}>
+              <Flex align="center" gap="2">
+                <Text size="1" weight="bold">
+                  {authorDisplay}
+                </Text>
+                {isAgent && (
+                  <Badge size="1" color="jade" variant="soft">
+                    Agent
+                  </Badge>
+                )}
+                {isBot && (
+                  <Badge size="1" color="blue" variant="soft">
+                    Bot
+                  </Badge>
+                )}
+              </Flex>
+              <Flex align="center" gap="1">
+                <Text
+                  size="1"
+                  color="gray"
+                  style={{ fontSize: "10px", fontVariantNumeric: "tabular-nums" }}
+                >
+                  {formatMessageTime(message.createdAt)}
+                </Text>
+                {message.pending && (
+                  <Flex align="center" gap="1">
+                    <Clock size={10} className="animate-spin" style={{ color: "var(--jade-11)" }} />
+                    <Text size="1" style={{ fontSize: "10px", color: "var(--jade-11)" }}>
+                      Sending...
+                    </Text>
+                  </Flex>
+                )}
+              </Flex>
+            </Flex>
+          </Flex>
+
+          {/* Message Content */}
+          {message.content && (
+            <Box pt="1" style={{ wordBreak: "break-word" }}>
+              {isHtml ? (
+                <div
+                  className="tiptap-content text-sm leading-relaxed break-words [&_strong]:font-bold [&_code]:bg-gray-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: message.content }}
+                />
+              ) : (
+                <Text size="2" style={{ whiteSpace: "pre-wrap" }}>
+                  {message.content}
+                </Text>
+              )}
+            </Box>
+          )}
+
+          {/* Single mediaUrl display if not already in metaAttachments */}
+          {hasMediaUrl && isMediaImage && metaAttachments.length === 0 && (
+            <div className="mt-2 overflow-hidden rounded-xl border border-gray-200">
+              <button
+                type="button"
+                onClick={() => setPreviewImage(message.mediaUrl!)}
+                className="block cursor-pointer focus:outline-none"
+              >
+                <Image
+                  src={message.mediaUrl!}
+                  alt="Chat media"
+                  width={300}
+                  height={200}
+                  unoptimized
+                  className="max-h-56 max-w-full rounded-xl object-contain hover:opacity-95 transition-opacity"
+                />
+              </button>
+            </div>
+          )}
+
+          {/* Attachments Chips list */}
+          {metaAttachments.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {metaAttachments.map((att, idx) => {
+                if (att.isImage) {
+                  return (
+                    <div
+                      key={idx}
+                      className="overflow-hidden rounded-xl border border-gray-200 max-w-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage(att.url)}
+                        className="block cursor-pointer focus:outline-none"
+                      >
+                        <Image
+                          src={att.url}
+                          alt={att.fileName || "Image attachment"}
+                          width={260}
+                          height={180}
+                          unoptimized
+                          className="max-h-52 w-auto rounded-xl object-contain hover:opacity-95 transition-opacity"
+                        />
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <a
+                    key={idx}
+                    href={att.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download={att.fileName}
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="truncate max-w-[180px] font-medium">
+                        {att.fileName || "Attached file"}
+                      </span>
+                      {att.fileSize ? (
+                        <span className="text-[10px] text-gray-400 shrink-0">
+                          {formatFileSize(att.fileSize)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <Download className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 shrink-0 transition-colors" />
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </Box>
-      </Box>
-    </Flex>
+      </Flex>
+
+      {/* Lightbox image preview modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 select-none"
+          onClick={() => setPreviewImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] w-full flex flex-col items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              className="absolute -top-10 right-0 p-1.5 text-white/80 hover:text-white rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+              title="Close (Esc)"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <Image
+              src={previewImage}
+              alt="Preview"
+              width={1200}
+              height={800}
+              unoptimized
+              className="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
-
