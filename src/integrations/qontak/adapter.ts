@@ -249,3 +249,69 @@ export async function sendWhatsAppOpeningMessage(
 }
 
 
+
+
+export async function resolveQontakRoom(
+  roomId: string,
+  timeoutMs = 10000
+): Promise<{
+  success: boolean;
+  httpCode: number;
+  message?: string;
+}> {
+  const token = getQontakAccessToken();
+  const base = getQontakBaseUrl();
+
+  try {
+    let response = await fetch(`${base}/v1/rooms/${encodeURIComponent(roomId)}/resolve`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    });
+
+    // If POST returns 405 Method Not Allowed, fallback to PUT
+    if (response.status === 405) {
+      response = await fetch(`${base}/v1/rooms/${encodeURIComponent(roomId)}/resolve`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: "error",
+      });
+    }
+
+    const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    const success =
+      response.ok && (data?.status === "success" || response.status === 200 || response.status === 204);
+
+    return {
+      success,
+      httpCode: response.status,
+      message:
+        typeof data?.message === "string"
+          ? data.message
+          : success
+            ? "Room resolved successfully in Qontak."
+            : `Qontak returned HTTP ${response.status}`,
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && ["TimeoutError", "AbortError"].includes(err.name);
+    return {
+      success: false,
+      httpCode: isTimeout ? 504 : 500,
+      message: isTimeout
+        ? "Timed out while contacting Qontak Resolve Room API."
+        : err instanceof Error
+          ? err.message
+          : "Failed to connect to Qontak API.",
+    };
+  }
+}

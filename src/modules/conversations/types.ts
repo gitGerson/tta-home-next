@@ -51,6 +51,7 @@ export interface ConversationSessionDTO {
     name: string;
     username: string;
   } | null;
+  qontakRoomId?: string | null;
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -158,12 +158,13 @@ export const conversationRepository = {
   /**
    * Start a new session for a room.
    */
-  async createSession(roomId: string, serviceCategory?: string) {
+  async createSession(roomId: string, serviceCategory?: string, qontakRoomId?: string) {
     return prisma.conversationSession.create({
       data: {
         roomId,
         status: "QUEUED",
         serviceCategory: serviceCategory || null,
+        qontakRoomId: qontakRoomId || null,
       },
       include: {
         assignedAgent: {
@@ -171,6 +172,36 @@ export const conversationRepository = {
         },
       },
     });
+  },
+
+  /**
+   * Update the linked Qontak room ID on a session.
+   */
+  async updateSessionQontakRoomId(sessionId: string, qontakRoomId: string) {
+    return prisma.conversationSession.update({
+      where: { id: sessionId },
+      data: { qontakRoomId },
+    });
+  },
+
+  /**
+   * Look up the latest Qontak room ID from incoming webhooks for a room.
+   */
+  async findLatestQontakRoomId(roomId: string): Promise<string | null> {
+    const room = await prisma.conversationRoom.findUnique({
+      where: { id: roomId },
+      include: { customerIdentity: true },
+    });
+    if (!room?.customerIdentity) return null;
+
+    const event = await prisma.qontakWebhookEvent.findFirst({
+      where: {
+        channelId: room.customerIdentity.channelIntegrationId,
+        senderNumber: room.customerIdentity.accountUniqId,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return event?.roomId || null;
   },
 
   /**

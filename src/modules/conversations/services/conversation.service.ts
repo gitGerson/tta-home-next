@@ -1,4 +1,6 @@
 import { publishRealtimeEvent } from "@/realtime/publisher";
+import { resolveQontakRoom } from "@/integrations/qontak/adapter";
+import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { conversationRepository } from "../repositories/conversation.repository";
 import type {
   ConversationSessionDTO,
@@ -67,18 +69,29 @@ export const conversationService = {
     accountUniqId: string;
     name?: string | null;
     phoneNumber?: string | null;
+    qontakRoomId?: string | null;
   }) {
     const { customer, room } = await conversationRepository.findOrCreateCustomerRoom(data);
     const existingSession = await conversationRepository.getActiveSession(room.id);
     let session = existingSession;
 
     if (!session) {
-      const created = await conversationRepository.createSession(room.id);
+      const created = await conversationRepository.createSession(
+        room.id,
+        undefined,
+        data.qontakRoomId || undefined
+      );
       await conversationRepository.createMessage({
         sessionId: created.id,
         senderType: "SYSTEM",
         content: "Customer initiated a new conversation session via WhatsApp.",
       });
+      session = await conversationRepository.getActiveSession(room.id);
+    } else if (
+      data.qontakRoomId &&
+      (!session.qontakRoomId || session.qontakRoomId !== data.qontakRoomId)
+    ) {
+      await conversationRepository.updateSessionQontakRoomId(session.id, data.qontakRoomId);
       session = await conversationRepository.getActiveSession(room.id);
     }
 
@@ -107,6 +120,7 @@ export const conversationService = {
         serviceCategory: s.serviceCategory,
         assignedAgentId: s.assignedAgentId,
         assignedAgent: s.assignedAgent,
+        qontakRoomId: s.qontakRoomId || null,
         resolvedAt: s.resolvedAt ? s.resolvedAt.toISOString() : null,
         createdAt: s.createdAt.toISOString(),
         updatedAt: s.updatedAt.toISOString(),
@@ -132,6 +146,7 @@ export const conversationService = {
       serviceCategory: raw.serviceCategory,
       assignedAgentId: raw.assignedAgentId,
       assignedAgent: raw.assignedAgent,
+      qontakRoomId: raw.qontakRoomId || null,
       resolvedAt: raw.resolvedAt ? raw.resolvedAt.toISOString() : null,
       createdAt: raw.createdAt.toISOString(),
       updatedAt: raw.updatedAt.toISOString(),
@@ -242,6 +257,44 @@ export const conversationService = {
         status: "RESOLVED",
       },
     });
+
+    // Trigger outbound Qontak Resolve Room API asynchronously
+    const targetQontakRoomId =
+      current.qontakRoomId ||
+      (await conversationRepository.findLatestQontakRoomId(current.roomId));
+
+    if (targetQontakRoomId) {
+      resolveQontakRoom(targetQontakRoomId)
+        .then(async (res) => {
+          if (res.success) {
+            console.info(`[Qontak] Room ${targetQontakRoomId} resolved successfully on Qontak.`);
+          } else {
+            console.warn(
+              `[Qontak] Resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}`
+            );
+          }
+
+          try {
+            await webhookRepository.createWebhookEvent({
+              event: "crm_resolve_qontak_room",
+              roomId: targetQontakRoomId,
+              channelId: current.room.customerIdentity.channelIntegrationId,
+              senderNumber: current.room.customerIdentity.accountUniqId,
+              senderName: current.room.customerIdentity.name,
+              status: res.success ? "accepted" : "failed",
+              detail: `Triggered by agent (${actorName}): ${res.message || (res.success ? "Resolved in Qontak" : "Failed")}`,
+            });
+          } catch {
+            // Ignore audit log error
+          }
+        })
+        .catch((err) => {
+          console.error(
+            `[Qontak] Unexpected error resolving room ${targetQontakRoomId}:`,
+            err
+          );
+        });
+    }
 
     return this.getSessionDetail(sessionId);
   },

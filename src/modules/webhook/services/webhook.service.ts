@@ -346,6 +346,7 @@ export const webhookService = {
       accountUniqId,
       name: customerName,
       phoneNumber: accountUniqId,
+      qontakRoomId: roomId,
     });
 
     const appBaseUrl = (env.APP_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
