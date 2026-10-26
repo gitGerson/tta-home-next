@@ -37,9 +37,9 @@ function findRestartScript(env) {
   // Fallback checks if exact primary name is not found
   if (env === "dev" || env === "development") {
     const devFallbacks = [
-      path.join(scriptsDir, "auto_restart_dev_crm.sh"),
+      path.join(scriptsDir, "auto_restart_dev_tta_crm.sh"),
       path.join(scriptsDir, "dev_tta_crm.sh"),
-      path.join(scriptsDir, "auto_restart_crm_dev.sh"),
+      path.join(scriptsDir, "auto_restart_tta_crm_dev.sh"),
     ];
     for (const f of devFallbacks) {
       if (fs.existsSync(f)) return f;
