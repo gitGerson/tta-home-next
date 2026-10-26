@@ -17,7 +17,7 @@ const envSchema = z.object({
   DB_USERNAME: z.string().default("root"),
   DB_PASSWORD: z.string().default(""),
   DB_CHARSET: z.string().default("utf8mb4"),
-  DATABASE_URL: z.string().min(1).default("mysql://root:@127.0.0.1:3306/tta_crm?charset=utf8mb4"),
+  DATABASE_URL: z.string().default(""),
 
   // Redis & Queues
   REDIS_CLIENT: z.string().default("ioredis"),
@@ -70,6 +70,17 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 function getValidatedEnv(): Env {
+  // If DATABASE_URL is not explicitly set, assemble it from DB_* variables
+  if (!process.env.DATABASE_URL || process.env.DATABASE_URL.trim().length === 0) {
+    const user = encodeURIComponent(process.env.DB_USERNAME || "root");
+    const pass = process.env.DB_PASSWORD ? `:${encodeURIComponent(process.env.DB_PASSWORD)}` : "";
+    const host = process.env.DB_HOST || "127.0.0.1";
+    const port = process.env.DB_PORT || "3306";
+    const database = process.env.DB_DATABASE || "tta_crm";
+    const charset = process.env.DB_CHARSET || "utf8mb4";
+    process.env.DATABASE_URL = `mysql://${user}${pass}@${host}:${port}/${database}?charset=${charset}`;
+  }
+
   const result = envSchema.safeParse(process.env);
   if (!result.success) {
     console.error("❌ Invalid environment variables:", result.error.format());
