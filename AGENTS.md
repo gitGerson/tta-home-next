@@ -10,6 +10,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Agent Guidelines (`tta-crm`)
 
+> [!CAUTION]
+> ### STRICT GIT & REPOSITORY POLICY
+> **JANGAN PERNAH MEMBUAT COMMIT DAN MEMPUSH SENDIRI.**
+> Never create git commits (`git commit`) or push to remote branches (`git push`) autonomously under any circumstances. All git commits and pushes must remain strictly under the user's manual control, unless the user explicitly commands you in the prompt to perform a commit or push. The agent's responsibility is solely to read, write, edit, and test local code in the workspace and explain the changes to the user.
+
 Always consult the project documentation in `docs/` before designing or implementing features:
 - **Product Requirements (PRD):** [`docs/PRODUCT-PRD.md`](./docs/PRODUCT-PRD.md) — Internal CRM Customer Care (Tong Tji) product scope, MVP pillars, user journeys, functional requirements, domain modules, and open decisions.
 - **Architecture & Infrastructure:** [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Pragmatic Modular Monolith, boundary rules, Prisma/MySQL persistence, Redis & BullMQ workers, S3-compatible object storage, external API adapters, environment configuration, and real-time synchronization.
