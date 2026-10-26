@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
-import { Settings as SettingsIcon, Users, ShieldCheck } from "lucide-react";
+import { Settings as SettingsIcon, Users, ShieldCheck, Webhook } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
+import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
 
 export default function SettingsPage() {
   return (
@@ -25,7 +26,7 @@ function SettingsContent() {
             </Heading>
           </Flex>
           <Text size="2" color="gray">
-            Manage system user accounts, access roles, and CRM domain permissions.
+            Manage system user accounts, access roles, permissions, and webhook integrations.
           </Text>
         </Flex>
 
@@ -44,6 +45,12 @@ function SettingsContent() {
                 <span>Roles & Permissions</span>
               </Flex>
             </Tabs.Trigger>
+            <Tabs.Trigger value="webhook">
+              <Flex align="center" gap="2">
+                <Webhook size={15} />
+                <span>Webhook</span>
+              </Flex>
+            </Tabs.Trigger>
           </Tabs.List>
 
           <Box pt="4">
@@ -52,6 +59,9 @@ function SettingsContent() {
             </Tabs.Content>
             <Tabs.Content value="roles">
               <RolesTab />
+            </Tabs.Content>
+            <Tabs.Content value="webhook">
+              <WebhookTab />
             </Tabs.Content>
           </Box>
         </Tabs.Root>

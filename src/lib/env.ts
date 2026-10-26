@@ -59,7 +59,9 @@ const envSchema = z.object({
   LDAP_SASL: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
 
   // Optional External Integrations (validated only when supplied)
-  QONTAK_API_BASE_URL: z.string().url().optional(),
+  QONTAK_API_BASE_URL: z.string().url().default("https://service-chat.qontak.com/api/open"),
+  QONTAK_ACCESS_TOKEN: z.string().optional().default(""),
+  QONTAK_WEBHOOK_TOKEN: z.string().optional().default(""),
   QONTAK_API_TOKEN: z.string().optional(),
   HOME_API_BASE_URL: z.string().url().optional(),
   HOME_API_TOKEN: z.string().optional(),

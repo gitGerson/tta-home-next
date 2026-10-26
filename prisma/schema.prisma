@@ -194,4 +194,58 @@ model RolePermission {
   @@map("role_permissions")
 }
 
+// -----------------------------------------------------------------------------
+// System Settings (Persistent Key-Value Configuration)
+// -----------------------------------------------------------------------------
+
+model SystemSetting {
+  key         String   @id @db.VarChar(100)
+  value       String   @db.Text
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+// -----------------------------------------------------------------------------
+// Webhook & Message Logs
+// -----------------------------------------------------------------------------
+
+model QontakWebhookEvent {
+  id           String           @id @default(cuid())
+  event        String           @db.VarChar(100)
+  roomId       String           @map("room_id") @db.VarChar(120)
+  channelId    String           @map("channel_id") @db.VarChar(120)
+  senderNumber String?          @map("sender_number") @db.VarChar(64)
+  senderName   String?          @map("sender_name") @db.VarChar(191)
+  status       String           @db.VarChar(32)
+  detail       String?          @db.Text
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  replies      QontakReplyLog[]
+
+  @@index([roomId])
+  @@index([createdAt(sort: Desc)])
+  @@map("qontak_webhook_events")
+}
+
+model QontakReplyLog {
+  id              String              @id @default(cuid())
+  webhookEventId  String?             @map("webhook_event_id")
+  webhookEvent    QontakWebhookEvent? @relation(fields: [webhookEventId], references: [id], onDelete: SetNull)
+  roomId          String              @map("room_id") @db.VarChar(120)
+  recipientPhone  String?             @map("recipient_phone") @db.VarChar(64)
+  text            String              @db.Text
+  status          String              @db.VarChar(32)
+  httpCode        Int?                @map("http_code")
+  qontakMessageId String?             @map("qontak_message_id") @db.VarChar(191)
+  detail          String?             @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at")
+
+  @@index([roomId])
+  @@index([createdAt(sort: Desc)])
+  @@map("qontak_reply_logs")
+}
+
+
 

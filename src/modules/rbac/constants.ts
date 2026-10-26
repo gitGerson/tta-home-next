@@ -11,6 +11,9 @@ export const PERMISSIONS = {
 
   // Roles & Access Control
   ROLES_MANAGE: "roles.manage",
+
+  // Webhook Integration
+  WEBHOOK_MANAGE: "webhook.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -30,6 +33,12 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.ROLES_MANAGE,
     description: "Create and configure access roles and permission mappings",
+  },
+
+  // Webhook
+  {
+    name: PERMISSIONS.WEBHOOK_MANAGE,
+    description: "Manage webhook integration, channel whitelist, and auto-reply settings",
   },
 ];
 
