@@ -103,6 +103,9 @@ export async function GET(request: Request) {
 
     return new NextResponse("File not specified", { status: 400 });
   } catch (error: unknown) {
+    if ((error as { digest?: string })?.digest === "NEXT_PRERENDER_INTERRUPTED") {
+      throw error;
+    }
     console.error("[MediaPreview Error]", error);
     const msg = error instanceof Error ? error.message : "Error streaming file";
     return new NextResponse(msg, { status: 500 });

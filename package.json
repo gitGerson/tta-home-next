@@ -8,7 +8,7 @@
     "dev": "node scripts/prepare-db.mjs && node server.mjs",
     "dev:next": "next dev",
     "build": "node scripts/prepare-db.mjs && prisma migrate deploy && prisma generate && next build && node scripts/auto-restart.mjs",
-    "restart:crm": "bash /www/server/nodejs/vhost/scripts/auto_restart_crm.sh",
+    "restart:crm": "node scripts/auto-restart.mjs",
     "start": "NODE_ENV=production node server.mjs",
     "start:next": "next start",
     "server": "node server.mjs",
