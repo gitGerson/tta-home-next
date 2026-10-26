@@ -36,7 +36,11 @@ async function CustomerChatContent({ params }: CustomerChatPageProps) {
     );
   }
 
-  return <CustomerChatView token={token.trim()} initialData={data} />;
+  return (
+    <main className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden bg-[#f8fafc]">
+      <CustomerChatView token={token.trim()} initialData={data} />
+    </main>
+  );
 }
 
 export default function CustomerChatPage({ params }: CustomerChatPageProps) {

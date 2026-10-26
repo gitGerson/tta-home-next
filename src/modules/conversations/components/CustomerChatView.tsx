@@ -111,6 +111,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     maskedUrl: string;
   } | null>(null);
 
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -127,9 +128,17 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   }, [previewImage, previewPdf]);
 
   const scrollToBottom = useCallback((smooth = true) => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: smooth ? "smooth" : "auto",
-    });
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } else {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: smooth ? "smooth" : "auto",
+        block: "end",
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -295,9 +304,9 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   };
 
   return (
-    <div className="flex flex-col h-screen w-full max-w-lg mx-auto bg-[#f8fafc] border-x border-gray-200 shadow-xl overflow-hidden font-sans">
+    <div className="flex flex-col h-[100dvh] max-h-[100dvh] w-full max-w-lg mx-auto bg-[#f8fafc] border-x border-gray-200 shadow-xl overflow-hidden font-sans relative">
       {/* Top Header */}
-      <header className="bg-[#15803d] text-white px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
+      <header className="sticky top-0 z-20 bg-[#15803d] text-white px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between shrink-0 shadow-md">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center font-bold text-sm tracking-wider shadow-inner">
             TT
@@ -321,7 +330,10 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       </header>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]">
+      <div
+        ref={chatContainerRef}
+        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]"
+      >
         {/* T&C Consent Gate Modal if not accepted */}
         {!hasConsented && (
           <div className="absolute inset-0 z-30 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -682,7 +694,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       </div>
 
       {/* Bottom Composer */}
-      <footer className="bg-white border-t border-gray-200 p-3 shrink-0">
+      <footer className="bg-white border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
         <form
           onSubmit={(e) => {
             e.preventDefault();
