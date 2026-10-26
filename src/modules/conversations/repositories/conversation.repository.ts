@@ -217,6 +217,16 @@ export const conversationRepository = {
 
     if (!session) return null;
 
+    const cleanCustomer = {
+      ...session.room.customerIdentity,
+      name:
+        session.room.customerIdentity.name &&
+        session.room.customerIdentity.name.toLowerCase() !== "qontak test" &&
+        session.room.customerIdentity.name.toLowerCase() !== "models::systemaccount"
+          ? session.room.customerIdentity.name
+          : null,
+    };
+
     // Load messages across all sessions in this room in chronological order
     const messages = await prisma.message.findMany({
       where: {
@@ -230,6 +240,10 @@ export const conversationRepository = {
 
     return {
       ...session,
+      room: {
+        ...session.room,
+        customerIdentity: cleanCustomer,
+      },
       messages,
     };
   },
@@ -350,12 +364,21 @@ export const conversationRepository = {
       .map((r) => {
         const latest = r.sessions[0];
         if (!latest) return null;
+        const cleanCustomer = {
+          ...r.customerIdentity,
+          name:
+            r.customerIdentity.name &&
+            r.customerIdentity.name.toLowerCase() !== "qontak test" &&
+            r.customerIdentity.name.toLowerCase() !== "models::systemaccount"
+              ? r.customerIdentity.name
+              : null,
+        };
         return {
           ...latest,
           room: {
             id: r.id,
             sessionToken: r.sessionToken,
-            customerIdentity: r.customerIdentity,
+            customerIdentity: cleanCustomer,
           },
         };
       })

@@ -68,10 +68,43 @@ function findRestartScript(env) {
 }
 
 if (process.platform === "linux") {
+  const scriptsDir = "/www/server/nodejs/vhost/scripts";
+
+  // 1. Automatically fix aaPanel script naming mismatches (e.g. dev_tta_crm.sh vs dev-tta-crm.sh)
+  if (fs.existsSync(scriptsDir)) {
+    const scriptMappings = [
+      { target: "dev-tta-crm.sh", source: "dev_tta_crm.sh" },
+      { target: "dev_crm.sh", source: "dev_tta_crm.sh" },
+      { target: "auto_restart_crm.sh", source: "auto_restart_dev_crm.sh" },
+    ];
+
+    for (const m of scriptMappings) {
+      const srcPath = path.join(scriptsDir, m.source);
+      const tgtPath = path.join(scriptsDir, m.target);
+      if (fs.existsSync(srcPath) && !fs.existsSync(tgtPath)) {
+        try {
+          execSync(`ln -sf ${srcPath} ${tgtPath}`);
+          console.log(`> Automatically symlinked ${m.source} -> ${m.target}`);
+        } catch {
+          // Non-blocking
+        }
+      }
+    }
+  }
+
+  // 2. Set directory permissions
   try {
     console.log("> Setting permissions for .next directory (chown www:www & chmod 775)...");
     execSync("chown -R www:www .next 2>/dev/null || true", { stdio: "inherit" });
     execSync("chmod -R 775 .next 2>/dev/null || true", { stdio: "inherit" });
+  } catch {
+    // Non-blocking fallback
+  }
+
+  // 3. Ensure port is freed from lingering old processes
+  const port = process.env.PORT || process.env.WS_PORT || process.env.APP_PORT || 4376;
+  try {
+    execSync(`fuser -k ${port}/tcp 2>/dev/null || true`);
   } catch {
     // Non-blocking fallback
   }
