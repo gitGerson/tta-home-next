@@ -22,11 +22,11 @@ function findRestartScript(env) {
   // - "dev" -> auto_restart_dev_crm.sh
   // - "stg" or "staging" -> auto_restart_stg_crm.sh
   // - default (prod) -> auto_restart_crm.sh
-  let expectedScriptName = "auto_restart_crm.sh";
+  let expectedScriptName = "auto_restart_tta_crm.sh";
   if (env === "dev" || env === "development") {
-    expectedScriptName = "auto_restart_dev_crm.sh";
+    expectedScriptName = "auto_restart_dev_tta_crm.sh";
   } else if (env === "stg" || env === "staging") {
-    expectedScriptName = "auto_restart_stg_crm.sh";
+    expectedScriptName = "auto_restart_stg_tta_crm.sh";
   }
 
   const primaryPath = path.join(scriptsDir, expectedScriptName);
