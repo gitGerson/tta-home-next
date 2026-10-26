@@ -1,0 +1,833 @@
+"use client";
+
+import { useState, useEffect, useRef, useCallback } from "react";
+import Image from "next/image";
+import { realtimeClient } from "@/realtime/client";
+import {
+  acceptCustomerConsentAction,
+  sendCustomerMessageAction,
+} from "../actions";
+import type { MessageDTO, CustomerIdentityDTO, ConversationSessionDTO } from "../types";
+import { getMaskedMediaUrl } from "../utils/media";
+import {
+  SendHorizontal,
+  Bot,
+  User,
+  ShieldCheck,
+  Loader2,
+  X,
+  Paperclip,
+  FileText,
+  Download,
+  ExternalLink,
+} from "lucide-react";
+
+interface AttachmentItem {
+  url: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  isImage?: boolean;
+}
+
+interface CustomerChatViewProps {
+  token: string;
+  initialData: {
+    room: {
+      id: string;
+      sessionToken: string;
+    };
+    customer: CustomerIdentityDTO;
+    session: ConversationSessionDTO | null;
+    messages: MessageDTO[];
+  };
+}
+
+function formatMessageTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes === 0) return "";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
+function getAttachments(message: MessageDTO): AttachmentItem[] {
+  // If metadata has attachments array
+  if (
+    message.metadata &&
+    Array.isArray((message.metadata as Record<string, unknown>).attachments)
+  ) {
+    return (message.metadata as Record<string, unknown>).attachments as AttachmentItem[];
+  }
+
+  // Fallback if message has mediaUrl
+  if (message.mediaUrl) {
+    const url = message.mediaUrl;
+    const isImg =
+      /\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i.test(url) ||
+      url.startsWith("data:image/");
+    let fileName = "";
+    try {
+      const pathname = new URL(url).pathname;
+      const raw = pathname.split("/").pop() || "Lampiran";
+      fileName = decodeURIComponent(raw).replace(/^\d+_[a-f0-9-]+_/i, "");
+    } catch {
+      fileName = decodeURIComponent(url.split("/").pop()?.split("?")[0] || "Lampiran");
+    }
+    return [
+      {
+        url,
+        fileName: fileName || (isImg ? "Foto" : "Dokumen"),
+        isImage: isImg,
+      },
+    ];
+  }
+
+  return [];
+}
+
+export function CustomerChatView({ token, initialData }: CustomerChatViewProps) {
+  const [customer, setCustomer] = useState(initialData.customer);
+  const [messages, setMessages] = useState<MessageDTO[]>(initialData.messages);
+  const [sessionId, setSessionId] = useState<string | undefined>(initialData.session?.id);
+  const [hasConsented, setHasConsented] = useState(initialData.customer.hasAcceptedConsent);
+  const [isConsenting, setIsConsenting] = useState(false);
+  const [inputText, setInputText] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewPdf, setPreviewPdf] = useState<{
+    url: string;
+    fileName: string;
+    maskedUrl: string;
+  } | null>(null);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPreviewImage(null);
+        setPreviewPdf(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const scrollToBottom = useCallback((smooth = true) => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: smooth ? "smooth" : "auto",
+    });
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom(false);
+  }, [scrollToBottom]);
+
+  // Real-time synchronization on session scope
+  useEffect(() => {
+    if (!sessionId) return;
+
+    const unsubscribe = realtimeClient.subscribe<MessageDTO>(
+      `session:${sessionId}`,
+      (event) => {
+        if (event.type === "conversation.message.created" && event.payload) {
+          const newMsg = event.payload;
+          setMessages((prev) => {
+            const existingIndex = prev.findIndex(
+              (m) =>
+                m.id === newMsg.id ||
+                (newMsg.tempId && (m.tempId === newMsg.tempId || m.id === newMsg.tempId))
+            );
+            if (existingIndex !== -1) {
+              const copy = [...prev];
+              copy[existingIndex] = { ...newMsg, pending: false };
+              return copy;
+            }
+
+            // Fallback for pending message with matching content and sender
+            const pendingIndex = prev.findIndex(
+              (m) =>
+                m.pending &&
+                m.senderType === newMsg.senderType &&
+                m.content === newMsg.content
+            );
+            if (pendingIndex !== -1) {
+              const copy = [...prev];
+              copy[pendingIndex] = { ...newMsg, pending: false };
+              return copy;
+            }
+
+            return [...prev, newMsg];
+          });
+          setTimeout(() => scrollToBottom(true), 40);
+        }
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [sessionId, scrollToBottom]);
+
+  const handleAcceptConsent = async () => {
+    setIsConsenting(true);
+    try {
+      const res = await acceptCustomerConsentAction(token);
+      if (res.success) {
+        setHasConsented(true);
+        setCustomer((prev) => ({ ...prev, hasAcceptedConsent: true }));
+      }
+    } finally {
+      setIsConsenting(false);
+    }
+  };
+
+  const handleSendMessage = async (attachment?: AttachmentItem) => {
+    const text = inputText.trim();
+    if ((!text && !attachment) || isSending) return;
+
+    const tempId = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticMsg: MessageDTO = {
+      id: tempId,
+      tempId,
+      sessionId: sessionId || "new",
+      senderType: "CUSTOMER",
+      senderId: customer.id,
+      content: text,
+      mediaUrl: attachment?.url || null,
+      metadata: attachment ? { attachments: [attachment] } : null,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+      pending: true,
+    };
+
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setInputText("");
+    setTimeout(() => scrollToBottom(true), 30);
+    setIsSending(true);
+
+    try {
+      const res = await sendCustomerMessageAction({
+        token,
+        content: text,
+        mediaUrl: attachment?.url || null,
+        metadata: attachment ? { attachments: [attachment] } : null,
+        tempId,
+      });
+
+      if (res.success && res.data) {
+        const saved = res.data;
+        if (saved.sessionId && saved.sessionId !== sessionId) {
+          setSessionId(saved.sessionId);
+        }
+        setMessages((prev) => {
+          const alreadyReplaced = prev.some((m) => m.id === saved.id);
+          if (alreadyReplaced) {
+            // Keep the already reconciled message and only remove any leftover dummy with id === tempId
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) =>
+            m.id === tempId || (m.tempId && m.tempId === tempId)
+              ? { ...saved, pending: false }
+              : m
+          );
+        });
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        alert(res.message || "Gagal mengirim pesan. Silakan coba lagi.");
+      }
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleFileUpload = async (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Ukuran file maksimal adalah 10 MB.");
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("token", token);
+
+      const res = await fetch("/api/conversations/upload", {
+        method: "POST",
+        headers: {
+          "x-session-token": token,
+        },
+        body: formData,
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal mengunggah file");
+      }
+
+      await handleSendMessage({
+        url: json.data.url,
+        fileName: json.data.fileName,
+        fileSize: json.data.fileSize,
+        mimeType: json.data.mimeType,
+        isImage: json.data.isImage,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Upload gagal";
+      alert(msg);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-screen w-full max-w-lg mx-auto bg-[#f8fafc] border-x border-gray-200 shadow-xl overflow-hidden font-sans">
+      {/* Top Header */}
+      <header className="bg-[#15803d] text-white px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center font-bold text-sm tracking-wider shadow-inner">
+            TT
+          </div>
+          <div>
+            <h1 className="text-sm font-bold leading-tight flex items-center gap-1.5">
+              Tong Tji Customer Care
+              <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+            </h1>
+            <p className="text-[11px] text-emerald-100/90 leading-tight">
+              {customer.name ? `Halo, ${customer.name}` : "Bantuan Layanan Resmi"}
+            </p>
+          </div>
+        </div>
+
+        <div className="text-right">
+          <span className="text-[10px] font-medium bg-emerald-800/60 border border-emerald-700/80 px-2 py-0.5 rounded-full text-emerald-100">
+            Live Chat
+          </span>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative">
+        {/* T&C Consent Gate Modal if not accepted */}
+        {!hasConsented && (
+          <div className="absolute inset-0 z-30 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl p-5 shadow-2xl border border-gray-100 max-w-sm w-full text-center flex flex-col items-center gap-3 animate-fadeIn">
+              <div className="w-12 h-12 rounded-full bg-emerald-50 text-[#15803d] flex items-center justify-center border border-emerald-100">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <h2 className="text-base font-bold text-gray-900">
+                Syarat & Kebijakan Privasi
+              </h2>
+              <p className="text-xs text-gray-600 leading-relaxed">
+                Selamat datang di Layanan Customer Care Tong Tji. Untuk memberikan respon terbaik dan
+                keamanan data, mohon setujui Ketentuan Layanan dan Kebijakan Privasi kami.
+              </p>
+              <div className="p-3 bg-gray-50 border border-gray-100 rounded-xl text-[11px] text-gray-500 text-left w-full space-y-1">
+                <p>• Data percakapan dicatat untuk tindak lanjut layanan.</p>
+                <p>• Layanan didukung oleh tim spesialis Produk & Kuliner.</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAcceptConsent}
+                disabled={isConsenting}
+                className="w-full mt-1 py-2.5 px-4 bg-[#15803d] hover:bg-[#166534] disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {isConsenting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <span>Setujui & Lanjutkan</span>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Message Stream */}
+        {messages.map((msg, idx) => {
+          const itemKey = msg.id || msg.tempId || `msg_${idx}`;
+          if (msg.senderType === "SYSTEM") {
+            return (
+              <div key={itemKey} className="flex justify-center my-1.5">
+                <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600">
+                  {msg.content}
+                </span>
+              </div>
+            );
+          }
+
+          const isMe = msg.senderType === "CUSTOMER";
+          const isBot = msg.senderType === "BOT";
+          const author = isMe ? "Anda" : isBot ? "Tong Tji Bot" : msg.senderName || "Customer Care";
+          const isHtml = /<\/?[a-z][\s\S]*>/i.test(msg.content);
+
+          const attachments = getAttachments(msg);
+          const hasText = Boolean(msg.content && msg.content.trim().length > 0);
+          const imageAttachments = attachments.filter((a) => a.isImage);
+          const fileAttachments = attachments.filter((a) => !a.isImage);
+          const isImageOnly = !hasText && imageAttachments.length > 0 && fileAttachments.length === 0;
+          const isFileOnly = !hasText && fileAttachments.length > 0 && imageAttachments.length === 0;
+
+          return (
+            <div
+              key={itemKey}
+              className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[85%] ${
+                isMe ? "self-end" : "self-start"
+              }`}
+            >
+              <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-gray-400">
+                {!isMe && (
+                  <div className="w-4 h-4 rounded-full bg-emerald-100 text-[#15803d] flex items-center justify-center">
+                    {isBot ? <Bot className="w-2.5 h-2.5" /> : <User className="w-2.5 h-2.5" />}
+                  </div>
+                )}
+                <span className="font-semibold text-gray-700">{author}</span>
+                <span>•</span>
+                <span className="font-mono text-[10px]">{formatMessageTime(msg.createdAt)}</span>
+              </div>
+
+              {isImageOnly ? (
+                /* Image-only message: clean preview without giant colored padding */
+                <div className={`flex flex-col gap-1.5 ${msg.pending ? "opacity-75" : ""}`}>
+                  {imageAttachments.map((img, i) => (
+                    <div
+                      key={i}
+                      className={`overflow-hidden rounded-2xl shadow-sm ${
+                        isMe
+                          ? "rounded-tr-xs border border-emerald-600/30 bg-emerald-50/20"
+                          : "rounded-tl-xs border border-gray-200 bg-white"
+                      }`}
+                    >
+                      <div className="relative group cursor-pointer">
+                        <Image
+                          src={img.url}
+                          alt={img.fileName || "Foto lampiran"}
+                          width={320}
+                          height={240}
+                          unoptimized
+                          onClick={() => setPreviewImage(img.url)}
+                          className="max-h-72 w-auto max-w-[280px] sm:max-w-[320px] rounded-2xl object-cover hover:opacity-95 transition-opacity"
+                        />
+                        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-white text-[10px] font-mono select-none">
+                          {formatMessageTime(msg.createdAt)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : isFileOnly ? (
+                /* File-only message: subtle outline card without heavy solid background */
+                <div
+                  className={`flex flex-col gap-1.5 min-w-[240px] sm:min-w-[280px] max-w-[320px] ${
+                    msg.pending ? "opacity-75" : ""
+                  }`}
+                >
+                  {fileAttachments.map((file, i) => {
+                    const isPdf =
+                      /\.pdf(\?.*)?$/i.test(file.url) || file.mimeType?.includes("pdf");
+                    const maskedUrl = getMaskedMediaUrl({
+                      url: file.url,
+                      fileName: file.fileName,
+                    });
+
+                    if (isPdf) {
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() =>
+                            setPreviewPdf({
+                              url: file.url,
+                              fileName: file.fileName || "Dokumen.pdf",
+                              maskedUrl,
+                            })
+                          }
+                          className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all shadow-2xs group cursor-pointer text-left ${
+                            isMe
+                              ? "rounded-tr-xs border border-emerald-600/30 bg-white hover:border-emerald-600/60 hover:bg-emerald-50/25"
+                              : "rounded-tl-xs border border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/80"
+                          }`}
+                        >
+                          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-red-50 text-red-600 border border-red-100 group-hover:scale-105 transition-transform">
+                            <FileText className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-xs sm:text-[13px] text-gray-900 truncate">
+                              {file.fileName || "Dokumen PDF"}
+                            </p>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-gray-500 font-mono">
+                              <span>
+                                {file.fileSize ? formatFileSize(file.fileSize) : "Dokumen PDF"}
+                              </span>
+                              <span>•</span>
+                              <span className="text-emerald-700 font-sans font-medium">
+                                Pratinjau
+                              </span>
+                            </div>
+                          </div>
+                          <div
+                            className="w-8 h-8 rounded-lg bg-gray-50 group-hover:bg-red-50 text-gray-400 group-hover:text-red-600 flex items-center justify-center shrink-0 transition-colors shadow-2xs border border-gray-200/60"
+                            title="Lihat Pratinjau Dokumen"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <a
+                        key={i}
+                        href={`${maskedUrl}&download=true`}
+                        download={file.fileName}
+                        className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all shadow-2xs group cursor-pointer text-left ${
+                          isMe
+                            ? "rounded-tr-xs border border-emerald-600/30 bg-white hover:border-emerald-600/60 hover:bg-emerald-50/25"
+                            : "rounded-tl-xs border border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/80"
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-100 group-hover:scale-105 transition-transform">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-xs sm:text-[13px] text-gray-900 truncate">
+                            {file.fileName || "Dokumen"}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-gray-500 font-mono">
+                            <span>
+                              {file.fileSize ? formatFileSize(file.fileSize) : "File Lampiran"}
+                            </span>
+                            <span>•</span>
+                            <span className="text-emerald-700 font-sans font-medium">Unduh</span>
+                          </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-gray-50 group-hover:bg-emerald-50 text-gray-400 group-hover:text-emerald-700 flex items-center justify-center shrink-0 transition-colors shadow-2xs border border-gray-200/60">
+                          <Download className="w-3.5 h-3.5" />
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Standard Message Bubble: Text, files, or captioned images */
+                <div
+                  className={`p-3 rounded-2xl text-xs sm:text-[13px] leading-relaxed break-words shadow-2xs ${
+                    isMe
+                      ? "bg-[#15803d] text-white rounded-tr-xs"
+                      : "bg-white text-gray-800 border border-gray-200/80 rounded-tl-xs"
+                  } ${msg.pending ? "opacity-75" : ""}`}
+                >
+                  {/* Captioned images */}
+                  {imageAttachments.length > 0 && (
+                    <div className="mb-2 flex flex-col gap-1.5">
+                      {imageAttachments.map((img, i) => (
+                        <div
+                          key={i}
+                          className="overflow-hidden rounded-xl border border-black/10 max-w-[280px]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPreviewImage(img.url)}
+                            className="block cursor-pointer focus:outline-none w-full"
+                          >
+                            <Image
+                              src={img.url}
+                              alt={img.fileName || "Foto lampiran"}
+                              width={280}
+                              height={200}
+                              unoptimized
+                              className="max-h-56 w-full rounded-xl object-cover hover:opacity-95 transition-opacity"
+                            />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Text content */}
+                  {hasText && (
+                    <div>
+                      {isHtml ? (
+                        <div
+                          className="tiptap-content"
+                          dangerouslySetInnerHTML={{ __html: msg.content }}
+                        />
+                      ) : (
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* File/Document Attachments */}
+                  {fileAttachments.length > 0 && (
+                    <div
+                      className={`${hasText ? "mt-2.5" : ""} flex flex-col gap-1.5 min-w-[220px] max-w-[280px]`}
+                    >
+                      {fileAttachments.map((file, i) => {
+                        const isPdf =
+                          /\.pdf(\?.*)?$/i.test(file.url) || file.mimeType?.includes("pdf");
+                        const maskedUrl = getMaskedMediaUrl({
+                          url: file.url,
+                          fileName: file.fileName,
+                        });
+
+                        if (isPdf) {
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() =>
+                                setPreviewPdf({
+                                  url: file.url,
+                                  fileName: file.fileName || "Dokumen.pdf",
+                                  maskedUrl,
+                                })
+                              }
+                              className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl transition-all shadow-2xs group cursor-pointer text-left ${
+                                isMe
+                                  ? "bg-white text-gray-900 border border-emerald-700/20 hover:bg-gray-50"
+                                  : "bg-gray-50 text-gray-900 border border-gray-200 hover:bg-gray-100"
+                              }`}
+                            >
+                              <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-red-50 text-red-600">
+                                <FileText className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-xs text-gray-900 truncate">
+                                  {file.fileName || "Dokumen PDF"}
+                                </p>
+                                <p className="text-[10px] text-gray-500 font-mono mt-0.5">
+                                  {file.fileSize
+                                    ? formatFileSize(file.fileSize)
+                                    : "Dokumen PDF • Klik untuk Pratinjau"}
+                                </p>
+                              </div>
+                              <div
+                                className="w-7 h-7 rounded-lg bg-gray-100 group-hover:bg-red-50 text-gray-500 group-hover:text-red-600 flex items-center justify-center shrink-0 transition-colors"
+                                title="Lihat Pratinjau Dokumen"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </div>
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <a
+                            key={i}
+                            href={`${maskedUrl}&download=true`}
+                            download={file.fileName}
+                            className={`flex items-center gap-2.5 p-2.5 rounded-xl transition-all shadow-2xs group cursor-pointer ${
+                              isMe
+                                ? "bg-white text-gray-900 border border-emerald-700/20 hover:bg-gray-50"
+                                : "bg-gray-50 text-gray-900 border border-gray-200 hover:bg-gray-100"
+                            }`}
+                          >
+                            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 text-emerald-700">
+                              <FileText className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-xs text-gray-900 truncate">
+                                {file.fileName || "Dokumen"}
+                              </p>
+                              <p className="text-[10px] text-gray-500 font-mono mt-0.5">
+                                {file.fileSize
+                                  ? formatFileSize(file.fileSize)
+                                  : "File Lampiran"}
+                              </p>
+                            </div>
+                            <div className="w-7 h-7 rounded-lg bg-gray-100 group-hover:bg-emerald-50 text-gray-500 group-hover:text-emerald-700 flex items-center justify-center shrink-0 transition-colors">
+                              <Download className="w-3.5 h-3.5" />
+                            </div>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Bottom Composer */}
+      <footer className="bg-white border-t border-gray-200 p-3 shrink-0">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSendMessage();
+          }}
+          className="flex items-center gap-2"
+        >
+          {/* File Upload Button */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading || isSending}
+            className="p-2 hover:bg-gray-100 text-gray-500 rounded-xl transition-colors cursor-pointer shrink-0"
+            title="Kirim Foto / Dokumen"
+          >
+            {isUploading ? (
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+            ) : (
+              <Paperclip className="w-5 h-5" />
+            )}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            accept="image/*,application/pdf"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleFileUpload(file);
+              e.target.value = "";
+            }}
+          />
+
+          <input
+            type="text"
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            placeholder="Ketik pesan Anda di sini..."
+            disabled={isSending}
+            className="flex-1 bg-gray-50 border border-gray-200 focus:border-emerald-600/40 focus:ring-1 focus:ring-emerald-600/20 focus:outline-none px-3.5 py-2.5 rounded-xl text-xs sm:text-sm text-gray-800 placeholder-gray-400 transition-all"
+          />
+
+          <button
+            type="submit"
+            disabled={!inputText.trim() || isSending}
+            className="w-10 h-10 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white flex items-center justify-center shadow-sm cursor-pointer shrink-0 transition-all"
+            title="Kirim Pesan"
+          >
+            {isSending ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <SendHorizontal className="w-4 h-4 -ml-0.5" />
+            )}
+          </button>
+        </form>
+      </footer>
+
+      {/* Lightbox Modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 select-none"
+          onClick={() => setPreviewImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] w-full flex flex-col items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              className="absolute -top-10 right-0 p-1.5 text-white/80 hover:text-white rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+              title="Close (Esc)"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <Image
+              src={previewImage}
+              alt="Preview"
+              width={1200}
+              height={800}
+              unoptimized
+              className="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* PDF Pop-up Preview Modal */}
+      {previewPdf && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 select-none"
+          onClick={() => setPreviewPdf(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative w-full max-w-4xl h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-xs sm:text-sm text-gray-900 truncate max-w-xs sm:max-w-md">
+                    {previewPdf.fileName}
+                  </h3>
+                  <p className="text-[10px] text-gray-400">Pratinjau Dokumen PDF</p>
+                </div>
+              </div>
+
+              {/* Actions Header */}
+              <div className="flex items-center gap-2 shrink-0">
+                {/* Subtle button to open in new tab with masked url */}
+                <a
+                  href={previewPdf.maskedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                  title="Buka di tab baru"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Buka di tab baru</span>
+                </a>
+
+                {/* Download button */}
+                <a
+                  href={`${previewPdf.maskedUrl}&download=true`}
+                  download={previewPdf.fileName}
+                  className="p-1.5 text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                  title="Unduh Dokumen"
+                >
+                  <Download className="w-4 h-4" />
+                </a>
+
+                {/* Close modal button */}
+                <button
+                  type="button"
+                  onClick={() => setPreviewPdf(null)}
+                  className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                  title="Tutup (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Embedded PDF iframe */}
+            <div className="flex-1 w-full bg-gray-100 relative">
+              <iframe
+                src={`${previewPdf.maskedUrl}#toolbar=1`}
+                className="w-full h-full border-0"
+                title={previewPdf.fileName}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -214,3 +214,65 @@ export async function resolveConversationAction(
     };
   }
 }
+
+export async function getCustomerChatDataAction(token: string) {
+  if (!token || typeof token !== "string" || token.trim().length === 0) {
+    return { success: false, message: "Invalid session token." };
+  }
+
+  try {
+    const data = await conversationService.getCustomerChatData(token.trim());
+    if (!data) {
+      return { success: false, message: "Conversation session not found or expired." };
+    }
+    return { success: true, data };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to load conversation." };
+  }
+}
+
+export async function acceptCustomerConsentAction(token: string) {
+  if (!token || typeof token !== "string" || token.trim().length === 0) {
+    return { success: false, message: "Invalid session token." };
+  }
+
+  try {
+    await conversationService.acceptCustomerConsent(token.trim());
+    return { success: true };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to update consent." };
+  }
+}
+
+export async function sendCustomerMessageAction(input: {
+  token: string;
+  content: string;
+  mediaUrl?: string | null;
+  metadata?: Record<string, unknown> | null;
+  tempId?: string;
+}) {
+  if (!input.token || input.token.trim().length === 0) {
+    return { success: false, message: "Session token is required." };
+  }
+
+  const content = input.content ? input.content.trim() : "";
+  if (!content && !input.mediaUrl) {
+    return { success: false, message: "Message content or media is required." };
+  }
+
+  try {
+    const message = await conversationService.sendCustomerMessage({
+      token: input.token.trim(),
+      content,
+      mediaUrl: input.mediaUrl,
+      metadata: input.metadata,
+      tempId: input.tempId,
+    });
+    return { success: true, data: message };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to send message." };
+  }
+}

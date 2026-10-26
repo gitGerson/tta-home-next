@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Box, Flex, Text, Badge } from "@radix-ui/themes";
-import { Clock, Bot, FileText, Download, X } from "lucide-react";
+import { Clock, Bot, FileText, Download, X, ExternalLink } from "lucide-react";
+import { getMaskedMediaUrl } from "../utils/media";
 import type { MessageDTO } from "../types";
 
 interface ChatMessageItemProps {
@@ -50,16 +51,22 @@ function getInitials(label: string): string {
 
 export function ChatMessageItem({ message, customerName }: ChatMessageItemProps) {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewPdf, setPreviewPdf] = useState<{
+    url: string;
+    fileName: string;
+    maskedUrl: string;
+  } | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setPreviewImage(null);
+      if (e.key === "Escape") {
+        setPreviewImage(null);
+        setPreviewPdf(null);
+      }
     };
-    if (previewImage) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
+    window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [previewImage]);
+  }, []);
 
   if (message.senderType === "SYSTEM") {
     return (
@@ -101,8 +108,11 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
   const hasMediaUrl = Boolean(message.mediaUrl);
   const isMediaImage =
     hasMediaUrl &&
-    (message.mediaUrl!.match(/\.(jpeg|jpg|png|gif|webp|svg|bmp)(\?.*)?$/i) ||
-      !metaAttachments.some((a) => a.url === message.mediaUrl));
+    Boolean(
+      message.mediaUrl!.match(
+        /\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i
+      ) || message.mediaUrl!.startsWith("data:image/")
+    );
 
   return (
     <>
@@ -221,6 +231,60 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
             </div>
           )}
 
+          {/* Single mediaUrl document display if not image and not in metaAttachments */}
+          {hasMediaUrl && !isMediaImage && metaAttachments.length === 0 && (() => {
+            const fileName = message.mediaUrl!.split("/").pop()?.split("?")[0] || "Dokumen";
+            const isPdf = /\.pdf(\?.*)?$/i.test(message.mediaUrl!);
+            const maskedUrl = getMaskedMediaUrl({
+              url: message.mediaUrl,
+              fileName,
+            });
+
+            if (isPdf) {
+              return (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewPdf({
+                        url: message.mediaUrl!,
+                        fileName,
+                        maskedUrl,
+                      })
+                    }
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/95 border border-red-200 hover:border-red-400 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                      <span className="truncate max-w-[180px] font-medium">
+                        {fileName}
+                      </span>
+                    </div>
+                    <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0 transition-colors" />
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="mt-2">
+                <a
+                  href={`${maskedUrl}&download=true`}
+                  download={fileName}
+                  className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate max-w-[180px] font-medium">
+                      {fileName}
+                    </span>
+                  </div>
+                  <Download className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 shrink-0 transition-colors" />
+                </a>
+              </div>
+            );
+          })()}
+
           {/* Attachments Chips list */}
           {metaAttachments.length > 0 && (
             <div className="mt-2 flex flex-col gap-1.5">
@@ -249,19 +313,55 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
                   );
                 }
 
+                const isPdf =
+                  /\.pdf(\?.*)?$/i.test(att.url) || att.mimeType?.includes("pdf");
+                const fileName = att.fileName || "Lampiran";
+                const maskedUrl = getMaskedMediaUrl({
+                  url: att.url,
+                  fileName,
+                });
+
+                if (isPdf) {
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        setPreviewPdf({
+                          url: att.url,
+                          fileName,
+                          maskedUrl,
+                        })
+                      }
+                      className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/95 border border-red-200 hover:border-red-400 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs text-left"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                        <span className="truncate max-w-[180px] font-medium">
+                          {fileName}
+                        </span>
+                        {att.fileSize ? (
+                          <span className="text-[10px] text-gray-400 shrink-0">
+                            {formatFileSize(att.fileSize)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0 transition-colors" />
+                    </button>
+                  );
+                }
+
                 return (
                   <a
                     key={idx}
-                    href={att.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    download={att.fileName}
-                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer"
+                    href={`${maskedUrl}&download=true`}
+                    download={fileName}
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span className="truncate max-w-[180px] font-medium">
-                        {att.fileName || "Attached file"}
+                        {fileName}
                       </span>
                       {att.fileSize ? (
                         <span className="text-[10px] text-gray-400 shrink-0">
@@ -306,6 +406,80 @@ export function ChatMessageItem({ message, customerName }: ChatMessageItemProps)
               unoptimized
               className="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
             />
+          </div>
+        </div>
+      )}
+
+      {/* PDF Pop-up Preview Modal */}
+      {previewPdf && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 select-none"
+          onClick={() => setPreviewPdf(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative w-full max-w-4xl h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-xs sm:text-sm text-gray-900 truncate max-w-xs sm:max-w-md">
+                    {previewPdf.fileName}
+                  </h3>
+                  <p className="text-[10px] text-gray-400">Pratinjau Dokumen PDF</p>
+                </div>
+              </div>
+
+              {/* Actions Header */}
+              <div className="flex items-center gap-2 shrink-0">
+                {/* Subtle button to open in new tab with masked url */}
+                <a
+                  href={previewPdf.maskedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                  title="Buka di tab baru"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Buka di tab baru</span>
+                </a>
+
+                {/* Download button */}
+                <a
+                  href={`${previewPdf.maskedUrl}&download=true`}
+                  download={previewPdf.fileName}
+                  className="p-1.5 text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
+                  title="Unduh Dokumen"
+                >
+                  <Download className="w-4 h-4" />
+                </a>
+
+                {/* Close modal button */}
+                <button
+                  type="button"
+                  onClick={() => setPreviewPdf(null)}
+                  className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                  title="Tutup (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Embedded PDF iframe */}
+            <div className="flex-1 w-full bg-gray-100 relative">
+              <iframe
+                src={`${previewPdf.maskedUrl}#toolbar=1`}
+                className="w-full h-full border-0"
+                title={previewPdf.fileName}
+              />
+            </div>
           </div>
         </div>
       )}

@@ -79,6 +79,19 @@ export const conversationRepository = {
   },
 
   /**
+   * Update consent status for a customer.
+   */
+  async updateCustomerConsent(customerIdentityId: string) {
+    return prisma.customerIdentity.update({
+      where: { id: customerIdentityId },
+      data: {
+        hasAcceptedConsent: true,
+        consentAcceptedAt: new Date(),
+      },
+    });
+  },
+
+  /**
    * Get active or queued session for a room.
    */
   async getActiveSession(roomId: string) {

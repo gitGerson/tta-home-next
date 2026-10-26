@@ -42,6 +42,7 @@ export interface MessageDTO {
 export interface ConversationSessionDTO {
   id: string;
   roomId: string;
+  sessionToken?: string;
   status: SessionStatusType;
   serviceCategory: string | null;
   assignedAgentId: number | null;

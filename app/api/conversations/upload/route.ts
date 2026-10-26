@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSession } from "@/lib/auth";
 import { storageAdapter } from "@/infrastructure/storage/adapter";
+import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
 import { env } from "@/lib/env";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -9,14 +10,37 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 export async function POST(request: Request) {
   try {
     const session = await getSession();
-    if (!session) {
+    const tokenHeader = request.headers.get("x-session-token");
+    let isAuthorized = Boolean(session);
+    let uploaderFolder = session?.userId ? `agent_${session.userId}` : "customer";
+
+    if (!isAuthorized && tokenHeader) {
+      const room = await conversationRepository.findRoomByToken(tokenHeader);
+      if (room) {
+        isAuthorized = true;
+        uploaderFolder = `customer_${room.customerIdentityId}`;
+      }
+    }
+
+    const formData = await request.formData();
+    if (!isAuthorized) {
+      const formToken = formData.get("token") as string | null;
+      if (formToken) {
+        const room = await conversationRepository.findRoomByToken(formToken);
+        if (room) {
+          isAuthorized = true;
+          uploaderFolder = `customer_${room.customerIdentityId}`;
+        }
+      }
+    }
+
+    if (!isAuthorized) {
       return NextResponse.json(
-        { success: false, error: "Unauthorized. Please sign in." },
+        { success: false, error: "Unauthorized. Please sign in or provide a valid session token." },
         { status: 401 }
       );
     }
 
-    const formData = await request.formData();
     const file = formData.get("file") as File | null;
 
     if (!file) {
@@ -44,8 +68,8 @@ export async function POST(request: Request) {
       /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(file.name);
 
     const folder = isImage
-      ? `conversations/images/${session.userId}`
-      : `conversations/files/${session.userId}`;
+      ? `conversations/images/${uploaderFolder}`
+      : `conversations/files/${uploaderFolder}`;
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const key = `${folder}/${Date.now()}_${randomUUID().slice(0, 8)}_${sanitizedName}`;
 

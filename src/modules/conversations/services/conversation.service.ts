@@ -102,6 +102,7 @@ export const conversationService = {
       return {
         id: s.id,
         roomId: s.roomId,
+        sessionToken: s.room.sessionToken,
         status: s.status as SessionStatusType,
         serviceCategory: s.serviceCategory,
         assignedAgentId: s.assignedAgentId,
@@ -126,6 +127,7 @@ export const conversationService = {
     return {
       id: raw.id,
       roomId: raw.roomId,
+      sessionToken: raw.room.sessionToken,
       status: raw.status as SessionStatusType,
       serviceCategory: raw.serviceCategory,
       assignedAgentId: raw.assignedAgentId,
@@ -242,5 +244,110 @@ export const conversationService = {
     });
 
     return this.getSessionDetail(sessionId);
+  },
+
+  async getCustomerChatData(sessionToken: string) {
+    const room = await conversationRepository.findRoomByToken(sessionToken);
+    if (!room) return null;
+
+    const latestSession = room.sessions[0];
+    const customer = mapCustomerDTO(room.customerIdentity);
+
+    if (!latestSession) {
+      return {
+        room: {
+          id: room.id,
+          sessionToken: room.sessionToken,
+        },
+        customer,
+        session: null,
+        messages: [],
+      };
+    }
+
+    const messages = latestSession.messages.map(mapMessageDTO);
+    return {
+      room: {
+        id: room.id,
+        sessionToken: room.sessionToken,
+      },
+      customer,
+      session: {
+        id: latestSession.id,
+        roomId: latestSession.roomId,
+        sessionToken: room.sessionToken,
+        status: latestSession.status as SessionStatusType,
+        serviceCategory: latestSession.serviceCategory,
+        assignedAgentId: latestSession.assignedAgentId,
+        assignedAgent: latestSession.assignedAgent,
+        resolvedAt: latestSession.resolvedAt ? latestSession.resolvedAt.toISOString() : null,
+        createdAt: latestSession.createdAt.toISOString(),
+        updatedAt: latestSession.updatedAt.toISOString(),
+        unreadCount: 0,
+        customer,
+      },
+      messages,
+    };
+  },
+
+  async acceptCustomerConsent(sessionToken: string) {
+    const room = await conversationRepository.findRoomByToken(sessionToken);
+    if (!room) throw new Error("Conversation room not found");
+
+    await conversationRepository.updateCustomerConsent(room.customerIdentityId);
+    return { success: true };
+  },
+
+  async sendCustomerMessage(params: {
+    token: string;
+    content: string;
+    mediaUrl?: string | null;
+    metadata?: Record<string, unknown> | null;
+    tempId?: string;
+  }) {
+    const room = await conversationRepository.findRoomByToken(params.token);
+    if (!room) throw new Error("Conversation room not found");
+
+    let session = room.sessions[0];
+    // If no session exists or previous was resolved/closed, create a new queued session
+    if (!session || session.status === "RESOLVED" || session.status === "CLOSED") {
+      const activeOrNew = await conversationRepository.getActiveSession(room.id);
+      if (activeOrNew) {
+        session = activeOrNew;
+      } else {
+        const createdSession = await conversationRepository.createSession(room.id);
+        session = { ...createdSession, messages: [] };
+      }
+    }
+
+    const created = await conversationRepository.createMessage({
+      sessionId: session.id,
+      senderType: "CUSTOMER",
+      senderId: room.customerIdentityId,
+      content: params.content,
+      mediaUrl: params.mediaUrl,
+      metadata: params.metadata,
+    });
+
+    const dto = mapMessageDTO(created);
+    if (params.tempId) {
+      dto.tempId = params.tempId;
+    }
+
+    void publishRealtimeEvent({
+      type: "conversation.message.created",
+      scope: `session:${session.id}`,
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    void publishRealtimeEvent({
+      type: "conversation.list.updated",
+      scope: "conversations:list",
+      entityId: session.id,
+      payload: { sessionId: session.id },
+    });
+
+    return dto;
   },
 };

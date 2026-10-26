@@ -27,6 +27,12 @@ export interface StorageAdapter {
     contentType: string;
   }): Promise<{ key: string }>;
 
+  getObject(key: string): Promise<{
+    body: unknown;
+    contentType?: string;
+    contentLength?: number;
+  }>;
+
   getSignedDownloadUrl(key: string, expiresInSeconds?: number): Promise<string>;
 
   getSignedUploadUrl(params: {
@@ -48,6 +54,19 @@ export const storageAdapter: StorageAdapter = {
     });
     await s3Client.send(command);
     return { key };
+  },
+
+  async getObject(key: string) {
+    const command = new GetObjectCommand({
+      Bucket: env.AWS_BUCKET,
+      Key: key,
+    });
+    const response = await s3Client.send(command);
+    return {
+      body: response.Body,
+      contentType: response.ContentType,
+      contentLength: response.ContentLength,
+    };
   },
 
   async getSignedDownloadUrl(key: string, expiresInSeconds = 900) {

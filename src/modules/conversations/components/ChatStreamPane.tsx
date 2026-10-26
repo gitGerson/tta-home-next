@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   Phone,
   UserCheck,
+  ExternalLink,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { realtimeClient } from "@/realtime/client";
@@ -373,6 +374,20 @@ export function ChatStreamPane({
 
           {/* Header Actions */}
           <Flex align="center" gap="2">
+            {active.sessionToken && (
+              <Button
+                size="2"
+                variant="outline"
+                color="gray"
+                onClick={() => window.open(`/c/${active.sessionToken}`, "_blank")}
+                title="Open customer web-chat preview in new tab"
+                style={{ cursor: "pointer" }}
+              >
+                <ExternalLink size={14} />
+                <span>Customer View</span>
+              </Button>
+            )}
+
             {!isResolvedOrClosed && (
               <Button
                 size="2"
