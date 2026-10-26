@@ -7,8 +7,11 @@ import Redis from 'ioredis';
 import { jwtVerify } from 'jose';
 
 const dev = process.env.NODE_ENV !== 'production';
-const hostname = process.env.HOSTNAME || 'localhost';
-const port = parseInt(process.env.PORT || '3000', 10);
+const hostname = process.env.WS_HOST || process.env.HOSTNAME || '0.0.0.0';
+const port = parseInt(
+  process.env.PORT || process.env.WS_PORT || process.env.APP_PORT || '3000',
+  10
+);
 
 const JWT_SECRET = new TextEncoder().encode(
   process.env.SESSION_SECRET || 'tta-crm-super-secret-default-key-32chars'
@@ -240,7 +243,7 @@ wss.on('close', () => {
   clearInterval(heartbeatInterval);
 });
 
-server.listen(port, (err) => {
+server.listen(port, hostname, (err) => {
   if (err) throw err;
   console.log(`> Unified Next.js + WebSocket server listening on http://${hostname}:${port}`);
   startRedisSubscription();
