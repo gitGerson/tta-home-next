@@ -2,7 +2,6 @@
 
 import { useState, useEffect, memo } from "react";
 import Image from "next/image";
-import { Box, Flex, Text, Badge } from "@radix-ui/themes";
 import { Clock, Bot, FileText, Download, X, ExternalLink } from "lucide-react";
 import { getMaskedMediaUrl } from "../utils/media";
 import type { MessageDTO } from "../types";
@@ -23,6 +22,15 @@ interface AttachmentItem {
 function formatMessageTime(isoString: string): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const isToday =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+
+  if (isToday) {
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
   return date.toLocaleString("id-ID", {
     day: "2-digit",
     month: "short",
@@ -39,14 +47,39 @@ function formatFileSize(bytes?: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-function getInitials(label: string): string {
-  const trimmed = label.trim();
-  if (!trimmed) return "U";
-  const parts = trimmed.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+function parseAttachments(msg: MessageDTO): AttachmentItem[] {
+  const meta = msg.metadata as Record<string, unknown> | null;
+  const list: AttachmentItem[] = [];
+
+  if (Array.isArray(meta?.attachments)) {
+    for (const a of meta.attachments as AttachmentItem[]) {
+      if (a?.url) {
+        const isImg =
+          a.isImage ??
+          Boolean(
+            a.url.match(/\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i) ||
+            a.mimeType?.startsWith("image/") ||
+            a.url.startsWith("data:image/")
+          );
+        list.push({ ...a, isImage: isImg });
+      }
+    }
   }
-  return trimmed.slice(0, 2).toUpperCase();
+
+  if (msg.mediaUrl && !list.some((a) => a.url === msg.mediaUrl)) {
+    const isImg = Boolean(
+      msg.mediaUrl.match(/\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i) ||
+      msg.mediaUrl.startsWith("data:image/")
+    );
+    const fileName = msg.mediaUrl.split("/").pop()?.split("?")[0] || (isImg ? "Gambar" : "Dokumen");
+    list.push({
+      url: msg.mediaUrl,
+      fileName,
+      isImage: isImg,
+    });
+  }
+
+  return list;
 }
 
 export const ChatMessageItem = memo(function ChatMessageItem({
@@ -72,321 +105,333 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [previewImage, previewPdf]);
 
+  // System status / event notification pill
   if (message.senderType === "SYSTEM") {
     return (
-      <Flex justify="center" my="2">
-        <Box
-          px="3"
-          py="1"
-          style={{
-            borderRadius: "9999px",
-            backgroundColor: "var(--gray-a3)",
-            border: "1px solid var(--gray-a4)",
-          }}
-        >
-          <Text size="1" color="gray" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {message.content} • {formatMessageTime(message.createdAt)}
-          </Text>
-        </Box>
-      </Flex>
+      <div className="flex justify-center my-2 select-none">
+        <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans">
+          {message.content} • {formatMessageTime(message.createdAt)}
+        </span>
+      </div>
     );
   }
 
   const isAgent = message.senderType === "AGENT";
   const isBot = message.senderType === "BOT";
   const authorDisplay = isAgent
-    ? message.senderName || "Agent"
+    ? message.senderName || "Anda (Agent)"
     : isBot
       ? "Tong Tji Bot"
       : customerName;
 
   const isHtml = /<\/?[a-z][\s\S]*>/i.test(message.content);
+  const attachments = parseAttachments(message);
+  const hasText = Boolean(message.content && message.content.trim().length > 0);
+  const imageAttachments = attachments.filter((a) => a.isImage);
+  const fileAttachments = attachments.filter((a) => !a.isImage);
 
-  // Extract attachments from metadata or mediaUrl
-  const metaAttachments = Array.isArray(
-    (message.metadata as Record<string, unknown> | null)?.attachments
-  )
-    ? ((message.metadata as Record<string, unknown>).attachments as AttachmentItem[])
-    : [];
-
-  const hasMediaUrl = Boolean(message.mediaUrl);
-  const isMediaImage =
-    hasMediaUrl &&
-    Boolean(
-      message.mediaUrl!.match(
-        /\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i
-      ) || message.mediaUrl!.startsWith("data:image/")
-    );
+  const isImageOnly = !hasText && imageAttachments.length > 0 && fileAttachments.length === 0;
+  const isFileOnly = !hasText && fileAttachments.length > 0 && imageAttachments.length === 0;
 
   return (
     <>
-      <Flex
-        direction="column"
-        align={isAgent ? "end" : "start"}
-        mb="3"
-        style={{
-          width: "100%",
-          contentVisibility: "auto",
-          containIntrinsicSize: "auto 75px",
-        }}
+      <div
+        className={`flex flex-col mb-3 ${
+          isAgent ? "items-end" : "items-start"
+        } [content-visibility:auto] [contain-intrinsic-size:auto_75px]`}
       >
-        <Box
-          px="3"
-          py="2"
-          style={{
-            maxWidth: "78%",
-            borderRadius: "14px",
-            borderTopRightRadius: isAgent ? "4px" : "14px",
-            borderTopLeftRadius: !isAgent ? "4px" : "14px",
-            backgroundColor: isAgent ? "var(--jade-a2)" : "var(--color-surface)",
-            border: isAgent ? "1px solid var(--jade-a5)" : "1px solid var(--gray-a4)",
-            opacity: message.pending ? 0.72 : 1,
-          }}
+        {/* Author & Timestamp Header */}
+        <div
+          className={`flex items-center gap-1.5 mb-1 px-1 text-[11px] text-gray-500 select-none ${
+            isAgent ? "flex-row-reverse" : "flex-row"
+          }`}
         >
-          {/* Author Header */}
-          <Flex align="center" gap="2" mb="1">
-            <div
-              style={{
-                width: "24px",
-                height: "24px",
-                borderRadius: "9999px",
-                backgroundColor: isAgent
-                  ? "var(--jade-9)"
-                  : isBot
-                    ? "var(--blue-a3)"
-                    : "var(--gray-a3)",
-                color: isAgent ? "#ffffff" : isBot ? "var(--blue-11)" : "var(--gray-12)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "10px",
-                fontWeight: 600,
-                flexShrink: 0,
-              }}
-            >
-              {isBot ? <Bot size={13} /> : getInitials(authorDisplay)}
-            </div>
-
-            <Flex direction="column" style={{ minWidth: 0 }}>
-              <Flex align="center" gap="2">
-                <Text size="1" weight="bold">
-                  {authorDisplay}
-                </Text>
-                {isAgent && (
-                  <Badge size="1" color="jade" variant="soft">
-                    Agent
-                  </Badge>
-                )}
-                {isBot && (
-                  <Badge size="1" color="blue" variant="soft">
-                    Bot
-                  </Badge>
-                )}
-              </Flex>
-              <Flex align="center" gap="1">
-                <Text
-                  size="1"
-                  color="gray"
-                  style={{ fontSize: "10px", fontVariantNumeric: "tabular-nums" }}
-                >
-                  {formatMessageTime(message.createdAt)}
-                </Text>
-                {message.pending && (
-                  <Flex align="center" gap="1">
-                    <Clock size={10} className="animate-spin" style={{ color: "var(--jade-11)" }} />
-                    <Text size="1" style={{ fontSize: "10px", color: "var(--jade-11)" }}>
-                      Sending...
-                    </Text>
-                  </Flex>
-                )}
-              </Flex>
-            </Flex>
-          </Flex>
-
-          {/* Message Content */}
-          {message.content && (
-            <Box pt="1" style={{ wordBreak: "break-word" }}>
-              {isHtml ? (
-                <div
-                  className="tiptap-content text-sm leading-relaxed break-words [&_strong]:font-bold [&_code]:bg-gray-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
-                  dangerouslySetInnerHTML={{ __html: message.content }}
-                />
-              ) : (
-                <Text size="2" style={{ whiteSpace: "pre-wrap" }}>
-                  {message.content}
-                </Text>
-              )}
-            </Box>
+          <span className="font-semibold text-gray-700">{authorDisplay}</span>
+          <span>•</span>
+          <span className="font-mono text-[10px] tabular-nums text-gray-400">
+            {formatMessageTime(message.createdAt)}
+          </span>
+          {isAgent && (
+            <span className="bg-emerald-50 text-emerald-700 text-[10px] font-medium px-1.5 py-0.2 rounded border border-emerald-100">
+              Agent
+            </span>
           )}
+          {isBot && (
+            <span className="bg-blue-50 text-blue-700 text-[10px] font-medium px-1.5 py-0.2 rounded border border-blue-100 flex items-center gap-1">
+              <Bot className="w-3 h-3" />
+              Bot
+            </span>
+          )}
+          {message.pending && (
+            <span className="flex items-center gap-1 text-[10px] text-emerald-600">
+              <Clock className="w-3 h-3 animate-spin" />
+              Mengirim...
+            </span>
+          )}
+        </div>
 
-          {/* Single mediaUrl display if not already in metaAttachments */}
-          {hasMediaUrl && isMediaImage && metaAttachments.length === 0 && (
-            <div className="mt-2 overflow-hidden rounded-xl border border-gray-200">
-              <button
-                type="button"
-                onClick={() => setPreviewImage(message.mediaUrl!)}
-                className="block cursor-pointer focus:outline-none"
+        {/* 1. Image-only Card */}
+        {isImageOnly && (
+          <div className="flex flex-col gap-2 max-w-sm sm:max-w-md">
+            {imageAttachments.map((img, i) => (
+              <div
+                key={i}
+                className="rounded-2xl overflow-hidden border border-gray-200/90 shadow-2xs relative group bg-gray-100"
               >
-                <Image
-                  src={message.mediaUrl!}
-                  alt="Chat media"
-                  width={300}
-                  height={200}
-                  unoptimized
-                  className="max-h-56 max-w-full rounded-xl object-contain hover:opacity-95 transition-opacity"
-                />
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(img.url)}
+                  className="block cursor-pointer focus:outline-none"
+                  title="Klik untuk memperbesar gambar"
+                >
+                  <Image
+                    src={img.url}
+                    alt={img.fileName || "Foto lampiran"}
+                    width={400}
+                    height={300}
+                    unoptimized
+                    className="max-h-72 w-auto object-contain transition-transform group-hover:scale-[1.01]"
+                  />
+                </button>
+                <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-mono tabular-nums shadow-xs">
+                  {formatMessageTime(message.createdAt)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
-          {/* Single mediaUrl document display if not image and not in metaAttachments */}
-          {hasMediaUrl && !isMediaImage && metaAttachments.length === 0 && (() => {
-            const fileName = message.mediaUrl!.split("/").pop()?.split("?")[0] || "Dokumen";
-            const isPdf = /\.pdf(\?.*)?$/i.test(message.mediaUrl!);
-            const maskedUrl = getMaskedMediaUrl({
-              url: message.mediaUrl,
-              fileName,
-            });
+        {/* 2. File-only Card */}
+        {isFileOnly && (
+          <div className="flex flex-col gap-2 w-full max-w-xs sm:max-w-sm">
+            {fileAttachments.map((file, i) => {
+              const isPdf =
+                /\.pdf(\?.*)?$/i.test(file.url) || file.mimeType?.includes("pdf");
+              const maskedUrl = getMaskedMediaUrl({
+                url: file.url,
+                fileName: file.fileName,
+              });
 
-            if (isPdf) {
-              return (
-                <div className="mt-2">
+              if (isPdf) {
+                return (
                   <button
+                    key={i}
                     type="button"
                     onClick={() =>
                       setPreviewPdf({
-                        url: message.mediaUrl!,
-                        fileName,
+                        url: file.url,
+                        fileName: file.fileName || "Dokumen.pdf",
                         maskedUrl,
                       })
                     }
-                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/95 border border-red-200 hover:border-red-400 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs text-left"
+                    className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all shadow-2xs group cursor-pointer text-left ${
+                      isAgent
+                        ? "rounded-tr-xs border border-emerald-600/30 bg-white hover:border-emerald-600/60 hover:bg-emerald-50/25"
+                        : "rounded-tl-xs border border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/80"
+                    }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-red-600 shrink-0" />
-                      <span className="truncate max-w-[180px] font-medium">
-                        {fileName}
-                      </span>
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-red-50 text-red-600 border border-red-100 group-hover:scale-105 transition-transform">
+                      <FileText className="w-5 h-5" />
                     </div>
-                    <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0 transition-colors" />
-                  </button>
-                </div>
-              );
-            }
-
-            return (
-              <div className="mt-2">
-                <a
-                  href={`${maskedUrl}&download=true`}
-                  download={fileName}
-                  className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="truncate max-w-[180px] font-medium">
-                      {fileName}
-                    </span>
-                  </div>
-                  <Download className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 shrink-0 transition-colors" />
-                </a>
-              </div>
-            );
-          })()}
-
-          {/* Attachments Chips list */}
-          {metaAttachments.length > 0 && (
-            <div className="mt-2 flex flex-col gap-1.5">
-              {metaAttachments.map((att, idx) => {
-                if (att.isImage) {
-                  return (
-                    <div
-                      key={idx}
-                      className="overflow-hidden rounded-xl border border-gray-200 max-w-xs"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewImage(att.url)}
-                        className="block cursor-pointer focus:outline-none"
-                      >
-                        <Image
-                          src={att.url}
-                          alt={att.fileName || "Image attachment"}
-                          width={260}
-                          height={180}
-                          unoptimized
-                          className="max-h-52 w-auto rounded-xl object-contain hover:opacity-95 transition-opacity"
-                        />
-                      </button>
-                    </div>
-                  );
-                }
-
-                const isPdf =
-                  /\.pdf(\?.*)?$/i.test(att.url) || att.mimeType?.includes("pdf");
-                const fileName = att.fileName || "Lampiran";
-                const maskedUrl = getMaskedMediaUrl({
-                  url: att.url,
-                  fileName,
-                });
-
-                if (isPdf) {
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() =>
-                        setPreviewPdf({
-                          url: att.url,
-                          fileName,
-                          maskedUrl,
-                        })
-                      }
-                      className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/95 border border-red-200 hover:border-red-400 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs text-left"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="w-4 h-4 text-red-600 shrink-0" />
-                        <span className="truncate max-w-[180px] font-medium">
-                          {fileName}
-                        </span>
-                        {att.fileSize ? (
-                          <span className="text-[10px] text-gray-400 shrink-0">
-                            {formatFileSize(att.fileSize)}
-                          </span>
-                        ) : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-xs sm:text-[13px] text-gray-900 truncate">
+                        {file.fileName || "Dokumen PDF"}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-gray-500 font-mono">
+                        <span>{file.fileSize ? formatFileSize(file.fileSize) : "Dokumen PDF"}</span>
+                        <span>•</span>
+                        <span className="text-emerald-700 font-sans font-medium">Pratinjau</span>
                       </div>
-                      <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-red-600 shrink-0 transition-colors" />
-                    </button>
-                  );
-                }
-
-                return (
-                  <a
-                    key={idx}
-                    href={`${maskedUrl}&download=true`}
-                    download={fileName}
-                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white/90 border border-gray-200 hover:border-emerald-300 rounded-xl text-xs text-gray-800 transition-colors shadow-2xs group cursor-pointer max-w-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="truncate max-w-[180px] font-medium">
-                        {fileName}
-                      </span>
-                      {att.fileSize ? (
-                        <span className="text-[10px] text-gray-400 shrink-0">
-                          {formatFileSize(att.fileSize)}
-                        </span>
-                      ) : null}
                     </div>
-                    <Download className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 shrink-0 transition-colors" />
-                  </a>
+                    <div
+                      className="w-8 h-8 rounded-lg bg-gray-50 group-hover:bg-red-50 text-gray-400 group-hover:text-red-600 flex items-center justify-center shrink-0 transition-colors shadow-2xs border border-gray-200/60"
+                      title="Lihat Pratinjau Dokumen"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </div>
+                  </button>
                 );
-              })}
-            </div>
-          )}
-        </Box>
-      </Flex>
+              }
 
-      {/* Lightbox image preview modal */}
+              return (
+                <a
+                  key={i}
+                  href={`${maskedUrl}&download=true`}
+                  download={file.fileName}
+                  className={`w-full flex items-center gap-3 p-3 rounded-2xl transition-all shadow-2xs group cursor-pointer text-left ${
+                    isAgent
+                      ? "rounded-tr-xs border border-emerald-600/30 bg-white hover:border-emerald-600/60 hover:bg-emerald-50/25"
+                      : "rounded-tl-xs border border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/80"
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:scale-105 transition-transform">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-xs sm:text-[13px] text-gray-900 truncate">
+                      {file.fileName || "Lampiran Dokumen"}
+                    </p>
+                    <p className="text-[10px] text-gray-500 font-mono mt-0.5">
+                      {file.fileSize ? formatFileSize(file.fileSize) : "Unduh Dokumen"}
+                    </p>
+                  </div>
+                  <div
+                    className="w-8 h-8 rounded-lg bg-gray-50 group-hover:bg-emerald-50 text-gray-400 group-hover:text-emerald-600 flex items-center justify-center shrink-0 transition-colors shadow-2xs border border-gray-200/60"
+                    title="Unduh Dokumen"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 3. Text Message Bubble (and mixed attachments) */}
+        {(!isImageOnly && !isFileOnly) && (
+          <div
+            className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl shadow-xs transition-opacity ${
+              message.pending ? "opacity-75" : ""
+            } ${
+              isAgent
+                ? "bg-[#15803d] text-white rounded-tr-xs"
+                : isBot
+                  ? "bg-emerald-50/60 text-gray-900 border border-emerald-100/90 rounded-tl-xs"
+                  : "bg-white text-gray-900 border border-gray-200/90 rounded-tl-xs"
+            }`}
+          >
+            {/* Text Body */}
+            {hasText && (
+              <div className="text-xs sm:text-[13px] leading-relaxed break-words">
+                {isHtml ? (
+                  <div
+                    className={`tiptap-content break-words [&_strong]:font-bold [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono ${
+                      isAgent
+                        ? "[&_code]:bg-emerald-800/60 [&_code]:text-emerald-100 [&_a]:text-emerald-100 [&_a]:underline hover:[&_a]:text-white"
+                        : "[&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
+                    }`}
+                    dangerouslySetInnerHTML={{ __html: message.content }}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                )}
+              </div>
+            )}
+
+            {/* Embedded Images inside Mixed Bubble */}
+            {imageAttachments.length > 0 && (
+              <div className={`flex flex-col gap-2 ${hasText ? "mt-2.5 pt-2 border-t border-white/20" : ""}`}>
+                {imageAttachments.map((img, i) => (
+                  <div key={i} className="rounded-xl overflow-hidden border border-black/10 bg-black/5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewImage(img.url)}
+                      className="block cursor-pointer focus:outline-none"
+                    >
+                      <Image
+                        src={img.url}
+                        alt={img.fileName || "Foto lampiran"}
+                        width={320}
+                        height={240}
+                        unoptimized
+                        className="max-h-60 w-auto object-contain hover:opacity-95 transition-opacity"
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Embedded Files inside Mixed Bubble */}
+            {fileAttachments.length > 0 && (
+              <div className={`flex flex-col gap-2 ${hasText ? "mt-2.5 pt-2 border-t border-white/20" : ""}`}>
+                {fileAttachments.map((file, i) => {
+                  const isPdf =
+                    /\.pdf(\?.*)?$/i.test(file.url) || file.mimeType?.includes("pdf");
+                  const maskedUrl = getMaskedMediaUrl({
+                    url: file.url,
+                    fileName: file.fileName,
+                  });
+
+                  if (isPdf) {
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() =>
+                          setPreviewPdf({
+                            url: file.url,
+                            fileName: file.fileName || "Dokumen.pdf",
+                            maskedUrl,
+                          })
+                        }
+                        className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl transition-all shadow-2xs group cursor-pointer text-left ${
+                          isAgent
+                            ? "bg-white/10 text-white border border-white/20 hover:bg-white/15"
+                            : "bg-gray-50 text-gray-900 border border-gray-200 hover:bg-gray-100"
+                        }`}
+                      >
+                        <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-red-50 text-red-600">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-xs truncate">
+                            {file.fileName || "Dokumen PDF"}
+                          </p>
+                          <p className={`text-[10px] font-mono mt-0.5 ${isAgent ? "text-emerald-100/80" : "text-gray-500"}`}>
+                            {file.fileSize ? formatFileSize(file.fileSize) : "Dokumen PDF • Klik untuk Pratinjau"}
+                          </p>
+                        </div>
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                          isAgent
+                            ? "bg-white/10 group-hover:bg-white/20 text-white"
+                            : "bg-gray-100 group-hover:bg-red-50 text-gray-500 group-hover:text-red-600"
+                        }`}>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </div>
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <a
+                      key={i}
+                      href={`${maskedUrl}&download=true`}
+                      download={file.fileName}
+                      className={`w-full flex items-center gap-2.5 p-2.5 rounded-xl transition-all shadow-2xs group cursor-pointer text-left ${
+                        isAgent
+                          ? "bg-white/10 text-white border border-white/20 hover:bg-white/15"
+                          : "bg-gray-50 text-gray-900 border border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-emerald-50 text-emerald-600">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-xs truncate">
+                          {file.fileName || "Lampiran Dokumen"}
+                        </p>
+                        <p className={`text-[10px] font-mono mt-0.5 ${isAgent ? "text-emerald-100/80" : "text-gray-500"}`}>
+                          {file.fileSize ? formatFileSize(file.fileSize) : "Unduh Dokumen"}
+                        </p>
+                      </div>
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        isAgent
+                          ? "bg-white/10 group-hover:bg-white/20 text-white"
+                          : "bg-gray-100 group-hover:bg-emerald-50 text-gray-500 group-hover:text-emerald-700"
+                      }`}>
+                        <Download className="w-3.5 h-3.5" />
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Lightbox Image Preview Modal */}
       {previewImage && (
         <div
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 select-none"
@@ -402,7 +447,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               type="button"
               onClick={() => setPreviewImage(null)}
               className="absolute -top-10 right-0 p-1.5 text-white/80 hover:text-white rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
-              title="Close (Esc)"
+              title="Tutup (Esc)"
             >
               <X className="w-5 h-5" />
             </button>
@@ -446,7 +491,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
               {/* Actions Header */}
               <div className="flex items-center gap-2 shrink-0">
-                {/* Subtle button to open in new tab with masked url */}
                 <a
                   href={previewPdf.maskedUrl}
                   target="_blank"
@@ -458,7 +502,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   <span className="hidden sm:inline">Buka di tab baru</span>
                 </a>
 
-                {/* Download button */}
                 <a
                   href={`${previewPdf.maskedUrl}&download=true`}
                   download={previewPdf.fileName}
@@ -468,7 +511,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   <Download className="w-4 h-4" />
                 </a>
 
-                {/* Close modal button */}
                 <button
                   type="button"
                   onClick={() => setPreviewPdf(null)}

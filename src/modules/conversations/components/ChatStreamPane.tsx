@@ -72,12 +72,20 @@ export function ChatStreamPane({
   const [resolveConfirmOpen, setResolveConfirmOpen] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback((smooth = true) => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: smooth ? "smooth" : "instant",
-    });
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } else {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: smooth ? "smooth" : "instant",
+      });
+    }
   }, []);
 
   const sessionId = selectedSession?.id ?? null;
@@ -297,7 +305,7 @@ export function ChatStreamPane({
         flex: 1,
         height: "100%",
         minWidth: 0,
-        backgroundColor: "var(--gray-1)",
+        backgroundColor: "#f8fafc",
       }}
     >
       {/* Top Chat Header */}
@@ -415,14 +423,9 @@ export function ChatStreamPane({
       )}
 
       {/* Message Feed */}
-      <Box
-        p="4"
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          overscrollBehaviorY: "contain",
-          willChange: "scroll-position",
-        }}
+      <div
+        ref={chatContainerRef}
+        className="flex-1 overflow-y-auto p-4 flex flex-col gap-1 overscroll-y-contain [will-change:scroll-position]"
       >
         {isLoading ? (
           <Flex align="center" justify="center" py="9" gap="2">
@@ -448,21 +451,23 @@ export function ChatStreamPane({
             </Text>
           </Flex>
         ) : (
-          <Flex direction="column">
+          <div className="flex flex-col">
             {messages.map((msg, idx) => {
               const prevMsg = idx > 0 ? messages[idx - 1] : null;
-              const isDifferentSession = prevMsg && prevMsg.sessionId !== msg.sessionId;
+              const isDifferentSession = Boolean(
+                prevMsg && msg.sessionId && prevMsg.sessionId && prevMsg.sessionId !== msg.sessionId
+              );
 
               return (
                 <div key={msg.id}>
                   {isDifferentSession && (
-                    <Flex justify="center" my="3" align="center" gap="3">
-                      <div style={{ flex: 1, height: "1px", backgroundColor: "var(--gray-a4)" }} />
-                      <Badge variant="surface" color="gray" size="1">
-                        Sesi percakapan baru
-                      </Badge>
-                      <div style={{ flex: 1, height: "1px", backgroundColor: "var(--gray-a4)" }} />
-                    </Flex>
+                    <div className="flex items-center gap-3 my-3 select-none">
+                      <div className="flex-1 h-px bg-gray-200" />
+                      <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
+                        Sesi Percakapan Baru
+                      </span>
+                      <div className="flex-1 h-px bg-gray-200" />
+                    </div>
                   )}
                   <ChatMessageItem
                     message={msg}
@@ -472,9 +477,9 @@ export function ChatStreamPane({
               );
             })}
             <div ref={messagesEndRef} />
-          </Flex>
+          </div>
         )}
-      </Box>
+      </div>
 
       {/* Bottom Message Composer */}
       <ChatComposer
