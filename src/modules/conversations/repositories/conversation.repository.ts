@@ -61,7 +61,16 @@ export const conversationRepository = {
 
       let room = customer.room;
       if (!room) {
-        const sessionToken = crypto.randomBytes(24).toString("hex");
+        let sessionToken = crypto.randomBytes(5).toString("hex");
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const exists = await tx.conversationRoom.findUnique({
+            where: { sessionToken },
+            select: { id: true },
+          });
+          if (!exists) break;
+          sessionToken = crypto.randomBytes(5).toString("hex");
+        }
+
         room = await tx.conversationRoom.create({
           data: {
             customerIdentityId: customer.id,

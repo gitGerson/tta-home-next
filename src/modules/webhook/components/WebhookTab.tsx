@@ -260,7 +260,7 @@ export function WebhookTab() {
 
   const sampleLink = `${
     settings?.callbackUrl.replace("/api/webhooks/qontak", "") || "https://crm.tongtji.com"
-  }/c/9f8e7d6c5b4a...`;
+  }/c/c7a91d4e2f`;
 
   const previewText = openingMessage.includes("{link}")
     ? openingMessage.replaceAll("{link}", sampleLink)
