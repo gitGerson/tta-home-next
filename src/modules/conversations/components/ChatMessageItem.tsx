@@ -302,18 +302,24 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           >
             {/* Text Body */}
             {hasText && (
-              <div className="text-xs sm:text-[13px] leading-relaxed break-words">
+              <div
+                className={`text-xs sm:text-[13px] leading-relaxed break-words ${
+                  isAgent ? "text-white" : "text-gray-900"
+                }`}
+              >
                 {isHtml ? (
                   <div
                     className={`tiptap-content break-words [&_strong]:font-bold [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono ${
                       isAgent
-                        ? "[&_code]:bg-emerald-800/60 [&_code]:text-emerald-100 [&_a]:text-emerald-100 [&_a]:underline hover:[&_a]:text-white"
+                        ? "text-white [&_p]:text-white [&_span]:text-white [&_strong]:text-white [&_em]:text-white [&_code]:bg-emerald-800/60 [&_code]:text-emerald-100 [&_a]:text-emerald-100 [&_a]:underline hover:[&_a]:text-white"
                         : "[&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
                     }`}
                     dangerouslySetInnerHTML={{ __html: message.content }}
                   />
                 ) : (
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  <p className={`whitespace-pre-wrap ${isAgent ? "text-white" : ""}`}>
+                    {message.content}
+                  </p>
                 )}
               </div>
             )}

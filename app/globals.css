@@ -28,7 +28,7 @@ body {
 
 /* TipTap Rich Text Editor styles */
 .tiptap-content {
-  color: #1f2937;
+  color: inherit;
   font-size: 0.8125rem;
   line-height: 1.55;
 }

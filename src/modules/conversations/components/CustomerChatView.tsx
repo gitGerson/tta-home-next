@@ -587,14 +587,14 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
 
                   {/* Text content */}
                   {hasText && (
-                    <div>
+                    <div className={isMe ? "text-white" : ""}>
                       {isHtml ? (
                         <div
-                          className="tiptap-content"
+                          className={`tiptap-content ${isMe ? "text-white [&_p]:text-white [&_span]:text-white" : ""}`}
                           dangerouslySetInnerHTML={{ __html: msg.content }}
                         />
                       ) : (
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        <p className={`whitespace-pre-wrap ${isMe ? "text-white" : ""}`}>{msg.content}</p>
                       )}
                     </div>
                   )}
