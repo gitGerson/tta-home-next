@@ -316,20 +316,20 @@ export async function transferConversationAction(
     });
 
     if (!updated) {
-      return { success: false, message: "Sesi percakapan tidak ditemukan." };
+      return { success: false, message: "Conversation session not found." };
     }
 
     revalidatePath("/live-chat");
     return {
       success: true,
       data: updated,
-      message: "Percakapan berhasil dialihkan.",
+      message: "Conversation transferred successfully.",
     };
   } catch (error) {
     const err = error as Error;
     return {
       success: false,
-      message: err.message || "Gagal mengalihkan percakapan.",
+      message: err.message || "Failed to transfer conversation.",
     };
   }
 }

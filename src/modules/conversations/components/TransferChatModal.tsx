@@ -90,11 +90,6 @@ export function TransferChatModal({
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (!reason.trim() || reason.trim().length < 3) {
-      setErrorMessage("Transfer reason note must be at least 3 characters.");
-      return;
-    }
-
     const targetAgent = transferType === "AGENT" && selectedAgentId ? parseInt(selectedAgentId, 10) : null;
 
     if (transferType === "AGENT" && !targetAgent) {
@@ -110,7 +105,7 @@ export function TransferChatModal({
         sessionId: session.id,
         targetAgentId: targetAgent,
         serviceCategory,
-        reason: reason.trim(),
+        reason: reason.trim() || undefined,
       });
 
       if (!res.success || !res.data) {
@@ -135,6 +130,7 @@ export function TransferChatModal({
       title="Transfer Conversation"
       description="Transfer customer conversation to another agent or to a specialization service queue."
       maxWidth="500px"
+      footer={null}
     >
       <form onSubmit={handleSubmit}>
         <Flex direction="column" gap="4">
@@ -261,7 +257,7 @@ export function TransferChatModal({
           {/* Reason / Transfer Note */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-              Transfer Reason (Audit Note) <Text color="red">*</Text>
+              Transfer Reason (Audit Note)
             </Text>
             <TextArea
               value={reason}
@@ -269,14 +265,13 @@ export function TransferChatModal({
               placeholder="e.g. Customer inquiring about Tea House menu, transferring to Kuliner department."
               disabled={isSubmitting}
               rows={3}
-              required
               style={{
                 fontFamily: "inherit",
                 fontSize: "13px",
               }}
             />
             <Text size="1" color="gray" mt="1">
-              This note will be recorded as a system message in the chat history for audit transparency.
+              Optional note recorded as a system message in the chat history for audit transparency.
             </Text>
           </Box>
 

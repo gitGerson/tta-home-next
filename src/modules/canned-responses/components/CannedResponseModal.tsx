@@ -139,6 +139,7 @@ export function CannedResponseModal({
           : "Create a new quick reply template that agents can insert into chat using the slash (/) shortcut."
       }
       maxWidth="540px"
+      footer={null}
     >
       <form onSubmit={handleSubmit}>
         <Flex direction="column" gap="4">

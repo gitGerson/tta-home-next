@@ -10,7 +10,7 @@ export interface AppDialogProps {
   title: string;
   description?: string;
   children: ReactNode;
-  footer?: ReactNode;
+  footer?: ReactNode | null;
   maxWidth?: string;
 }
 
@@ -36,7 +36,7 @@ export function AppDialog({
             )}
           </div>
           <Dialog.Close>
-            <Button variant="ghost" color="gray" size="1" aria-label="Tutup dialog">
+            <Button variant="ghost" color="gray" size="1" aria-label="Close dialog">
               <X size={16} />
             </Button>
           </Dialog.Close>
@@ -48,15 +48,17 @@ export function AppDialog({
           </Flex>
         </ScrollArea>
 
-        <Flex gap="3" mt="4" justify="end" align="center">
-          {footer ?? (
-            <Dialog.Close>
-              <Button variant="soft" color="gray">
-                Tutup
-              </Button>
-            </Dialog.Close>
-          )}
-        </Flex>
+        {footer !== null && (
+          <Flex gap="3" mt="4" justify="end" align="center">
+            {footer ?? (
+              <Dialog.Close>
+                <Button variant="soft" color="gray">
+                  Close
+                </Button>
+              </Dialog.Close>
+            )}
+          </Flex>
+        )}
       </Dialog.Content>
     </Dialog.Root>
   );

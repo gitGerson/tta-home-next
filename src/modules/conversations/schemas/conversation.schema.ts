@@ -52,7 +52,7 @@ export const transferSessionSchema = z.object({
   sessionId: z.string().min(1, "Session ID is required"),
   targetAgentId: z.number().int().positive().nullable().optional(),
   serviceCategory: z.enum(["PRODUK", "KULINER"]).optional(),
-  reason: z.string().trim().min(3, "Catatan alasan transfer minimal 3 karakter").max(500),
+  reason: z.string().trim().max(500).optional(),
 });
 
 export type SendMessageSchemaType = z.infer<typeof sendMessageSchema>;

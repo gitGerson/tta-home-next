@@ -304,7 +304,7 @@ export const conversationService = {
     sessionId: string;
     targetAgentId?: number | null;
     serviceCategory?: string | null;
-    reason: string;
+    reason?: string | null;
     actorId: number;
     actorName: string;
   }): Promise<ConversationSessionDTO | null> {
@@ -323,15 +323,15 @@ export const conversationService = {
         where: { id: params.targetAgentId },
         select: { id: true, name: true },
       });
-      targetLabel = targetUser ? `agen ${targetUser.name}` : `agen ID ${params.targetAgentId}`;
+      targetLabel = targetUser ? `agent ${targetUser.name}` : `agent ID ${params.targetAgentId}`;
     } else if (params.serviceCategory) {
-      targetLabel = `antrean spesialisasi ${params.serviceCategory}`;
+      targetLabel = `${params.serviceCategory} queue`;
     } else {
-      targetLabel = "antrean umum";
+      targetLabel = "general queue";
     }
 
     if (params.serviceCategory && params.targetAgentId) {
-      targetLabel = `${targetLabel} (Divisi ${params.serviceCategory})`;
+      targetLabel = `${targetLabel} (${params.serviceCategory})`;
     }
 
     await conversationRepository.transferSession(params.sessionId, {
@@ -339,8 +339,10 @@ export const conversationService = {
       serviceCategory: params.serviceCategory,
     });
 
-    const cleanReason = params.reason.trim();
-    const auditContent = `Percakapan dialihkan oleh ${params.actorName} ke ${targetLabel}. Catatan: ${cleanReason}`;
+    const cleanReason = params.reason?.trim();
+    const auditContent = cleanReason
+      ? `Conversation transferred by ${params.actorName} to ${targetLabel}. Reason: ${cleanReason}`
+      : `Conversation transferred by ${params.actorName} to ${targetLabel}.`;
 
     const sysMsg = await conversationRepository.createMessage({
       sessionId: params.sessionId,
