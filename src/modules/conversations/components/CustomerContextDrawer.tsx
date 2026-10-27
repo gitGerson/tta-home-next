@@ -109,7 +109,7 @@ export function CustomerContextDrawer({
           <Flex align="center" gap="2">
             <User size={16} style={{ color: "var(--jade-11)" }} />
             <Text size="3" weight="bold">
-              Konteks Pelanggan
+              Customer Context
             </Text>
           </Flex>
           <IconButton
@@ -117,7 +117,7 @@ export function CustomerContextDrawer({
             color="gray"
             size="2"
             onClick={onClose}
-            aria-label="Tutup panel informasi"
+            aria-label="Close customer panel"
           >
             <X size={16} />
           </IconButton>
@@ -134,13 +134,13 @@ export function CustomerContextDrawer({
             <Tabs.Trigger value="summary">
               <Flex align="center" gap="1">
                 <Layers size={13} />
-                <span>Ringkasan</span>
+                <span>Summary</span>
               </Flex>
             </Tabs.Trigger>
             <Tabs.Trigger value="tickets">
               <Flex align="center" gap="1">
                 <FileText size={13} />
-                <span>Tiket Keluhan</span>
+                <span>Tickets & Forms</span>
               </Flex>
             </Tabs.Trigger>
           </Tabs.List>
@@ -190,7 +190,7 @@ export function CustomerContextDrawer({
                     {/* Phone / WA ID */}
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        No. WhatsApp
+                        WhatsApp No.
                       </Text>
                       <Flex align="center" gap="1">
                         <Text
@@ -205,7 +205,7 @@ export function CustomerContextDrawer({
                           variant="ghost"
                           color="gray"
                           onClick={() => handleCopy(rawPhone, "phone")}
-                          title="Salin nomor"
+                          title="Copy phone number"
                         >
                           {copiedKey === "phone" ? (
                             <Check size={12} style={{ color: "var(--jade-11)" }} />
@@ -241,7 +241,7 @@ export function CustomerContextDrawer({
                             variant="ghost"
                             color="gray"
                             onClick={() => handleCopy(session.qontakRoomId!, "qontak")}
-                            title="Salin Qontak Room ID"
+                            title="Copy Qontak Room ID"
                           >
                             {copiedKey === "qontak" ? (
                               <Check size={12} style={{ color: "var(--jade-11)" }} />
@@ -256,18 +256,18 @@ export function CustomerContextDrawer({
                     {/* Consent status */}
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Persetujuan S&K
+                        Terms & Privacy
                       </Text>
                       {customer.hasAcceptedConsent ? (
                         <Badge size="1" color="jade" variant="soft">
                           <Flex align="center" gap="1">
                             <ShieldCheck size={11} />
-                            <span>Disetujui</span>
+                            <span>Accepted</span>
                           </Flex>
                         </Badge>
                       ) : (
                         <Badge size="1" color="amber" variant="soft">
-                          Belum Setuju
+                          Pending
                         </Badge>
                       )}
                     </Flex>
@@ -275,12 +275,12 @@ export function CustomerContextDrawer({
                     {/* Registered Date */}
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Kontak Pertama
+                        First Contact
                       </Text>
                       <Flex align="center" gap="1">
                         <Calendar size={11} style={{ color: "var(--gray-9)" }} />
                         <Text size="1" color="gray">
-                          {new Date(customer.createdAt).toLocaleDateString("id-ID", {
+                          {new Date(customer.createdAt).toLocaleDateString("en-US", {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
@@ -301,13 +301,13 @@ export function CustomerContextDrawer({
                   }}
                 >
                   <Text size="2" weight="bold" mb="3">
-                    Status Sesi Percakapan
+                    Session Details
                   </Text>
 
                   <Flex direction="column" gap="2">
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Status Saat Ini
+                        Current Status
                       </Text>
                       <Badge
                         size="1"
@@ -320,16 +320,16 @@ export function CustomerContextDrawer({
 
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Kategori Layanan
+                        Service Category
                       </Text>
                       <Badge size="1" variant="surface" color="gray">
-                        {session.serviceCategory || "Belum Dipilih"}
+                        {session.serviceCategory || "Unassigned"}
                       </Badge>
                     </Flex>
 
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Agen Penanggung Jawab
+                        Assigned Agent
                       </Text>
                       {session.assignedAgent ? (
                         <Flex align="center" gap="1">
@@ -340,19 +340,19 @@ export function CustomerContextDrawer({
                         </Flex>
                       ) : (
                         <Text size="1" color="amber">
-                          Belum dialokasikan
+                          Unassigned
                         </Text>
                       )}
                     </Flex>
 
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        Mulai Sesi
+                        Session Started
                       </Text>
                       <Flex align="center" gap="1">
                         <Clock size={11} style={{ color: "var(--gray-9)" }} />
                         <Text size="1" color="gray">
-                          {new Date(session.createdAt).toLocaleTimeString("id-ID", {
+                          {new Date(session.createdAt).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
@@ -363,10 +363,10 @@ export function CustomerContextDrawer({
                     {session.resolvedAt && (
                       <Flex justify="between" align="center">
                         <Text size="1" color="gray">
-                          Diselesaikan Pada
+                          Resolved At
                         </Text>
                         <Text size="1" color="jade">
-                          {new Date(session.resolvedAt).toLocaleTimeString("id-ID", {
+                          {new Date(session.resolvedAt).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
@@ -386,7 +386,7 @@ export function CustomerContextDrawer({
                         onClick={() => window.open(`/c/${session.sessionToken}`, "_blank")}
                       >
                         <ExternalLink size={12} />
-                        <span>Buka Chat Sisi Pelanggan</span>
+                        <span>Open Customer View</span>
                       </Button>
                     </Box>
                   )}
@@ -402,7 +402,7 @@ export function CustomerContextDrawer({
                   }}
                 >
                   <Text size="2" weight="bold" mb="2">
-                    Aksi Manajemen Percakapan
+                    Conversation Actions
                   </Text>
 
                   <Flex direction="column" gap="2">
@@ -416,7 +416,7 @@ export function CustomerContextDrawer({
                           style={{ cursor: "pointer" }}
                         >
                           <ArrowRightLeft size={14} />
-                          <span>Alihkan Percakapan</span>
+                          <span>Transfer Conversation</span>
                         </Button>
 
                         <Button
@@ -427,7 +427,7 @@ export function CustomerContextDrawer({
                           style={{ cursor: "pointer" }}
                         >
                           <CheckCircle2 size={14} />
-                          <span>Selesaikan Percakapan</span>
+                          <span>Resolve Conversation</span>
                         </Button>
                       </>
                     )}
@@ -436,7 +436,7 @@ export function CustomerContextDrawer({
                       <Flex align="center" gap="2" p="2" style={{ backgroundColor: "var(--gray-3)", borderRadius: "6px" }}>
                         <CheckCircle2 size={16} style={{ color: "var(--jade-11)" }} />
                         <Text size="1" color="gray">
-                          Percakapan ini telah selesai pada {session.resolvedAt ? new Date(session.resolvedAt).toLocaleTimeString("id-ID") : "hari ini"}.
+                          This conversation was resolved on {session.resolvedAt ? new Date(session.resolvedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "today"}.
                         </Text>
                       </Flex>
                     )}
@@ -471,10 +471,10 @@ export function CustomerContextDrawer({
                   <Building2 size={24} style={{ color: "var(--jade-11)" }} />
                 </Box>
                 <Text size="2" weight="medium">
-                  Belum Ada Tiket Keluhan
+                  No Active Tickets
                 </Text>
                 <Text size="1" color="gray" style={{ maxWidth: "240px", lineHeight: "1.4" }}>
-                  Tiket keluhan dan respon form dinamis yang diisi pelanggan akan otomatis muncul di sini (MVP-03).
+                  Customer complaints and dynamic form submissions will appear here upon completion (MVP-03).
                 </Text>
               </Flex>
             </Box>

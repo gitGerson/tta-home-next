@@ -63,10 +63,10 @@ function formatShortTimestamp(isoString?: string | null): string {
     date.getFullYear() === yesterday.getFullYear();
 
   if (isYesterday) {
-    return "Kemarin";
+    return "Yesterday";
   }
 
-  return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+  return date.toLocaleDateString("en-US", { day: "2-digit", month: "short" });
 }
 
 function getInitials(name?: string | null, phone?: string | null): string {
@@ -111,11 +111,11 @@ function getSessionSnippet(msg?: MessageDTO | null): {
   mediaType?: "image" | "file";
 } {
   if (!msg) {
-    return { text: "Belum ada pesan", isMedia: false };
+    return { text: "No messages yet", isMedia: false };
   }
 
   const isAgent = msg.senderType === "AGENT";
-  const agentPrefix = isAgent ? "Anda: " : "";
+  const agentPrefix = isAgent ? "You: " : "";
   const plainText = stripHtml(msg.content || "")
     .replace(/\s+/g, " ")
     .trim();
@@ -135,12 +135,12 @@ function getSessionSnippet(msg?: MessageDTO | null): {
       /\.(png|jpe?g|webp|gif)$/i.test(msg.mediaUrl);
 
     if (isImage) {
-      return { text: isAgent ? "Anda mengirim foto" : "Foto", isMedia: true, mediaType: "image" };
+      return { text: isAgent ? "You sent a photo" : "Photo", isMedia: true, mediaType: "image" };
     }
-    return { text: isAgent ? "Anda mengirim berkas" : "Dokumen", isMedia: true, mediaType: "file" };
+    return { text: isAgent ? "You sent a file" : "Document", isMedia: true, mediaType: "file" };
   }
 
-  return { text: "Pesan baru", isMedia: false };
+  return { text: "New message", isMedia: false };
 }
 
 interface InteractivePillBadgeProps {
@@ -558,7 +558,7 @@ export function ConversationListPane({
                             isExpanded={isAllBadgesExpanded}
                             onToggle={handleToggleAllBadges}
                             isSolidDotOnShrink={true}
-                            tooltipText={`Status: ${session.status === "ACTIVE" ? "Active" : session.status === "QUEUED" ? "Antrean" : session.status === "BOT" ? "Bot" : "Selesai"} • Klik untuk ${isAllBadgesExpanded ? "ciutkan semua" : "perluas semua"}`}
+                            tooltipText={`Status: ${session.status === "ACTIVE" ? "Active" : session.status === "QUEUED" ? "Queued" : session.status === "BOT" ? "Bot" : "Resolved"} • Click to ${isAllBadgesExpanded ? "collapse all" : "expand all"}`}
                             bgVar={
                               session.status === "ACTIVE"
                                 ? "var(--jade-a3)"
@@ -626,10 +626,10 @@ export function ConversationListPane({
                                   {session.status === "ACTIVE"
                                     ? "Active"
                                     : session.status === "QUEUED"
-                                      ? "Antrean"
+                                      ? "Queued"
                                       : session.status === "BOT"
                                         ? "Bot"
-                                        : "Selesai"}
+                                        : "Resolved"}
                                 </span>
                               </Flex>
                             }
@@ -640,7 +640,7 @@ export function ConversationListPane({
                             <InteractivePillBadge
                               isExpanded={isAllBadgesExpanded}
                               onToggle={handleToggleAllBadges}
-                              tooltipText={`Kategori: ${session.serviceCategory} • Klik untuk ${isAllBadgesExpanded ? "ciutkan semua" : "perluas semua"}`}
+                              tooltipText={`Category: ${session.serviceCategory} • Click to ${isAllBadgesExpanded ? "collapse all" : "expand all"}`}
                               bgVar="var(--gray-a3)"
                               textVar="var(--gray-11)"
                               borderVar="var(--gray-a5)"

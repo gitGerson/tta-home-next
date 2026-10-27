@@ -430,10 +430,10 @@ export function ChatStreamPane({
                   variant="soft"
                   color="blue"
                   onClick={() => setTransferModalOpen(true)}
-                  title="Alihkan percakapan ke agen atau divisi lain"
+                  title="Transfer conversation to another agent or department"
                 >
                   <ArrowRightLeft size={14} />
-                  <span>Alihkan</span>
+                  <span>Transfer</span>
                 </Button>
 
                 <Button
@@ -448,13 +448,13 @@ export function ChatStreamPane({
               </>
             )}
 
-            {/* Toggle Panel Informasi Pelanggan (Kolom 3) */}
+            {/* Toggle Customer Context Panel (Column 3) */}
             <IconButton
               size="2"
               variant={isInfoPaneOpen ? "solid" : "soft"}
               color="gray"
               onClick={() => setIsInfoPaneOpen(!isInfoPaneOpen)}
-              title={isInfoPaneOpen ? "Tutup panel informasi pelanggan" : "Buka panel informasi pelanggan"}
+              title={isInfoPaneOpen ? "Close customer context" : "Open customer context"}
               style={{ cursor: "pointer" }}
             >
               <PanelRight size={16} />

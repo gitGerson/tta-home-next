@@ -534,7 +534,7 @@ export function ChatComposer({
             <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
               <span className="flex items-center gap-1.5 text-emerald-800">
                 <MessageSquareText className="w-3 h-3 text-emerald-600" />
-                <span>Balasan Cepat</span>
+                <span>Canned Responses</span>
               </span>
               <span className="text-[9px] font-medium lowercase bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">
                 press tab ⇥
@@ -641,7 +641,7 @@ export function ChatComposer({
               className={`p-1.5 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer ${
                 editor.isActive("bold") ? "bg-emerald-50 text-emerald-700 font-bold" : "text-gray-600"
               }`}
-              title="Tebal (Bold)"
+              title="Bold"
             >
               <Bold className="w-3.5 h-3.5" />
             </button>
@@ -651,7 +651,7 @@ export function ChatComposer({
               className={`p-1.5 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer ${
                 editor.isActive("italic") ? "bg-emerald-50 text-emerald-700 font-bold" : "text-gray-600"
               }`}
-              title="Miring (Italic)"
+              title="Italic"
             >
               <Italic className="w-3.5 h-3.5" />
             </button>
@@ -663,7 +663,7 @@ export function ChatComposer({
                   ? "bg-emerald-50 text-emerald-700 font-bold"
                   : "text-gray-600"
               }`}
-              title="Garis Bawah (Underline)"
+              title="Underline"
             >
               <UnderlineIcon className="w-3.5 h-3.5" />
             </button>
@@ -675,7 +675,7 @@ export function ChatComposer({
                   ? "bg-emerald-50 text-emerald-700 font-bold"
                   : "text-gray-600"
               }`}
-              title="Coret (Strikethrough)"
+              title="Strikethrough"
             >
               <Strikethrough className="w-3.5 h-3.5" />
             </button>
@@ -685,7 +685,7 @@ export function ChatComposer({
               className={`p-1.5 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer ${
                 editor.isActive("code") ? "bg-emerald-50 text-emerald-700 font-bold" : "text-gray-600"
               }`}
-              title="Kode (Inline Code)"
+              title="Inline Code"
             >
               <Code className="w-3.5 h-3.5" />
             </button>

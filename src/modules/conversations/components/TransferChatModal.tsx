@@ -91,14 +91,14 @@ export function TransferChatModal({
     if (isSubmitting) return;
 
     if (!reason.trim() || reason.trim().length < 3) {
-      setErrorMessage("Catatan alasan transfer wajib diisi minimal 3 karakter.");
+      setErrorMessage("Transfer reason note must be at least 3 characters.");
       return;
     }
 
     const targetAgent = transferType === "AGENT" && selectedAgentId ? parseInt(selectedAgentId, 10) : null;
 
     if (transferType === "AGENT" && !targetAgent) {
-      setErrorMessage("Pilih agen tujuan pengalihan.");
+      setErrorMessage("Please select a target agent for transfer.");
       return;
     }
 
@@ -114,14 +114,14 @@ export function TransferChatModal({
       });
 
       if (!res.success || !res.data) {
-        setErrorMessage(res.message || "Gagal mengalihkan percakapan.");
+        setErrorMessage(res.message || "Failed to transfer conversation.");
         return;
       }
 
       onTransferSuccess(res.data);
       onOpenChange(false);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Terjadi kesalahan internal.";
+      const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
       setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
@@ -132,8 +132,8 @@ export function TransferChatModal({
     <AppDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Alihkan Percakapan (Transfer Chat)"
-      description="Alihkan percakapan pelanggan ke agen lain atau antrean divisi spesialisasi yang sesuai."
+      title="Transfer Conversation"
+      description="Transfer customer conversation to another agent or to a specialization service queue."
       maxWidth="500px"
     >
       <form onSubmit={handleSubmit}>
@@ -159,18 +159,18 @@ export function TransferChatModal({
             <Flex justify="between" align="center" wrap="wrap" gap="2">
               <Flex align="center" gap="2">
                 <Text size="1" color="gray">
-                  Pelanggan:
+                  Customer:
                 </Text>
                 <Text size="1" weight="bold">
-                  {session.customer.name || session.customer.phoneNumber || "Pelanggan"}
+                  {session.customer.name || session.customer.phoneNumber || "Customer"}
                 </Text>
               </Flex>
               <Flex align="center" gap="2">
                 <Text size="1" color="gray">
-                  Kategori Saat Ini:
+                  Current Category:
                 </Text>
                 <Badge size="1" variant="surface" color="jade">
-                  {session.serviceCategory || "Belum dipilih"}
+                  {session.serviceCategory || "Unassigned"}
                 </Badge>
               </Flex>
             </Flex>
@@ -179,7 +179,7 @@ export function TransferChatModal({
           {/* Destination Type */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="2" style={{ display: "block" }}>
-              Tipe Tujuan Pengalihan
+              Transfer Destination
             </Text>
             <RadioGroup.Root
               value={transferType}
@@ -190,13 +190,13 @@ export function TransferChatModal({
                 <RadioGroup.Item value="AGENT">
                   <Flex align="center" gap="1">
                     <UserCheck size={14} />
-                    <span>Ke Agen Spesifik</span>
+                    <span>Specific Agent</span>
                   </Flex>
                 </RadioGroup.Item>
                 <RadioGroup.Item value="QUEUE">
                   <Flex align="center" gap="1">
                     <Users size={14} />
-                    <span>Kembalikan ke Antrean Spesialisasi</span>
+                    <span>Specialization Queue</span>
                   </Flex>
                 </RadioGroup.Item>
               </Flex>
@@ -206,7 +206,7 @@ export function TransferChatModal({
           {/* Target Specialization Category */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-              Spesialisasi Divisi Layanan <Text color="red">*</Text>
+              Service Category Specialization <Text color="red">*</Text>
             </Text>
             <Select.Root
               value={serviceCategory}
@@ -215,8 +215,8 @@ export function TransferChatModal({
             >
               <Select.Trigger style={{ width: "100%" }} />
               <Select.Content>
-                <Select.Item value="PRODUK">Produk (Kemasan / Supermarket / Ritel)</Select.Item>
-                <Select.Item value="KULINER">Kuliner (Tea House / Resto / Gerai F&B)</Select.Item>
+                <Select.Item value="PRODUK">Produk (Packaged Tea / Retail / Supermarket)</Select.Item>
+                <Select.Item value="KULINER">Kuliner (Tea House / Resto / F&B Outlets)</Select.Item>
               </Select.Content>
             </Select.Root>
           </Box>
@@ -225,13 +225,13 @@ export function TransferChatModal({
           {transferType === "AGENT" && (
             <Box>
               <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-                Pilih Agen Tujuan <Text color="red">*</Text>
+                Target Agent <Text color="red">*</Text>
               </Text>
               {isLoadingAgents ? (
                 <Flex align="center" gap="2" py="1">
                   <Loader2 size={14} className="animate-spin" />
                   <Text size="1" color="gray">
-                    Memuat daftar agen...
+                    Loading agents list...
                   </Text>
                 </Flex>
               ) : (
@@ -249,7 +249,7 @@ export function TransferChatModal({
                         disabled={agent.id === session.assignedAgentId}
                       >
                         {agent.name} (@{agent.username})
-                        {agent.id === session.assignedAgentId ? " (Sedang menangani)" : ""}
+                        {agent.id === session.assignedAgentId ? " (Currently handling)" : ""}
                       </Select.Item>
                     ))}
                   </Select.Content>
@@ -261,12 +261,12 @@ export function TransferChatModal({
           {/* Reason / Transfer Note */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-              Alasan Pengalihan (Catatan Audit) <Text color="red">*</Text>
+              Transfer Reason (Audit Note) <Text color="red">*</Text>
             </Text>
             <TextArea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Contoh: Pelanggan menanyakan menu makanan Tea House Solo Paragon, dialihkan ke divisi Kuliner."
+              placeholder="e.g. Customer inquiring about Tea House menu, transferring to Kuliner department."
               disabled={isSubmitting}
               rows={3}
               required
@@ -276,7 +276,7 @@ export function TransferChatModal({
               }}
             />
             <Text size="1" color="gray" mt="1">
-              Catatan ini akan dicatat sebagai pesan sistem di riwayat obrolan untuk transparansi audit.
+              This note will be recorded as a system message in the chat history for audit transparency.
             </Text>
           </Box>
 
@@ -289,18 +289,18 @@ export function TransferChatModal({
               disabled={isSubmitting}
               onClick={() => onOpenChange(false)}
             >
-              Batal
+              Cancel
             </Button>
             <Button type="submit" variant="solid" color="jade" disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  <span>Mengalihkan...</span>
+                  <span>Transferring...</span>
                 </>
               ) : (
                 <>
                   <ArrowRightLeft size={15} />
-                  <span>Alihkan Chat</span>
+                  <span>Transfer Chat</span>
                 </>
               )}
             </Button>
