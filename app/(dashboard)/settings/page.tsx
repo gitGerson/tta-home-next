@@ -1,9 +1,16 @@
-import { Suspense } from "react";
+"use client";
+
+import { Suspense, useEffect } from "react";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
 import { Settings as SettingsIcon, Users, ShieldCheck, Webhook } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
 import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
+
+const VALID_TABS = ["users", "roles", "webhook"] as const;
+type SettingsTab = (typeof VALID_TABS)[number];
+const STORAGE_KEY = "tta_settings_active_tab";
 
 export default function SettingsPage() {
   return (
@@ -14,6 +21,47 @@ export default function SettingsPage() {
 }
 
 function SettingsContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const tabParam = searchParams.get("tab");
+  const isValidParam = VALID_TABS.includes(tabParam as SettingsTab);
+
+  // Derive active tab from URL param, with fallback to "users"
+  const activeTab: SettingsTab = isValidParam ? (tabParam as SettingsTab) : "users";
+
+  // If no tab in URL, restore from sessionStorage if available
+  useEffect(() => {
+    if (!tabParam) {
+      const saved = sessionStorage.getItem(STORAGE_KEY);
+      if (saved && VALID_TABS.includes(saved as SettingsTab) && saved !== "users") {
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("tab", saved);
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      }
+    } else if (isValidParam) {
+      sessionStorage.setItem(STORAGE_KEY, tabParam);
+    }
+  }, [tabParam, isValidParam, pathname, router, searchParams]);
+
+  const handleTabChange = (val: string) => {
+    if (!VALID_TABS.includes(val as SettingsTab)) return;
+
+    sessionStorage.setItem(STORAGE_KEY, val);
+
+    const params = new URLSearchParams(searchParams.toString());
+    if (val === "users") {
+      params.delete("tab");
+    } else {
+      params.set("tab", val);
+    }
+
+    const qs = params.toString();
+    const targetUrl = qs ? `${pathname}?${qs}` : pathname;
+    router.replace(targetUrl, { scroll: false });
+  };
+
   return (
     <Box p={{ initial: "4", sm: "6" }} style={{ width: "100%", maxWidth: "100%" }}>
       <Flex direction="column" gap="5">
@@ -31,7 +79,7 @@ function SettingsContent() {
         </Flex>
 
         {/* Tabbed Menu */}
-        <Tabs.Root defaultValue="users">
+        <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
           <Tabs.List size="2" style={{ borderBottom: "1px solid var(--gray-a3)" }}>
             <Tabs.Trigger value="users">
               <Flex align="center" gap="2">
@@ -69,4 +117,3 @@ function SettingsContent() {
     </Box>
   );
 }
-
