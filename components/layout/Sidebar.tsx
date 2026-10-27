@@ -166,11 +166,12 @@ export function Sidebar() {
           {/* Logo 2: CRM Wordmark (Always kept, centered, with optical vertical alignment) */}
           <div
             style={{
+              height: "36px",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
-              transform: collapsed ? "translateY(-1px)" : "translateY(-4.5px)",
+              transform: collapsed ? "translateY(0)" : "translateY(-1px)",
               transition: `transform ${transitionDuration} ${easeCurve}`,
             }}
           >
