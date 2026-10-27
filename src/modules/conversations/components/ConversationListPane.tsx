@@ -89,6 +89,22 @@ function getInitials(name?: string | null, phone?: string | null): string {
   return "WA";
 }
 
+function stripHtml(html: string): string {
+  if (!html) return "";
+  return html
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/p>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function getSessionSnippet(msg?: MessageDTO | null): {
   text: string;
   isMedia: boolean;
@@ -100,9 +116,10 @@ function getSessionSnippet(msg?: MessageDTO | null): {
 
   const isAgent = msg.senderType === "AGENT";
   const agentPrefix = isAgent ? "Anda: " : "";
+  const plainText = stripHtml(msg.content || "");
 
-  if (msg.content && msg.content.trim().length > 0) {
-    return { text: `${agentPrefix}${msg.content.trim()}`, isMedia: false };
+  if (plainText.length > 0) {
+    return { text: `${agentPrefix}${plainText}`, isMedia: false };
   }
 
   if (msg.mediaUrl) {
