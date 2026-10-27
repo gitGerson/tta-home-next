@@ -1,15 +1,28 @@
 "use client";
 
-import { useMemo } from "react";
-import { Box, Flex, Text, TextField, Badge, IconButton } from "@radix-ui/themes";
+import { useMemo, useState } from "react";
+import {
+  Box,
+  Flex,
+  Text,
+  TextField,
+  Badge,
+  IconButton,
+  Avatar,
+  SegmentedControl,
+  ScrollArea,
+  Tooltip,
+} from "@radix-ui/themes";
 import {
   Search,
   X,
   MessageSquare,
   RefreshCw,
   User as UserIcon,
+  Image as ImageIcon,
+  FileText as FileIcon,
 } from "lucide-react";
-import type { ConversationSessionDTO, SessionStatusType } from "../types";
+import type { ConversationSessionDTO, MessageDTO } from "../types";
 import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
 
 export type FilterTabKey = "ALL" | "QUEUED" | "ACTIVE" | "RESOLVED";
@@ -41,22 +54,19 @@ function formatShortTimestamp(isoString?: string | null): string {
   if (isToday) {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
-  return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
-}
 
-function getStatusBadgeColor(
-  status: SessionStatusType
-): "amber" | "jade" | "gray" | "blue" {
-  switch (status) {
-    case "QUEUED":
-      return "amber";
-    case "ACTIVE":
-      return "jade";
-    case "BOT":
-      return "blue";
-    default:
-      return "gray";
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const isYesterday =
+    date.getDate() === yesterday.getDate() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getFullYear() === yesterday.getFullYear();
+
+  if (isYesterday) {
+    return "Kemarin";
   }
+
+  return date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
 }
 
 function getInitials(name?: string | null, phone?: string | null): string {
@@ -79,6 +89,103 @@ function getInitials(name?: string | null, phone?: string | null): string {
   return "WA";
 }
 
+function getSessionSnippet(msg?: MessageDTO | null): {
+  text: string;
+  isMedia: boolean;
+  mediaType?: "image" | "file";
+} {
+  if (!msg) {
+    return { text: "Belum ada pesan", isMedia: false };
+  }
+
+  const isAgent = msg.senderType === "AGENT";
+  const agentPrefix = isAgent ? "Anda: " : "";
+
+  if (msg.content && msg.content.trim().length > 0) {
+    return { text: `${agentPrefix}${msg.content.trim()}`, isMedia: false };
+  }
+
+  if (msg.mediaUrl) {
+    const meta = msg.metadata as { type?: string; mimeType?: string } | undefined;
+    const isImage =
+      meta?.type === "image" ||
+      meta?.mimeType?.startsWith("image/") ||
+      /\.(png|jpe?g|webp|gif)$/i.test(msg.mediaUrl);
+
+    if (isImage) {
+      return { text: isAgent ? "Anda mengirim foto" : "Foto", isMedia: true, mediaType: "image" };
+    }
+    return { text: isAgent ? "Anda mengirim berkas" : "Dokumen", isMedia: true, mediaType: "file" };
+  }
+
+  return { text: "Pesan baru", isMedia: false };
+}
+
+interface InteractivePillBadgeProps {
+  isExpanded: boolean;
+  onToggle: (e: React.MouseEvent) => void;
+  tooltipText: string;
+  circleContent: React.ReactNode;
+  expandedContent: React.ReactNode;
+  bgVar: string;
+  textVar: string;
+  borderVar: string;
+  isSolidDotOnShrink?: boolean;
+}
+
+function InteractivePillBadge({
+  isExpanded,
+  onToggle,
+  tooltipText,
+  circleContent,
+  expandedContent,
+  bgVar,
+  textVar,
+  borderVar,
+  isSolidDotOnShrink = false,
+}: InteractivePillBadgeProps) {
+  return (
+    <Tooltip content={tooltipText}>
+      <button
+        type="button"
+        onClick={onToggle}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "17px",
+          minWidth: isExpanded ? "auto" : isSolidDotOnShrink ? "13px" : "17px",
+          padding: isExpanded ? "0 6px" : "0",
+          borderRadius: "9999px",
+          backgroundColor: isExpanded
+            ? bgVar
+            : isSolidDotOnShrink
+              ? "transparent"
+              : bgVar,
+          color: textVar,
+          border: isExpanded
+            ? `1px solid ${borderVar}`
+            : isSolidDotOnShrink
+              ? "none"
+              : `1px solid ${borderVar}`,
+          fontSize: "10px",
+          fontWeight: 600,
+          cursor: "pointer",
+          transition: "all 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+          overflow: "hidden",
+          whiteSpace: "nowrap",
+          userSelect: "none",
+          flexShrink: 0,
+          lineHeight: 1,
+          outline: "none",
+        }}
+      >
+        {isExpanded ? expandedContent : circleContent}
+      </button>
+    </Tooltip>
+  );
+}
+
 export function ConversationListPane({
   sessions,
   selectedSessionId,
@@ -92,6 +199,14 @@ export function ConversationListPane({
   isRefreshing,
   isRealtimeConnected,
 }: ConversationListPaneProps) {
+  // Global expanded state for all badges across the conversation list
+  const [isAllBadgesExpanded, setIsAllBadgesExpanded] = useState<boolean>(false);
+
+  const handleToggleAllBadges = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsAllBadgesExpanded((prev) => !prev);
+  };
+
   const counts = useMemo(() => {
     const result = {
       ALL: sessions.length,
@@ -163,8 +278,8 @@ export function ConversationListPane({
       >
         <Flex justify="between" align="center" mb="3">
           <Flex align="center" gap="2">
-            <MessageSquare size={18} style={{ color: "var(--jade-11)" }} />
-            <Text size="3" weight="medium">
+            <MessageSquare size={17} style={{ color: "var(--jade-11)" }} />
+            <Text size="3" weight="bold">
               Conversations
             </Text>
             <span
@@ -217,60 +332,50 @@ export function ConversationListPane({
           )}
         </TextField.Root>
 
-        {/* Filter Pills */}
-        <Flex gap="1" mt="3" wrap="wrap">
-          {filterTabs.map((tab) => {
-            const isActive = activeFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => onFilterChange(tab.key)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "4px 10px",
-                  borderRadius: "var(--radius-2)",
-                  fontSize: "12px",
-                  fontWeight: isActive ? 600 : 500,
-                  border: isActive
-                    ? "1px solid var(--jade-7)"
-                    : "1px solid transparent",
-                  backgroundColor: isActive ? "var(--jade-a3)" : "var(--gray-a2)",
-                  color: isActive ? "var(--jade-11)" : "var(--gray-11)",
-                  cursor: "pointer",
-                  transition: "all 150ms ease",
-                }}
-              >
-                <span>{tab.label}</span>
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontVariantNumeric: "tabular-nums",
-                    opacity: isActive ? 0.95 : 0.7,
-                  }}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </Flex>
+        {/* Radix SegmentedControl Filters */}
+        <Box mt="3">
+          <SegmentedControl.Root
+            size="1"
+            value={activeFilter}
+            onValueChange={(val) => onFilterChange(val as FilterTabKey)}
+            radius="medium"
+            style={{ width: "100%" }}
+          >
+            {filterTabs.map((tab) => (
+              <SegmentedControl.Item key={tab.key} value={tab.key}>
+                <Flex align="center" justify="center" gap="1">
+                  <span>{tab.label}</span>
+                  {tab.count > 0 && (
+                    <span
+                      style={{
+                        fontSize: "10px",
+                        fontWeight: 600,
+                        fontVariantNumeric: "tabular-nums",
+                        opacity: activeFilter === tab.key ? 1 : 0.65,
+                      }}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </Flex>
+              </SegmentedControl.Item>
+            ))}
+          </SegmentedControl.Root>
+        </Box>
       </Box>
 
-      {/* Session List Body */}
-      <Box style={{ flex: 1, overflowY: "auto" }}>
+      {/* Session List with Radix ScrollArea */}
+      <ScrollArea scrollbars="vertical" style={{ flex: 1, height: "100%" }}>
         {isLoading ? (
-          <Flex direction="column" gap="2" p="4">
-            {[1, 2, 3, 4].map((idx) => (
+          <Flex direction="column" gap="2" p="3">
+            {[1, 2, 3, 4, 5].map((idx) => (
               <Box
                 key={idx}
                 p="3"
                 style={{
-                  borderRadius: "var(--radius-2)",
+                  borderRadius: "var(--radius-3)",
                   backgroundColor: "var(--gray-a2)",
-                  height: "68px",
+                  height: "72px",
                 }}
               />
             ))}
@@ -285,11 +390,24 @@ export function ConversationListPane({
             gap="2"
             style={{ textAlign: "center" }}
           >
-            <UserIcon size={28} style={{ color: "var(--gray-7)" }} />
+            <Box
+              p="3"
+              style={{
+                borderRadius: "9999px",
+                backgroundColor: "var(--gray-a2)",
+                color: "var(--gray-9)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "4px",
+              }}
+            >
+              <UserIcon size={22} />
+            </Box>
             <Text size="2" weight="medium" color="gray">
               {searchQuery ? "No matching conversations" : "No conversations in this queue"}
             </Text>
-            <Text size="1" color="gray">
+            <Text size="1" color="gray" style={{ maxWidth: "260px" }}>
               {searchQuery
                 ? "Try searching with a different name or phone number."
                 : "Incoming customer chats from WhatsApp will appear here automatically."}
@@ -310,6 +428,7 @@ export function ConversationListPane({
                 ? formatPhoneNumber(session.customer.phoneNumber || session.customer.accountUniqId)
                 : null;
               const lastMsg = session.latestMessage;
+              const snippet = getSessionSnippet(lastMsg);
 
               return (
                 <div
@@ -325,49 +444,50 @@ export function ConversationListPane({
                   }}
                   style={{
                     display: "flex",
+                    width: "100%",
                     alignItems: "flex-start",
+                    textAlign: "left",
                     gap: "12px",
                     padding: "12px 16px",
                     borderBottom: "1px solid var(--gray-a3)",
                     cursor: "pointer",
                     backgroundColor: isSelected
-                      ? "var(--jade-a3)"
-                      : hasUnread
-                        ? "var(--jade-a1)"
-                        : "transparent",
+                      ? "var(--gray-a3)"
+                      : "transparent",
                     borderLeft: isSelected
                       ? "3px solid var(--jade-9)"
                       : "3px solid transparent",
-                    transition: "background-color 140ms ease",
+                    transition: "background-color 120ms ease",
+                    outline: "none",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.backgroundColor = "var(--gray-a2)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.backgroundColor = "transparent";
+                    }
                   }}
                 >
-                  {/* Customer Avatar */}
+                  {/* Radix Customer Avatar with Unread Dot */}
                   <div style={{ position: "relative", flexShrink: 0, marginTop: "2px" }}>
-                    <div
-                      style={{
-                        width: "40px",
-                        height: "40px",
-                        borderRadius: "10px",
-                        backgroundColor: isSelected ? "var(--jade-9)" : "var(--jade-a3)",
-                        color: isSelected ? "#ffffff" : "var(--jade-11)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: 600,
-                        fontSize: "13px",
-                        border: "1px solid var(--jade-a5)",
-                      }}
-                    >
-                      {getInitials(session.customer.name, session.customer.phoneNumber)}
-                    </div>
+                    <Avatar
+                      size="3"
+                      radius="full"
+                      fallback={getInitials(session.customer.name, session.customer.phoneNumber)}
+                      color={session.status === "ACTIVE" ? "jade" : "gray"}
+                      variant={isSelected ? "solid" : "soft"}
+                    />
                     {hasUnread && (
                       <span
                         style={{
                           position: "absolute",
-                          top: "-3px",
-                          right: "-3px",
-                          width: "10px",
-                          height: "10px",
+                          top: "-1px",
+                          right: "-1px",
+                          width: "9px",
+                          height: "9px",
                           borderRadius: "9999px",
                           backgroundColor: "var(--jade-9)",
                           border: "2px solid var(--color-surface)",
@@ -376,20 +496,139 @@ export function ConversationListPane({
                     )}
                   </div>
 
-                  {/* Session Details */}
+                  {/* 3-Tier Clean Information Hierarchy */}
                   <Flex direction="column" gap="1" style={{ flex: 1, minWidth: 0 }}>
+                    {/* Row 1: Name, Interactive Badges, and Timestamp */}
                     <Flex justify="between" align="center" gap="2">
-                      <Text
-                        size="2"
-                        weight={hasUnread || isSelected ? "bold" : "medium"}
+                      <Flex
+                        align="center"
                         style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          minWidth: 0,
+                          flex: 1,
+                          gap: "8px",
                         }}
                       >
-                        {displayName}
-                      </Text>
+                        <Text
+                          size="2"
+                          weight={hasUnread || isSelected ? "bold" : "medium"}
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            color: "var(--gray-12)",
+                            flexShrink: 1,
+                          }}
+                        >
+                          {displayName}
+                        </Text>
+
+                        {/* Badges container with explicit gap */}
+                        <Flex align="center" style={{ gap: "5px", flexShrink: 0 }}>
+                          {/* Interactive Status Pill/Circle Badge (Solid single colored dot on shrink) */}
+                          <InteractivePillBadge
+                            isExpanded={isAllBadgesExpanded}
+                            onToggle={handleToggleAllBadges}
+                            isSolidDotOnShrink={true}
+                            tooltipText={`Status: ${session.status === "ACTIVE" ? "Active" : session.status === "QUEUED" ? "Antrean" : session.status === "BOT" ? "Bot" : "Selesai"} • Klik untuk ${isAllBadgesExpanded ? "ciutkan semua" : "perluas semua"}`}
+                            bgVar={
+                              session.status === "ACTIVE"
+                                ? "var(--jade-a3)"
+                                : session.status === "QUEUED"
+                                  ? "var(--amber-a3)"
+                                  : session.status === "BOT"
+                                    ? "var(--blue-a3)"
+                                    : "var(--gray-a3)"
+                            }
+                            textVar={
+                              session.status === "ACTIVE"
+                                ? "var(--jade-11)"
+                                : session.status === "QUEUED"
+                                  ? "var(--amber-11)"
+                                  : session.status === "BOT"
+                                    ? "var(--blue-11)"
+                                    : "var(--gray-11)"
+                            }
+                            borderVar={
+                              session.status === "ACTIVE"
+                                ? "var(--jade-a5)"
+                                : session.status === "QUEUED"
+                                  ? "var(--amber-a5)"
+                                  : session.status === "BOT"
+                                    ? "var(--blue-a5)"
+                                    : "var(--gray-a5)"
+                            }
+                            circleContent={
+                              <span
+                                style={{
+                                  width: "9px",
+                                  height: "9px",
+                                  borderRadius: "9999px",
+                                  backgroundColor:
+                                    session.status === "ACTIVE"
+                                      ? "var(--jade-9)"
+                                      : session.status === "QUEUED"
+                                        ? "var(--amber-9)"
+                                        : session.status === "BOT"
+                                          ? "var(--blue-9)"
+                                          : "var(--gray-8)",
+                                  display: "inline-block",
+                                }}
+                              />
+                            }
+                            expandedContent={
+                              <Flex align="center" gap="1">
+                                <span
+                                  style={{
+                                    width: "5px",
+                                    height: "5px",
+                                    borderRadius: "9999px",
+                                    backgroundColor:
+                                      session.status === "ACTIVE"
+                                        ? "var(--jade-9)"
+                                        : session.status === "QUEUED"
+                                          ? "var(--amber-9)"
+                                          : session.status === "BOT"
+                                            ? "var(--blue-9)"
+                                            : "var(--gray-8)",
+                                    display: "inline-block",
+                                  }}
+                                />
+                                <span>
+                                  {session.status === "ACTIVE"
+                                    ? "Active"
+                                    : session.status === "QUEUED"
+                                      ? "Antrean"
+                                      : session.status === "BOT"
+                                        ? "Bot"
+                                        : "Selesai"}
+                                </span>
+                              </Flex>
+                            }
+                          />
+
+                          {/* Interactive Category Pill/Circle Badge */}
+                          {session.serviceCategory && (
+                            <InteractivePillBadge
+                              isExpanded={isAllBadgesExpanded}
+                              onToggle={handleToggleAllBadges}
+                              tooltipText={`Kategori: ${session.serviceCategory} • Klik untuk ${isAllBadgesExpanded ? "ciutkan semua" : "perluas semua"}`}
+                              bgVar="var(--gray-a3)"
+                              textVar="var(--gray-11)"
+                              borderVar="var(--gray-a5)"
+                              circleContent={
+                                <span style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase" }}>
+                                  {session.serviceCategory[0]}
+                                </span>
+                              }
+                              expandedContent={
+                                <span style={{ textTransform: "capitalize" }}>
+                                  {session.serviceCategory.toLowerCase()}
+                                </span>
+                              }
+                            />
+                          )}
+                        </Flex>
+                      </Flex>
 
                       <Text
                         size="1"
@@ -397,61 +636,38 @@ export function ConversationListPane({
                         style={{
                           flexShrink: 0,
                           fontVariantNumeric: "tabular-nums",
+                          fontSize: "11px",
                         }}
                       >
                         {formatShortTimestamp(lastMsg?.createdAt || session.updatedAt)}
                       </Text>
                     </Flex>
 
-                    <Flex align="center" gap="1" wrap="wrap">
-                      <Badge
-                        size="1"
-                        variant="soft"
-                        color={getStatusBadgeColor(session.status)}
-                      >
-                        {session.status}
-                      </Badge>
-                      {session.serviceCategory && (
-                        <Badge size="1" variant="surface" color="gray">
-                          {session.serviceCategory}
-                        </Badge>
-                      )}
-                      {displayPhone && (
+                    {/* Row 2: Message Snippet and Unread Counter */}
+                    <Flex justify="between" align="center" gap="2">
+                      <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0 }}>
+                        {snippet.isMedia && snippet.mediaType === "image" && (
+                          <ImageIcon size={13} style={{ color: "var(--jade-11)", flexShrink: 0 }} />
+                        )}
+                        {snippet.isMedia && snippet.mediaType === "file" && (
+                          <FileIcon size={13} style={{ color: "var(--jade-11)", flexShrink: 0 }} />
+                        )}
                         <Text
                           size="1"
-                          color="gray"
-                          style={{ fontVariantNumeric: "tabular-nums" }}
+                          color={hasUnread ? undefined : "gray"}
+                          weight={hasUnread ? "medium" : "regular"}
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            flex: 1,
+                            fontSize: "12px",
+                            lineHeight: "18px",
+                          }}
                         >
-                          • {displayPhone}
+                          {snippet.text}
                         </Text>
-                      )}
-                    </Flex>
-
-                    <Flex justify="between" align="center" gap="2" pt="1">
-                      <Text
-                        size="1"
-                        color={hasUnread ? undefined : "gray"}
-                        weight={hasUnread ? "medium" : "regular"}
-                        style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          flex: 1,
-                        }}
-                      >
-                        {lastMsg ? (
-                          <>
-                            {lastMsg.senderType === "AGENT" && (
-                              <span style={{ color: "var(--jade-11)", fontWeight: 500 }}>
-                                {lastMsg.senderName || "Agent"}:{" "}
-                              </span>
-                            )}
-                            {lastMsg.content}
-                          </>
-                        ) : (
-                          <span style={{ fontStyle: "italic" }}>No messages yet</span>
-                        )}
-                      </Text>
+                      </Flex>
 
                       {hasUnread && (
                         <Badge
@@ -459,20 +675,48 @@ export function ConversationListPane({
                           variant="solid"
                           color="jade"
                           radius="full"
-                          style={{ fontVariantNumeric: "tabular-nums" }}
+                          style={{
+                            fontVariantNumeric: "tabular-nums",
+                            flexShrink: 0,
+                            padding: "0 5px",
+                            minWidth: "18px",
+                            height: "18px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "10px",
+                            fontWeight: 700,
+                          }}
                         >
                           {session.unreadCount > 99 ? "99+" : session.unreadCount}
                         </Badge>
                       )}
                     </Flex>
+
+                    {/* Row 3: Phone number */}
+                    {displayPhone && (
+                      <Text
+                        size="1"
+                        color="gray"
+                        style={{
+                          fontSize: "11px",
+                          opacity: 0.75,
+                          fontVariantNumeric: "tabular-nums",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {displayPhone}
+                      </Text>
+                    )}
                   </Flex>
                 </div>
               );
             })}
           </Flex>
         )}
-      </Box>
+      </ScrollArea>
     </Flex>
   );
 }
-
