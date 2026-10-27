@@ -113,6 +113,7 @@ export function LiveChatWorkspace() {
           maxWidth: "100%",
           height: "100%",
           flexShrink: 0,
+          contain: "layout paint",
         }}
       >
         <ConversationListPane

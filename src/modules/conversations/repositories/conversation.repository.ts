@@ -334,6 +334,32 @@ export const conversationRepository = {
   },
 
   /**
+   * Transfer a session to another agent and/or service specialization.
+   */
+  async transferSession(
+    sessionId: string,
+    data: {
+      assignedAgentId?: number | null;
+      serviceCategory?: string | null;
+    }
+  ) {
+    return prisma.conversationSession.update({
+      where: { id: sessionId },
+      data: {
+        ...(data.assignedAgentId !== undefined ? { assignedAgentId: data.assignedAgentId } : {}),
+        ...(data.serviceCategory !== undefined ? { serviceCategory: data.serviceCategory } : {}),
+        status: data.assignedAgentId ? "ACTIVE" : "QUEUED",
+        updatedAt: new Date(),
+      },
+      include: {
+        assignedAgent: {
+          select: { id: true, name: true, username: true },
+        },
+      },
+    });
+  },
+
+  /**
    * Resolve a session.
    */
   async resolveSession(sessionId: string) {

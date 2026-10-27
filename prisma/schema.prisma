@@ -273,6 +273,25 @@ model QontakRoomCreation {
   @@map("qontak_room_creations")
 }
 
+// -----------------------------------------------------------------------------
+// Canned Responses (Quick Replies)
+// -----------------------------------------------------------------------------
+
+model CannedResponse {
+  id        String   @id @default(cuid())
+  shortcut  String   @unique @db.VarChar(64)
+  title     String   @db.VarChar(120)
+  content   String   @db.Text
+  category  String   @default("GENERAL") @db.VarChar(32) // "GENERAL" | "PRODUK" | "KULINER"
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([category, isActive])
+  @@map("canned_responses")
+}
+
+
 
 
 

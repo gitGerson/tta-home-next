@@ -20,6 +20,10 @@ export const PERMISSIONS = {
   CONVERSATIONS_READ_ALL: "conversations.read_all",
   CONVERSATIONS_REPLY: "conversations.reply",
   CONVERSATIONS_RESOLVE: "conversations.resolve",
+
+  // Canned Responses
+  CANNED_RESPONSES_READ: "canned_responses.read",
+  CANNED_RESPONSES_MANAGE: "canned_responses.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -63,6 +67,16 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.CONVERSATIONS_RESOLVE,
     description: "Resolve active customer sessions",
+  },
+
+  // Canned Responses
+  {
+    name: PERMISSIONS.CANNED_RESPONSES_READ,
+    description: "View and search canned response templates and shortcuts",
+  },
+  {
+    name: PERMISSIONS.CANNED_RESPONSES_MANAGE,
+    description: "Create, edit, toggle, and delete canned response templates",
   },
 ];
 

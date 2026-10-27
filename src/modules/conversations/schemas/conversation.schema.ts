@@ -48,8 +48,16 @@ export const customerAccessSchema = z.object({
   token: z.string().min(16, "Invalid session token format"),
 });
 
+export const transferSessionSchema = z.object({
+  sessionId: z.string().min(1, "Session ID is required"),
+  targetAgentId: z.number().int().positive().nullable().optional(),
+  serviceCategory: z.enum(["PRODUK", "KULINER"]).optional(),
+  reason: z.string().trim().min(3, "Catatan alasan transfer minimal 3 karakter").max(500),
+});
+
 export type SendMessageSchemaType = z.infer<typeof sendMessageSchema>;
 export type UpdateSessionStatusSchemaType = z.infer<typeof updateSessionStatusSchema>;
 export type AssignAgentSchemaType = z.infer<typeof assignAgentSchema>;
 export type CustomerAccessSchemaType = z.infer<typeof customerAccessSchema>;
+export type TransferSessionSchemaType = z.infer<typeof transferSessionSchema>;
 

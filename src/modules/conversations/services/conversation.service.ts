@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
@@ -297,6 +298,88 @@ export const conversationService = {
     }
 
     return this.getSessionDetail(sessionId);
+  },
+
+  async transferSession(params: {
+    sessionId: string;
+    targetAgentId?: number | null;
+    serviceCategory?: string | null;
+    reason: string;
+    actorId: number;
+    actorName: string;
+  }): Promise<ConversationSessionDTO | null> {
+    const current = await conversationRepository.getSessionWithMessages(params.sessionId, 1);
+    if (!current) {
+      throw new Error("Conversation session not found.");
+    }
+    if (current.status === "RESOLVED" || current.status === "CLOSED") {
+      throw new Error("Cannot transfer a resolved or closed conversation.");
+    }
+
+    // Determine target agent label
+    let targetLabel = "";
+    if (params.targetAgentId) {
+      const targetUser = await prisma.user.findUnique({
+        where: { id: params.targetAgentId },
+        select: { id: true, name: true },
+      });
+      targetLabel = targetUser ? `agen ${targetUser.name}` : `agen ID ${params.targetAgentId}`;
+    } else if (params.serviceCategory) {
+      targetLabel = `antrean spesialisasi ${params.serviceCategory}`;
+    } else {
+      targetLabel = "antrean umum";
+    }
+
+    if (params.serviceCategory && params.targetAgentId) {
+      targetLabel = `${targetLabel} (Divisi ${params.serviceCategory})`;
+    }
+
+    await conversationRepository.transferSession(params.sessionId, {
+      assignedAgentId: params.targetAgentId,
+      serviceCategory: params.serviceCategory,
+    });
+
+    const cleanReason = params.reason.trim();
+    const auditContent = `Percakapan dialihkan oleh ${params.actorName} ke ${targetLabel}. Catatan: ${cleanReason}`;
+
+    const sysMsg = await conversationRepository.createMessage({
+      sessionId: params.sessionId,
+      senderType: "SYSTEM",
+      content: auditContent,
+    });
+
+    const sysDto = mapMessageDTO(sysMsg);
+
+    void publishRealtimeEvent({
+      type: "conversation.message.created",
+      scope: `session:${params.sessionId}`,
+      entityId: sysDto.id,
+      payload: sysDto,
+    });
+
+    const updatedDetail = await this.getSessionDetail(params.sessionId);
+
+    void publishRealtimeEvent({
+      type: "conversation.session.updated",
+      scope: `session:${params.sessionId}`,
+      entityId: params.sessionId,
+      payload: updatedDetail,
+    });
+
+    void publishRealtimeEvent({
+      type: "conversation.session.updated",
+      scope: "conversations:list",
+      entityId: params.sessionId,
+      payload: {
+        sessionId: params.sessionId,
+        assignedAgent: updatedDetail?.assignedAgent,
+        serviceCategory: updatedDetail?.serviceCategory,
+        status: updatedDetail?.status,
+        latestMessage: sysDto,
+      },
+    });
+
+    return updatedDetail;
   },
 
   async getCustomerChatData(sessionToken: string) {

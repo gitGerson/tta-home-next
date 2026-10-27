@@ -38,6 +38,7 @@ const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "roles", label: "Roles Management", prefix: "roles." },
   { key: "webhook", label: "Webhook Integration", prefix: "webhook." },
   { key: "conversations", label: "Live Chat & Conversations", prefix: "conversations." },
+  { key: "canned_responses", label: "Canned Responses", prefix: "canned_responses." },
 ];
 
 export function RoleModal({

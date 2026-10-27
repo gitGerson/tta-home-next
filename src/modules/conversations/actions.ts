@@ -1,5 +1,6 @@
 "use server";
 
+import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/access";
@@ -8,6 +9,7 @@ import { conversationService } from "./services/conversation.service";
 import {
   sendAgentMessageSchema,
   sessionFilterSchema,
+  transferSessionSchema,
 } from "./schemas/conversation.schema";
 import type {
   ConversationActionResponse,
@@ -274,5 +276,88 @@ export async function sendCustomerMessageAction(input: {
   } catch (error) {
     const err = error as Error;
     return { success: false, message: err.message || "Failed to send message." };
+  }
+}
+
+export async function transferConversationAction(
+  rawInput: unknown
+): Promise<ConversationActionResponse<ConversationSessionDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const [canReply, canResolve] = await Promise.all([
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY),
+    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_RESOLVE),
+  ]);
+
+  if (!canReply && !canResolve) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to transfer conversations.",
+    };
+  }
+
+  const parsed = transferSessionSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]?.message || "Input transfer tidak valid.";
+    return { success: false, message: issue };
+  }
+
+  try {
+    const updated = await conversationService.transferSession({
+      sessionId: parsed.data.sessionId,
+      targetAgentId: parsed.data.targetAgentId,
+      serviceCategory: parsed.data.serviceCategory,
+      reason: parsed.data.reason,
+      actorId: session.userId,
+      actorName: session.username,
+    });
+
+    if (!updated) {
+      return { success: false, message: "Sesi percakapan tidak ditemukan." };
+    }
+
+    revalidatePath("/live-chat");
+    return {
+      success: true,
+      data: updated,
+      message: "Percakapan berhasil dialihkan.",
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Gagal mengalihkan percakapan.",
+    };
+  }
+}
+
+export async function listAgentsForTransferAction(): Promise<
+  ConversationActionResponse<{ id: number; name: string; username: string; email: string }[]>
+> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  try {
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        email: true,
+      },
+      orderBy: { name: "asc" },
+    });
+    return { success: true, data: users };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load agents list.",
+    };
   }
 }

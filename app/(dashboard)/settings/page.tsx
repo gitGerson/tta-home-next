@@ -3,12 +3,13 @@
 import { Suspense, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
-import { Settings as SettingsIcon, Users, ShieldCheck, Webhook } from "lucide-react";
+import { Settings as SettingsIcon, Users, ShieldCheck, Webhook, MessageSquareText } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
 import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
+import { CannedResponsesTab } from "@/modules/canned-responses/components/CannedResponsesTab";
 
-const VALID_TABS = ["users", "roles", "webhook"] as const;
+const VALID_TABS = ["users", "roles", "webhook", "canned-responses"] as const;
 type SettingsTab = (typeof VALID_TABS)[number];
 const STORAGE_KEY = "tta_settings_active_tab";
 
@@ -99,6 +100,12 @@ function SettingsContent() {
                 <span>Webhook</span>
               </Flex>
             </Tabs.Trigger>
+            <Tabs.Trigger value="canned-responses">
+              <Flex align="center" gap="2">
+                <MessageSquareText size={15} />
+                <span>Canned Responses</span>
+              </Flex>
+            </Tabs.Trigger>
           </Tabs.List>
 
           <Box pt="4">
@@ -110,6 +117,9 @@ function SettingsContent() {
             </Tabs.Content>
             <Tabs.Content value="webhook">
               <WebhookTab />
+            </Tabs.Content>
+            <Tabs.Content value="canned-responses">
+              <CannedResponsesTab />
             </Tabs.Content>
           </Box>
         </Tabs.Root>

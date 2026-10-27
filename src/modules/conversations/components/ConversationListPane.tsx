@@ -116,10 +116,15 @@ function getSessionSnippet(msg?: MessageDTO | null): {
 
   const isAgent = msg.senderType === "AGENT";
   const agentPrefix = isAgent ? "Anda: " : "";
-  const plainText = stripHtml(msg.content || "");
+  const plainText = stripHtml(msg.content || "")
+    .replace(/\s+/g, " ")
+    .trim();
 
   if (plainText.length > 0) {
-    return { text: `${agentPrefix}${plainText}`, isMedia: false };
+    const maxLen = isAgent ? 32 : 38;
+    const trimmed =
+      plainText.length > maxLen ? `${plainText.slice(0, maxLen).trim()}...` : plainText;
+    return { text: `${agentPrefix}${trimmed}`, isMedia: false };
   }
 
   if (msg.mediaUrl) {
@@ -297,7 +302,7 @@ export function ConversationListPane({
           <Flex align="center" gap="2">
             <MessageSquare size={17} style={{ color: "var(--jade-11)" }} />
             <Text size="3" weight="bold">
-              Conversations
+              Live Chat Customers
             </Text>
             <span
               title={isRealtimeConnected ? "Real-time connected" : "Real-time offline"}
@@ -462,6 +467,9 @@ export function ConversationListPane({
                   style={{
                     display: "flex",
                     width: "100%",
+                    minWidth: 0,
+                    maxWidth: "100%",
+                    boxSizing: "border-box",
                     alignItems: "flex-start",
                     textAlign: "left",
                     gap: "12px",
@@ -476,6 +484,7 @@ export function ConversationListPane({
                       : "3px solid transparent",
                     transition: "background-color 120ms ease",
                     outline: "none",
+                    overflow: "hidden",
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
@@ -514,26 +523,29 @@ export function ConversationListPane({
                   </div>
 
                   {/* 3-Tier Clean Information Hierarchy */}
-                  <Flex direction="column" gap="1" style={{ flex: 1, minWidth: 0 }}>
+                  <Flex direction="column" gap="1" style={{ flex: 1, minWidth: 0, width: "100%" }}>
                     {/* Row 1: Name, Interactive Badges, and Timestamp */}
-                    <Flex justify="between" align="center" gap="2">
+                    <Flex justify="between" align="center" gap="2" style={{ width: "100%", minWidth: 0 }}>
                       <Flex
                         align="center"
                         style={{
                           minWidth: 0,
                           flex: 1,
                           gap: "8px",
+                          overflow: "hidden",
                         }}
                       >
                         <Text
                           size="2"
+                          truncate
                           weight={hasUnread || isSelected ? "bold" : "medium"}
                           style={{
+                            display: "block",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
                             color: "var(--gray-12)",
-                            flexShrink: 1,
+                            minWidth: 0,
                           }}
                         >
                           {displayName}
@@ -661,8 +673,8 @@ export function ConversationListPane({
                     </Flex>
 
                     {/* Row 2: Message Snippet and Unread Counter */}
-                    <Flex justify="between" align="center" gap="2">
-                      <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0 }}>
+                    <Flex justify="between" align="center" gap="2" style={{ width: "100%", minWidth: 0 }}>
+                      <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
                         {snippet.isMedia && snippet.mediaType === "image" && (
                           <ImageIcon size={13} style={{ color: "var(--jade-11)", flexShrink: 0 }} />
                         )}
@@ -671,13 +683,18 @@ export function ConversationListPane({
                         )}
                         <Text
                           size="1"
+                          truncate
                           color={hasUnread ? undefined : "gray"}
                           weight={hasUnread ? "medium" : "regular"}
                           style={{
+                            display: "block",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
-                            flex: 1,
+                            flex: "1 1 0%",
+                            width: "0",
+                            minWidth: 0,
+                            maxWidth: "100%",
                             fontSize: "12px",
                             lineHeight: "18px",
                           }}
@@ -714,14 +731,18 @@ export function ConversationListPane({
                     {displayPhone && (
                       <Text
                         size="1"
+                        truncate
                         color="gray"
                         style={{
+                          display: "block",
                           fontSize: "11px",
                           opacity: 0.75,
                           fontVariantNumeric: "tabular-nums",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
+                          width: "100%",
+                          minWidth: 0,
                         }}
                       >
                         {displayPhone}

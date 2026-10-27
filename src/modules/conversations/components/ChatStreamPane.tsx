@@ -19,8 +19,12 @@ import {
   Phone,
   UserCheck,
   ExternalLink,
+  PanelRight,
+  ArrowRightLeft,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
+import { TransferChatModal } from "./TransferChatModal";
+import { CustomerContextDrawer } from "./CustomerContextDrawer";
 import { realtimeClient } from "@/realtime/client";
 import {
   getConversationDetailAction,
@@ -71,6 +75,19 @@ export function ChatStreamPane({
   // Resolve confirmation dialog state
   const [resolveConfirmOpen, setResolveConfirmOpen] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+
+  // Column 3 Drawer & Transfer Modal state
+  const [isInfoPaneOpen, setIsInfoPaneOpen] = useState(true);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+
+  const handleTransferSuccess = (updated: ConversationSessionDTO) => {
+    setSessionDetail(updated);
+    if (updated.messages && updated.messages.length > 0) {
+      setMessages(updated.messages);
+    }
+    onSessionUpdated(updated);
+    setTimeout(() => scrollToBottom(true), 40);
+  };
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -300,15 +317,26 @@ export function ChatStreamPane({
 
   return (
     <Flex
-      direction="column"
       style={{
         flex: 1,
         height: "100%",
         minWidth: 0,
-        backgroundColor: "#f8fafc",
+        width: "100%",
+        overflow: "hidden",
+        position: "relative",
       }}
     >
-      {/* Top Chat Header */}
+      {/* Column 2: Active Chat Stream */}
+      <Flex
+        direction="column"
+        style={{
+          flex: 1,
+          height: "100%",
+          minWidth: 0,
+          backgroundColor: "#f8fafc",
+        }}
+      >
+        {/* Top Chat Header */}
       <Box
         px="4"
         py="3"
@@ -396,16 +424,41 @@ export function ChatStreamPane({
             )}
 
             {!isResolvedOrClosed && (
-              <Button
-                size="2"
-                variant="soft"
-                color="jade"
-                onClick={() => setResolveConfirmOpen(true)}
-              >
-                <CheckCircle2 size={15} />
-                <span>Resolve Chat</span>
-              </Button>
+              <>
+                <Button
+                  size="2"
+                  variant="soft"
+                  color="blue"
+                  onClick={() => setTransferModalOpen(true)}
+                  title="Alihkan percakapan ke agen atau divisi lain"
+                >
+                  <ArrowRightLeft size={14} />
+                  <span>Alihkan</span>
+                </Button>
+
+                <Button
+                  size="2"
+                  variant="soft"
+                  color="jade"
+                  onClick={() => setResolveConfirmOpen(true)}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>Resolve Chat</span>
+                </Button>
+              </>
             )}
+
+            {/* Toggle Panel Informasi Pelanggan (Kolom 3) */}
+            <IconButton
+              size="2"
+              variant={isInfoPaneOpen ? "solid" : "soft"}
+              color="gray"
+              onClick={() => setIsInfoPaneOpen(!isInfoPaneOpen)}
+              title={isInfoPaneOpen ? "Tutup panel informasi pelanggan" : "Buka panel informasi pelanggan"}
+              style={{ cursor: "pointer" }}
+            >
+              <PanelRight size={16} />
+            </IconButton>
           </Flex>
         </Flex>
       </Box>
@@ -425,7 +478,7 @@ export function ChatStreamPane({
       {/* Message Feed */}
       <div
         ref={chatContainerRef}
-        className="flex-1 overflow-y-auto p-4 flex flex-col gap-1 overscroll-y-contain [will-change:scroll-position]"
+        className="flex-1 overflow-y-auto p-4 flex flex-col gap-1 overscroll-y-contain [contain:layout]"
       >
         {isLoading ? (
           <Flex align="center" justify="center" py="9" gap="2">
@@ -509,5 +562,60 @@ export function ChatStreamPane({
         busy={isResolving}
       />
     </Flex>
+
+    {/* Column 3: Customer Context Drawer (Desktop: right side column) */}
+    {isInfoPaneOpen && (
+      <Box
+        display={{ initial: "none", lg: "block" }}
+        style={{
+          width: "340px",
+          minWidth: "320px",
+          maxWidth: "360px",
+          height: "100%",
+          flexShrink: 0,
+          contain: "layout paint",
+        }}
+      >
+        <CustomerContextDrawer
+          session={active}
+          onClose={() => setIsInfoPaneOpen(false)}
+          onTransferClick={() => setTransferModalOpen(true)}
+          onResolveClick={() => setResolveConfirmOpen(true)}
+        />
+      </Box>
+    )}
+
+    {/* Mobile Drawer Overlay when < lg and isInfoPaneOpen is true */}
+    {isInfoPaneOpen && (
+      <Box
+        display={{ initial: "block", lg: "none" }}
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: "100%",
+          maxWidth: "360px",
+          zIndex: 50,
+          boxShadow: "-4px 0 16px rgba(0,0,0,0.15)",
+        }}
+      >
+        <CustomerContextDrawer
+          session={active}
+          onClose={() => setIsInfoPaneOpen(false)}
+          onTransferClick={() => setTransferModalOpen(true)}
+          onResolveClick={() => setResolveConfirmOpen(true)}
+        />
+      </Box>
+    )}
+
+    {/* Transfer Chat Modal */}
+    <TransferChatModal
+      open={transferModalOpen}
+      onOpenChange={setTransferModalOpen}
+      session={active}
+      onTransferSuccess={handleTransferSuccess}
+    />
+  </Flex>
   );
 }

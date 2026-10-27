@@ -23,7 +23,10 @@ import {
   FileText,
   Loader2,
   Lock,
+  MessageSquareText,
 } from "lucide-react";
+import { listActiveCannedResponsesAction } from "@/modules/canned-responses/actions";
+import type { CannedResponseDTO } from "@/modules/canned-responses/types";
 
 export interface ChatAttachmentDTO {
   url: string;
@@ -127,6 +130,23 @@ export function ChatComposer({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
 
+  // Canned response autocomplete state (triggered by '/')
+  const [cannedResponses, setCannedResponses] = useState<CannedResponseDTO[]>([]);
+  const [cannedQuery, setCannedQuery] = useState<string | null>(null);
+  const [cannedIndex, setCannedIndex] = useState(0);
+
+  useEffect(() => {
+    let ignore = false;
+    listActiveCannedResponsesAction().then((res) => {
+      if (!ignore && res.success && res.data) {
+        setCannedResponses(res.data);
+      }
+    });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -215,14 +235,49 @@ export function ChatComposer({
           return handled;
         },
         keydown: (_view, event) => {
-          const { query, candidates, index, selectMention } = mentionStateRef.current;
+          const { query: mQuery, candidates: mCandidates, index: mIndex, selectMention } =
+            mentionStateRef.current;
+          const { query: cQuery, candidates: cCandidates, index: cIndex, selectCanned } =
+            cannedStateRef.current;
 
-          // When mention autocomplete popup is open
-          if (query !== null && candidates.length > 0) {
+          // When canned responses autocomplete popup is open
+          if (cQuery !== null && cCandidates.length > 0) {
             if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
               event.preventDefault();
               event.stopPropagation();
-              const chosen = candidates[index] || candidates[0];
+              const chosen = cCandidates[cIndex] || cCandidates[0];
+              if (chosen) selectCanned(chosen);
+              return true;
+            }
+
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              event.stopPropagation();
+              setCannedIndex((prev) => (prev + 1) % cCandidates.length);
+              return true;
+            }
+
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              event.stopPropagation();
+              setCannedIndex((prev) => (prev - 1 + cCandidates.length) % cCandidates.length);
+              return true;
+            }
+
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setCannedQuery(null);
+              return true;
+            }
+          }
+
+          // When mention autocomplete popup is open
+          if (mQuery !== null && mCandidates.length > 0) {
+            if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
+              event.preventDefault();
+              event.stopPropagation();
+              const chosen = mCandidates[mIndex] || mCandidates[0];
               if (chosen) selectMention(chosen);
               return true;
             }
@@ -230,14 +285,14 @@ export function ChatComposer({
             if (event.key === "ArrowDown") {
               event.preventDefault();
               event.stopPropagation();
-              setMentionIndex((prev) => (prev + 1) % candidates.length);
+              setMentionIndex((prev) => (prev + 1) % mCandidates.length);
               return true;
             }
 
             if (event.key === "ArrowUp") {
               event.preventDefault();
               event.stopPropagation();
-              setMentionIndex((prev) => (prev - 1 + candidates.length) % candidates.length);
+              setMentionIndex((prev) => (prev - 1 + mCandidates.length) % mCandidates.length);
               return true;
             }
 
@@ -249,9 +304,9 @@ export function ChatComposer({
             }
           }
 
-          // Enter without Shift -> Submit
+          // Enter without Shift -> Submit (only when autocomplete is not active)
           if (event.key === "Enter" && !event.shiftKey) {
-            if (query !== null) return false;
+            if (mQuery !== null || cQuery !== null) return false;
             event.preventDefault();
             handleSendRef.current();
             return true;
@@ -263,14 +318,26 @@ export function ChatComposer({
     onUpdate: ({ editor: ed }) => {
       const { state } = ed;
       const { from } = state.selection;
-      const textBefore = state.doc.textBetween(Math.max(0, from - 20), from, "\n", "\0");
-      const match = textBefore.match(/@([a-zA-Z0-9_.-]*)$/);
+      const textBefore = state.doc.textBetween(Math.max(0, from - 40), from, "\n", "\0");
 
-      if (match) {
-        setMentionQuery(match[1].toLowerCase());
+      // Check Mention (@...)
+      const matchMention = textBefore.match(/@([a-zA-Z0-9_.-]*)$/);
+      if (matchMention) {
+        setMentionQuery(matchMention[1].toLowerCase());
         setMentionIndex(0);
+        setCannedQuery(null);
+        return;
       } else {
         setMentionQuery(null);
+      }
+
+      // Check Canned Response (/...)
+      const matchSlash = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+      if (matchSlash) {
+        setCannedQuery(matchSlash[1].toLowerCase());
+        setCannedIndex(0);
+      } else {
+        setCannedQuery(null);
       }
     },
   });
@@ -343,6 +410,66 @@ export function ChatComposer({
     };
   }, [mentionQuery, filteredCandidates, activeMentionIndex, handleSelectMention]);
 
+  const handleSelectCanned = React.useCallback(
+    (canned: CannedResponseDTO) => {
+      if (!editor) return;
+
+      const { state } = editor;
+      const { from } = state.selection;
+      const textBefore = state.doc.textBetween(Math.max(0, from - 40), from, "\n", "\0");
+      const match = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+
+      if (match) {
+        const fullMatch = match[0];
+        const matchLength = fullMatch.startsWith(" ") ? fullMatch.length - 1 : fullMatch.length;
+        editor
+          .chain()
+          .focus()
+          .deleteRange({ from: from - matchLength, to: from })
+          .insertContent(canned.content)
+          .run();
+      } else {
+        editor.chain().focus().insertContent(canned.content).run();
+      }
+
+      setCannedQuery(null);
+    },
+    [editor]
+  );
+
+  const filteredCanned = React.useMemo(() => {
+    if (cannedQuery === null) return [];
+    const query = cannedQuery.toLowerCase();
+    return cannedResponses
+      .filter(
+        (c) =>
+          c.shortcut.toLowerCase().includes(query) ||
+          c.title.toLowerCase().includes(query)
+      )
+      .slice(0, 6);
+  }, [cannedQuery, cannedResponses]);
+
+  const activeCannedIndex =
+    filteredCanned.length > 0 && cannedIndex >= filteredCanned.length
+      ? 0
+      : cannedIndex;
+
+  const cannedStateRef = useRef({
+    query: cannedQuery,
+    candidates: filteredCanned,
+    index: activeCannedIndex,
+    selectCanned: handleSelectCanned,
+  });
+
+  useEffect(() => {
+    cannedStateRef.current = {
+      query: cannedQuery,
+      candidates: filteredCanned,
+      index: activeCannedIndex,
+      selectCanned: handleSelectCanned,
+    };
+  }, [cannedQuery, filteredCanned, activeCannedIndex, handleSelectCanned]);
+
   const handleSendRef = useRef<() => void>(() => {});
 
   const handleSend = async () => {
@@ -400,6 +527,53 @@ export function ChatComposer({
 
   return (
     <div className="p-3 bg-[#f8fafc] border-t border-gray-100 flex flex-col gap-1.5 shrink-0">
+      {/* Canned Response Autocomplete Dropdown (Triggered by '/') */}
+      {cannedQuery !== null && filteredCanned.length > 0 && (
+        <div className="relative z-30">
+          <div className="absolute bottom-2 left-2 w-84 bg-white rounded-2xl shadow-xl border border-gray-200/90 py-1.5 max-h-64 overflow-y-auto scrollbar-thin">
+            <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+              <span className="flex items-center gap-1.5 text-emerald-800">
+                <MessageSquareText className="w-3 h-3 text-emerald-600" />
+                <span>Balasan Cepat</span>
+              </span>
+              <span className="text-[9px] font-medium lowercase bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">
+                press tab ⇥
+              </span>
+            </div>
+            {filteredCanned.map((canned, i) => (
+              <button
+                key={canned.id}
+                type="button"
+                onMouseEnter={() => setCannedIndex(i)}
+                onClick={() => handleSelectCanned(canned)}
+                className={`w-full text-left px-3.5 py-2 flex flex-col gap-0.5 transition-colors cursor-pointer border-b border-gray-50 last:border-b-0 ${
+                  i === cannedIndex
+                    ? "bg-emerald-50/80 text-emerald-950"
+                    : "hover:bg-gray-50 text-gray-800"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded">
+                      /{canned.shortcut}
+                    </span>
+                    <span className="text-xs font-semibold truncate leading-tight text-gray-900">
+                      {canned.title}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 uppercase shrink-0">
+                    {canned.category}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-500 truncate leading-snug pl-0.5">
+                  {canned.content}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Mention Autocomplete Dropdown */}
       {mentionQuery !== null && filteredCandidates.length > 0 && (
         <div className="relative z-30">

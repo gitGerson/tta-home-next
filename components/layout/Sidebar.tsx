@@ -30,8 +30,8 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
 
-  const easeCurve = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-  const transitionDuration = "0.35s";
+  const easeCurve = "cubic-bezier(0.4, 0, 0.2, 1)";
+  const transitionDuration = "0.2s";
 
   return (
     <aside
@@ -43,6 +43,8 @@ export function Sidebar() {
         display: "flex",
         flexDirection: "column",
         transition: `width ${transitionDuration} ${easeCurve}`,
+        willChange: "width",
+        overflow: "visible",
         position: "relative",
         flexShrink: 0,
         zIndex: 40,
