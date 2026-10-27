@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { listActiveCannedResponsesAction } from "@/modules/canned-responses/actions";
 import type { CannedResponseDTO } from "@/modules/canned-responses/types";
+import { realtimeClient } from "@/realtime/client";
 
 export interface ChatAttachmentDTO {
   url: string;
@@ -142,8 +143,41 @@ export function ChatComposer({
         setCannedResponses(res.data);
       }
     });
+
+    const unsubscribe = realtimeClient.subscribe<{ id: string; shortcut?: string }>(
+      "canned_responses:list",
+      (event) => {
+        if (event.type === "canned_response.created" && event.payload) {
+          const item = event.payload as unknown as CannedResponseDTO;
+          if (item.isActive) {
+            setCannedResponses((prev) => {
+              const exists = prev.some((c) => c.id === item.id);
+              if (exists) return prev.map((c) => (c.id === item.id ? item : c));
+              return [...prev, item].sort((a, b) => a.shortcut.localeCompare(b.shortcut));
+            });
+          }
+        } else if (event.type === "canned_response.updated" && event.payload) {
+          const item = event.payload as unknown as CannedResponseDTO;
+          setCannedResponses((prev) => {
+            if (!item.isActive) {
+              return prev.filter((c) => c.id !== item.id);
+            }
+            const exists = prev.some((c) => c.id === item.id);
+            if (exists) {
+              return prev.map((c) => (c.id === item.id ? item : c));
+            }
+            return [...prev, item].sort((a, b) => a.shortcut.localeCompare(b.shortcut));
+          });
+        } else if (event.type === "canned_response.deleted" && event.payload) {
+          const { id } = event.payload;
+          setCannedResponses((prev) => prev.filter((c) => c.id !== id));
+        }
+      }
+    );
+
     return () => {
       ignore = true;
+      unsubscribe();
     };
   }, []);
 
@@ -534,7 +568,7 @@ export function ChatComposer({
             <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
               <span className="flex items-center gap-1.5 text-emerald-800">
                 <MessageSquareText className="w-3 h-3 text-emerald-600" />
-                <span>Canned Responses</span>
+                <span>Template Responses</span>
               </span>
               <span className="text-[9px] font-medium lowercase bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">
                 press tab ⇥

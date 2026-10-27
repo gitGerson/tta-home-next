@@ -1,4 +1,5 @@
 import { cannedResponseRepository } from "../repositories/canned-response.repository";
+import { publishRealtimeEvent } from "@/realtime/publisher";
 import type {
   CannedResponseDTO,
   CannedResponseFilterInput,
@@ -56,14 +57,24 @@ export const cannedResponseService = {
     const cleanShortcut = data.shortcut.trim().toLowerCase();
     const existing = await cannedResponseRepository.findByShortcut(cleanShortcut);
     if (existing) {
-      throw new Error(`Shortcut "/${cleanShortcut}" sudah digunakan. Gunakan shortcut lain.`);
+      throw new Error(`Shortcut "/${cleanShortcut}" is already in use. Please choose a different shortcut.`);
     }
 
     const created = await cannedResponseRepository.create({
       ...data,
       shortcut: cleanShortcut,
     });
-    return mapDTO(created);
+    const dto = mapDTO(created);
+
+    // Publish WebSocket realtime event
+    await publishRealtimeEvent<CannedResponseDTO>({
+      type: "canned_response.created",
+      scope: "canned_responses:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
   },
 
   async update(
@@ -78,7 +89,7 @@ export const cannedResponseService = {
   ): Promise<CannedResponseDTO> {
     const existing = await cannedResponseRepository.findById(id);
     if (!existing) {
-      throw new Error("Respon cepat tidak ditemukan.");
+      throw new Error("Template response not found.");
     }
 
     if (data.shortcut) {
@@ -86,33 +97,61 @@ export const cannedResponseService = {
       if (cleanShortcut !== existing.shortcut) {
         const duplicate = await cannedResponseRepository.findByShortcut(cleanShortcut);
         if (duplicate && duplicate.id !== id) {
-          throw new Error(`Shortcut "/${cleanShortcut}" sudah digunakan. Gunakan shortcut lain.`);
+          throw new Error(`Shortcut "/${cleanShortcut}" is already in use. Please choose a different shortcut.`);
         }
       }
       data.shortcut = cleanShortcut;
     }
 
     const updated = await cannedResponseRepository.update(id, data);
-    return mapDTO(updated);
+    const dto = mapDTO(updated);
+
+    // Publish WebSocket realtime event
+    await publishRealtimeEvent<CannedResponseDTO>({
+      type: "canned_response.updated",
+      scope: "canned_responses:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
   },
 
   async toggleActive(id: string): Promise<CannedResponseDTO> {
     const existing = await cannedResponseRepository.findById(id);
     if (!existing) {
-      throw new Error("Respon cepat tidak ditemukan.");
+      throw new Error("Template response not found.");
     }
     const updated = await cannedResponseRepository.update(id, {
       isActive: !existing.isActive,
     });
-    return mapDTO(updated);
+    const dto = mapDTO(updated);
+
+    // Publish WebSocket realtime event
+    await publishRealtimeEvent<CannedResponseDTO>({
+      type: "canned_response.updated",
+      scope: "canned_responses:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
   },
 
   async delete(id: string): Promise<void> {
     const existing = await cannedResponseRepository.findById(id);
     if (!existing) {
-      throw new Error("Respon cepat tidak ditemukan.");
+      throw new Error("Template response not found.");
     }
     await cannedResponseRepository.delete(id);
+
+    // Publish WebSocket realtime event
+    await publishRealtimeEvent<{ id: string; shortcut: string }>({
+      type: "canned_response.deleted",
+      scope: "canned_responses:list",
+      entityId: id,
+      payload: { id, shortcut: existing.shortcut },
+    });
   },
 };
 

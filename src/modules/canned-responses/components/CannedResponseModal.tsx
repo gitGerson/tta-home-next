@@ -70,15 +70,15 @@ export function CannedResponseModal({
 
     const cleanShortcut = shortcut.trim().replace(/^\//, "").toLowerCase();
     if (!cleanShortcut) {
-      setErrorMessage("Shortcut wajib diisi.");
+      setErrorMessage("Shortcut is required.");
       return;
     }
     if (!title.trim()) {
-      setErrorMessage("Judul respon wajib diisi.");
+      setErrorMessage("Response title is required.");
       return;
     }
     if (!content.trim()) {
-      setErrorMessage("Konten respon wajib diisi.");
+      setErrorMessage("Message template content is required.");
       return;
     }
 
@@ -97,7 +97,7 @@ export function CannedResponseModal({
         });
 
         if (!res.success || !res.data) {
-          setErrorMessage(res.message || "Gagal memperbarui respon cepat.");
+          setErrorMessage(res.message || "Failed to update template response.");
           return;
         }
 
@@ -113,7 +113,7 @@ export function CannedResponseModal({
         });
 
         if (!res.success || !res.data) {
-          setErrorMessage(res.message || "Gagal menambahkan respon cepat.");
+          setErrorMessage(res.message || "Failed to create template response.");
           return;
         }
 
@@ -121,7 +121,7 @@ export function CannedResponseModal({
         onOpenChange(false);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Terjadi kesalahan internal.";
+      const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
       setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
@@ -132,11 +132,11 @@ export function CannedResponseModal({
     <AppDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditMode ? "Ubah Respon Cepat" : "Tambah Respon Cepat"}
+      title={isEditMode ? "Edit Template Response" : "Add Template Response"}
       description={
         isEditMode
-          ? `Sesuaikan shortcut, judul, atau template pesan untuk /${responseItem?.shortcut}.`
-          : "Buat balasan cepat baru yang dapat disisipkan agen ke editor percakapan menggunakan tanda slash (/)."
+          ? `Adjust shortcut, title, or message template for /${responseItem?.shortcut}.`
+          : "Create a new quick reply template that agents can insert into chat using the slash (/) shortcut."
       }
       maxWidth="540px"
     >
@@ -160,7 +160,7 @@ export function CannedResponseModal({
               <TextField.Root
                 value={shortcut}
                 onChange={(e) => setShortcut(e.target.value.replace(/^\//, ""))}
-                placeholder="salam-pembuka"
+                placeholder="greeting"
                 disabled={isSubmitting}
                 required
               >
@@ -171,13 +171,13 @@ export function CannedResponseModal({
                 </TextField.Slot>
               </TextField.Root>
               <Text size="1" color="gray" mt="1">
-                Ketik / diikuti shortcut ini di kotak chat.
+                Type / followed by this shortcut in the chat composer.
               </Text>
             </Box>
 
             <Box style={{ width: "160px" }}>
               <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-                Kategori
+                Category
               </Text>
               <Select.Root
                 value={category}
@@ -197,12 +197,12 @@ export function CannedResponseModal({
           {/* Title */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-              Judul Respon <Text color="red">*</Text>
+              Response Title <Text color="red">*</Text>
             </Text>
             <TextField.Root
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Salam Pembuka Ramah Pelanggan"
+              placeholder="e.g. Friendly Customer Greeting"
               disabled={isSubmitting}
               required
             />
@@ -211,12 +211,12 @@ export function CannedResponseModal({
           {/* Content */}
           <Box>
             <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-              Isi Template Pesan <Text color="red">*</Text>
+              Message Template Content <Text color="red">*</Text>
             </Text>
             <TextArea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Halo, terima kasih telah menghubungi Tong Tji Customer Care. Ada yang dapat kami bantu terkait produk teh favorit Anda hari ini?"
+              placeholder="Hello, thank you for reaching out to Tong Tji Customer Care. How may we assist you with your favorite tea products today?"
               disabled={isSubmitting}
               rows={5}
               required
@@ -227,7 +227,7 @@ export function CannedResponseModal({
               }}
             />
             <Text size="1" color="gray" mt="1">
-              Template ini akan otomatis disalin ke editor ketika shortcut dipilih.
+              This template will automatically populate the editor when the shortcut is selected.
             </Text>
           </Box>
 
@@ -239,7 +239,7 @@ export function CannedResponseModal({
               disabled={isSubmitting}
             />
             <Text size="2" style={{ cursor: "pointer" }} onClick={() => setIsActive(!isActive)}>
-              Aktifkan template ini agar dapat digunakan agen di Live Chat
+              Enable this template for agents in Live Chat
             </Text>
           </Flex>
 
@@ -252,18 +252,18 @@ export function CannedResponseModal({
               disabled={isSubmitting}
               onClick={() => onOpenChange(false)}
             >
-              Batal
+              Cancel
             </Button>
             <Button type="submit" variant="solid" color="jade" disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  <span>Menyimpan...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
                 <>
                   <Check size={15} />
-                  <span>{isEditMode ? "Simpan Perubahan" : "Tambah Respon"}</span>
+                  <span>{isEditMode ? "Save Changes" : "Add Response"}</span>
                 </>
               )}
             </Button>

@@ -13,6 +13,7 @@ import {
   Select,
   IconButton,
   Switch,
+  Tooltip,
 } from "@radix-ui/themes";
 import {
   Search,
@@ -33,6 +34,7 @@ import {
 } from "../actions";
 import { CannedResponseModal } from "./CannedResponseModal";
 import type { CannedResponseDTO } from "../types";
+import { realtimeClient } from "@/realtime/client";
 
 export function CannedResponsesTab() {
   const [responses, setResponses] = useState<CannedResponseDTO[]>([]);
@@ -42,6 +44,7 @@ export function CannedResponsesTab() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [isWsConnected, setIsWsConnected] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Modal create/edit state
@@ -72,21 +75,65 @@ export function CannedResponsesTab() {
         setTotalPages(res.data.totalPages);
         setTotalCount(res.data.total);
       } else {
-        showFeedback(res.message || "Gagal memuat daftar respon cepat.", "error");
+        showFeedback(res.message || "Failed to load template responses.", "error");
       }
     } catch {
-      showFeedback("Terjadi kesalahan jaringan.", "error");
+      showFeedback("A network error occurred.", "error");
     } finally {
       setIsLoading(false);
     }
   }, [search, categoryFilter, page]);
 
+  // Initial and debounced search fetch
   useEffect(() => {
     const timer = setTimeout(() => {
       void fetchResponses();
     }, 250);
     return () => clearTimeout(timer);
   }, [fetchResponses]);
+
+  // Subscribe to realtime WebSocket events for live sync
+  useEffect(() => {
+    const unsubState = realtimeClient.onStateChange((state) => {
+      setIsWsConnected(state === "CONNECTED");
+    });
+
+    const unsubEvents = realtimeClient.subscribe<{ id: string; shortcut?: string }>(
+      "canned_responses:list",
+      (event) => {
+        if (event.type === "canned_response.created" && event.payload) {
+          const item = event.payload as unknown as CannedResponseDTO;
+          setResponses((prev) => {
+            if (prev.some((r) => r.id === item.id)) return prev;
+            const matchesCat = categoryFilter === "ALL" || item.category === categoryFilter;
+            const matchesSearch =
+              !search.trim() ||
+              item.shortcut.toLowerCase().includes(search.toLowerCase()) ||
+              item.title.toLowerCase().includes(search.toLowerCase());
+            if (matchesCat && matchesSearch) {
+              return [item, ...prev].slice(0, 15);
+            }
+            return prev;
+          });
+          setTotalCount((c) => c + 1);
+        } else if (event.type === "canned_response.updated" && event.payload) {
+          const item = event.payload as unknown as CannedResponseDTO;
+          setResponses((prev) =>
+            prev.map((r) => (r.id === item.id ? item : r))
+          );
+        } else if (event.type === "canned_response.deleted" && event.payload) {
+          const { id } = event.payload;
+          setResponses((prev) => prev.filter((r) => r.id !== id));
+          setTotalCount((c) => Math.max(0, c - 1));
+        }
+      }
+    );
+
+    return () => {
+      unsubState();
+      unsubEvents();
+    };
+  }, [categoryFilter, search]);
 
   const handleToggleActive = async (item: CannedResponseDTO) => {
     try {
@@ -95,12 +142,12 @@ export function CannedResponsesTab() {
         setResponses((prev) =>
           prev.map((r) => (r.id === item.id ? res.data! : r))
         );
-        showFeedback(res.message || "Status berhasil diubah.");
+        showFeedback(res.message || "Status updated successfully.");
       } else {
-        showFeedback(res.message || "Gagal mengubah status.", "error");
+        showFeedback(res.message || "Failed to update status.", "error");
       }
     } catch {
-      showFeedback("Gagal mengubah status respon cepat.", "error");
+      showFeedback("Failed to update template response status.", "error");
     }
   };
 
@@ -110,14 +157,14 @@ export function CannedResponsesTab() {
     try {
       const res = await deleteCannedResponseAction(itemToDelete.id);
       if (res.success) {
-        showFeedback(res.message || "Respon cepat berhasil dihapus.");
+        showFeedback(res.message || "Template response deleted successfully.");
         setItemToDelete(null);
         void fetchResponses();
       } else {
-        showFeedback(res.message || "Gagal menghapus respon cepat.", "error");
+        showFeedback(res.message || "Failed to delete template response.", "error");
       }
     } catch {
-      showFeedback("Terjadi kesalahan saat menghapus data.", "error");
+      showFeedback("An error occurred while deleting the template response.", "error");
     } finally {
       setIsDeleting(false);
     }
@@ -126,8 +173,8 @@ export function CannedResponsesTab() {
   const handleModalSuccess = (saved: CannedResponseDTO, isNew: boolean) => {
     showFeedback(
       isNew
-        ? `Respon cepat /${saved.shortcut} berhasil ditambahkan.`
-        : `Respon cepat /${saved.shortcut} berhasil diperbarui.`
+        ? `Template response /${saved.shortcut} created successfully.`
+        : `Template response /${saved.shortcut} updated successfully.`
     );
     void fetchResponses();
   };
@@ -144,7 +191,7 @@ export function CannedResponsesTab() {
   };
 
   return (
-    <Box pt="4">
+    <Box pt="2">
       {/* Feedback Alert */}
       {feedback && (
         <Box mb="4">
@@ -161,12 +208,12 @@ export function CannedResponsesTab() {
         </Box>
       )}
 
-      {/* Control Bar: Search, Category Filter, and Add Button */}
+      {/* Control Bar: Search, Category Filter, Realtime Status, and Add Button */}
       <Flex justify="between" align="center" gap="3" wrap="wrap" mb="4">
         <Flex gap="3" align="center" style={{ flex: 1, minWidth: "260px" }}>
           <Box style={{ flex: 1, maxWidth: "340px" }}>
             <TextField.Root
-              placeholder="Cari shortcut atau template..."
+              placeholder="Search shortcut or template..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -191,7 +238,7 @@ export function CannedResponsesTab() {
             >
               <Select.Trigger style={{ width: "100%" }} />
               <Select.Content>
-                <Select.Item value="ALL">Semua Kategori</Select.Item>
+                <Select.Item value="ALL">All Categories</Select.Item>
                 <Select.Item value="GENERAL">General</Select.Item>
                 <Select.Item value="PRODUK">Produk</Select.Item>
                 <Select.Item value="KULINER">Kuliner</Select.Item>
@@ -204,10 +251,32 @@ export function CannedResponsesTab() {
             color="gray"
             size="2"
             onClick={() => void fetchResponses()}
-            title="Refresh daftar"
+            title="Refresh template responses"
           >
             <RotateCw size={15} className={isLoading ? "animate-spin" : ""} />
           </IconButton>
+
+          {/* Realtime Live WebSocket Indicator Badge */}
+          <Tooltip content={isWsConnected ? "Realtime sync connected via WebSocket (/ws)" : "WebSocket connecting or offline"}>
+            <Badge
+              variant="soft"
+              color={isWsConnected ? "jade" : "gray"}
+              size="1"
+              style={{ cursor: "default", userSelect: "none" }}
+            >
+              <span
+                style={{
+                  width: "6px",
+                  height: "6px",
+                  borderRadius: "9999px",
+                  backgroundColor: isWsConnected ? "var(--jade-9)" : "var(--gray-8)",
+                  display: "inline-block",
+                  marginRight: "4px",
+                }}
+              />
+              <span>{isWsConnected ? "Live WS" : "Connecting..."}</span>
+            </Badge>
+          </Tooltip>
         </Flex>
 
         <Button
@@ -218,9 +287,10 @@ export function CannedResponsesTab() {
             setSelectedItem(null);
             setIsModalOpen(true);
           }}
+          style={{ cursor: "pointer" }}
         >
           <Plus size={15} />
-          <span>Tambah Respon</span>
+          <span>Add Response</span>
         </Button>
       </Flex>
 
@@ -237,14 +307,14 @@ export function CannedResponsesTab() {
           <Table.Header>
             <Table.Row style={{ backgroundColor: "var(--gray-2)" }}>
               <Table.ColumnHeaderCell style={{ width: "160px" }}>Shortcut</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell style={{ width: "200px" }}>Judul</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Template Pesan</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell style={{ width: "110px" }}>Kategori</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell style={{ width: "200px" }}>Title</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>Message Template</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell style={{ width: "110px" }}>Category</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell style={{ width: "100px", textAlign: "center" }}>
                 Status
               </Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell style={{ width: "100px", textAlign: "right" }}>
-                Aksi
+                Actions
               </Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
@@ -256,7 +326,7 @@ export function CannedResponsesTab() {
                   <Flex justify="center" align="center" py="8" gap="2">
                     <Loader2 size={18} className="animate-spin" style={{ color: "var(--jade-11)" }} />
                     <Text size="2" color="gray">
-                      Memuat respon cepat...
+                      Loading template responses...
                     </Text>
                   </Flex>
                 </Table.Cell>
@@ -267,10 +337,10 @@ export function CannedResponsesTab() {
                   <Flex direction="column" justify="center" align="center" py="8" gap="2">
                     <MessageSquareCode size={28} style={{ color: "var(--gray-7)" }} />
                     <Text size="2" weight="medium" color="gray">
-                      Belum ada template respon cepat
+                      No template responses found
                     </Text>
                     <Text size="1" color="gray">
-                      Klik tombol &ldquo;Tambah Respon&rdquo; untuk membuat balasan cepat baru.
+                      Click &ldquo;Add Response&rdquo; to create a new quick reply template.
                     </Text>
                   </Flex>
                 </Table.Cell>
@@ -322,7 +392,7 @@ export function CannedResponsesTab() {
                         onCheckedChange={() => void handleToggleActive(item)}
                       />
                       <Text size="1" color={item.isActive ? "jade" : "gray"}>
-                        {item.isActive ? "Aktif" : "Nonaktif"}
+                        {item.isActive ? "Active" : "Inactive"}
                       </Text>
                     </Flex>
                   </Table.Cell>
@@ -337,7 +407,8 @@ export function CannedResponsesTab() {
                           setSelectedItem(item);
                           setIsModalOpen(true);
                         }}
-                        title="Ubah respon"
+                        title="Edit response"
+                        style={{ cursor: "pointer" }}
                       >
                         <Edit2 size={14} />
                       </IconButton>
@@ -346,7 +417,8 @@ export function CannedResponsesTab() {
                         variant="ghost"
                         color="red"
                         onClick={() => setItemToDelete(item)}
-                        title="Hapus respon"
+                        title="Delete response"
+                        style={{ cursor: "pointer" }}
                       >
                         <Trash2 size={14} />
                       </IconButton>
@@ -363,7 +435,7 @@ export function CannedResponsesTab() {
       {totalPages > 1 && (
         <Flex justify="between" align="center" mt="4">
           <Text size="1" color="gray">
-            Menampilkan {responses.length} dari {totalCount} respon cepat
+            Showing {responses.length} of {totalCount} template responses
           </Text>
           <Flex gap="2">
             <Button
@@ -373,10 +445,10 @@ export function CannedResponsesTab() {
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
-              Sebelumnya
+              Previous
             </Button>
             <Text size="2" color="gray" style={{ display: "flex", alignItems: "center" }}>
-              Halaman {page} dari {totalPages}
+              Page {page} of {totalPages}
             </Text>
             <Button
               variant="outline"
@@ -385,7 +457,7 @@ export function CannedResponsesTab() {
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Selanjutnya
+              Next
             </Button>
           </Flex>
         </Flex>
@@ -403,9 +475,9 @@ export function CannedResponsesTab() {
       <ConfirmDialog
         open={Boolean(itemToDelete)}
         onOpenChange={(open) => !open && setItemToDelete(null)}
-        title="Hapus Respon Cepat"
-        description={`Apakah Anda yakin ingin menghapus template balasan cepat "/${itemToDelete?.shortcut}" (${itemToDelete?.title})? Tindakan ini tidak dapat dibatalkan.`}
-        confirmLabel={isDeleting ? "Menghapus..." : "Hapus Respon"}
+        title="Delete Template Response"
+        description={`Are you sure you want to delete the template response "/${itemToDelete?.shortcut}" (${itemToDelete?.title})? This action cannot be undone.`}
+        confirmLabel={isDeleting ? "Deleting..." : "Delete Response"}
         color="red"
         busy={isDeleting}
         onConfirm={handleDelete}

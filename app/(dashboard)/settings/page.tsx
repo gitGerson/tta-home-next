@@ -103,7 +103,7 @@ function SettingsContent() {
             <Tabs.Trigger value="canned-responses">
               <Flex align="center" gap="2">
                 <MessageSquareText size={15} />
-                <span>Canned Responses</span>
+                <span>Template Responses</span>
               </Flex>
             </Tabs.Trigger>
           </Tabs.List>

@@ -22,7 +22,7 @@ export async function listCannedResponsesAction(
 ): Promise<ActionResponse<PaginatedResult<CannedResponseDTO>>> {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   const allowed = await hasAnyPermission(session.userId, [
@@ -30,14 +30,14 @@ export async function listCannedResponsesAction(
     PERMISSIONS.CANNED_RESPONSES_MANAGE,
   ]);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak. Anda tidak memiliki izin melihat respon cepat." };
+    return { success: false, message: "Access denied. You do not have permission to view template responses." };
   }
 
   const parsed = filterCannedResponseSchema.safeParse(input);
   if (!parsed.success) {
     return {
       success: false,
-      message: "Filter data tidak valid.",
+      message: "Invalid filter parameters.",
       errors: parsed.error.flatten().fieldErrors,
     };
   }
@@ -47,7 +47,7 @@ export async function listCannedResponsesAction(
     return { success: true, data: result };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal memuat respon cepat." };
+    return { success: false, message: err.message || "Failed to load template responses." };
   }
 }
 
@@ -56,7 +56,7 @@ export async function listActiveCannedResponsesAction(): Promise<
 > {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   // Active responses are needed by agents replying in live chat or admins
@@ -67,7 +67,7 @@ export async function listActiveCannedResponsesAction(): Promise<
     PERMISSIONS.CANNED_RESPONSES_MANAGE,
   ]);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak." };
+    return { success: false, message: "Access denied." };
   }
 
   try {
@@ -75,7 +75,7 @@ export async function listActiveCannedResponsesAction(): Promise<
     return { success: true, data };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal memuat daftar respon aktif." };
+    return { success: false, message: err.message || "Failed to load active template responses." };
   }
 }
 
@@ -84,19 +84,19 @@ export async function createCannedResponseAction(
 ): Promise<ActionResponse<CannedResponseDTO>> {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   const allowed = await hasPermission(session.userId, PERMISSIONS.CANNED_RESPONSES_MANAGE);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak. Anda tidak memiliki izin mengelola respon cepat." };
+    return { success: false, message: "Access denied. You do not have permission to manage template responses." };
   }
 
   const parsed = createCannedResponseSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
       success: false,
-      message: "Input tidak valid. Periksa kolom yang ditandai.",
+      message: "Invalid input. Please check the marked fields.",
       errors: parsed.error.flatten().fieldErrors,
     };
   }
@@ -104,10 +104,10 @@ export async function createCannedResponseAction(
   try {
     const created = await cannedResponseService.create(parsed.data);
     revalidatePath("/settings");
-    return { success: true, data: created, message: "Respon cepat berhasil ditambahkan." };
+    return { success: true, data: created, message: "Template response created successfully." };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal menambahkan respon cepat." };
+    return { success: false, message: err.message || "Failed to create template response." };
   }
 }
 
@@ -116,19 +116,19 @@ export async function updateCannedResponseAction(
 ): Promise<ActionResponse<CannedResponseDTO>> {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   const allowed = await hasPermission(session.userId, PERMISSIONS.CANNED_RESPONSES_MANAGE);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak. Anda tidak memiliki izin mengelola respon cepat." };
+    return { success: false, message: "Access denied. You do not have permission to manage template responses." };
   }
 
   const parsed = updateCannedResponseSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
       success: false,
-      message: "Input tidak valid. Periksa kolom yang ditandai.",
+      message: "Invalid input. Please check the marked fields.",
       errors: parsed.error.flatten().fieldErrors,
     };
   }
@@ -138,10 +138,10 @@ export async function updateCannedResponseAction(
   try {
     const updated = await cannedResponseService.update(id, data);
     revalidatePath("/settings");
-    return { success: true, data: updated, message: "Respon cepat berhasil diperbarui." };
+    return { success: true, data: updated, message: "Template response updated successfully." };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal memperbarui respon cepat." };
+    return { success: false, message: err.message || "Failed to update template response." };
   }
 }
 
@@ -150,12 +150,12 @@ export async function toggleCannedResponseActiveAction(
 ): Promise<ActionResponse<CannedResponseDTO>> {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   const allowed = await hasPermission(session.userId, PERMISSIONS.CANNED_RESPONSES_MANAGE);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak." };
+    return { success: false, message: "Access denied." };
   }
 
   try {
@@ -164,32 +164,32 @@ export async function toggleCannedResponseActiveAction(
     return {
       success: true,
       data: updated,
-      message: `Respon cepat "${updated.title}" ${updated.isActive ? "diaktifkan" : "dinonaktifkan"}.`,
+      message: `Template response "${updated.title}" ${updated.isActive ? "enabled" : "disabled"}.`,
     };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal mengubah status respon cepat." };
+    return { success: false, message: err.message || "Failed to toggle template response status." };
   }
 }
 
 export async function deleteCannedResponseAction(id: string): Promise<ActionResponse<void>> {
   const session = await getSession();
   if (!session) {
-    return { success: false, message: "Sesi tidak valid. Silakan login kembali." };
+    return { success: false, message: "Invalid session. Please log in again." };
   }
 
   const allowed = await hasPermission(session.userId, PERMISSIONS.CANNED_RESPONSES_MANAGE);
   if (!allowed) {
-    return { success: false, message: "Akses ditolak." };
+    return { success: false, message: "Access denied." };
   }
 
   try {
     await cannedResponseService.delete(id);
     revalidatePath("/settings");
-    return { success: true, message: "Respon cepat berhasil dihapus." };
+    return { success: true, message: "Template response deleted successfully." };
   } catch (error) {
     const err = error as Error;
-    return { success: false, message: err.message || "Gagal menghapus respon cepat." };
+    return { success: false, message: err.message || "Failed to delete template response." };
   }
 }
 
