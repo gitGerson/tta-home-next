@@ -6,21 +6,17 @@ import {
   Flex,
   Text,
   Badge,
-  Button,
   Callout,
   IconButton,
 } from "@radix-ui/themes";
 import {
   MessageSquare,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   ArrowLeft,
   Phone,
   UserCheck,
-  ExternalLink,
   PanelRight,
-  ArrowRightLeft,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { TransferChatModal } from "./TransferChatModal";
@@ -409,45 +405,6 @@ export function ChatStreamPane({
 
           {/* Header Actions */}
           <Flex align="center" gap="2">
-            {active.sessionToken && (
-              <Button
-                size="2"
-                variant="outline"
-                color="gray"
-                onClick={() => window.open(`/c/${active.sessionToken}`, "_blank")}
-                title="Open customer web-chat preview in new tab"
-                style={{ cursor: "pointer" }}
-              >
-                <ExternalLink size={14} />
-                <span>Customer View</span>
-              </Button>
-            )}
-
-            {!isResolvedOrClosed && (
-              <>
-                <Button
-                  size="2"
-                  variant="soft"
-                  color="blue"
-                  onClick={() => setTransferModalOpen(true)}
-                  title="Transfer conversation to another agent or department"
-                >
-                  <ArrowRightLeft size={14} />
-                  <span>Transfer</span>
-                </Button>
-
-                <Button
-                  size="2"
-                  variant="soft"
-                  color="jade"
-                  onClick={() => setResolveConfirmOpen(true)}
-                >
-                  <CheckCircle2 size={15} />
-                  <span>Resolve Chat</span>
-                </Button>
-              </>
-            )}
-
             {/* Toggle Customer Context Panel (Column 3) */}
             <IconButton
               size="2"
@@ -518,7 +475,15 @@ export function ChatStreamPane({
                 <div key={msg.id} className="flex flex-col w-full">
                   {isNewDay && (
                     <div className="flex items-center justify-center my-3 select-none">
-                      <span className="text-[11px] font-medium text-gray-500 bg-gray-100/95 dark:bg-gray-800/80 px-3 py-0.5 rounded-full border border-gray-200/80 dark:border-gray-700/60 shadow-2xs">
+                      <span
+                        style={{
+                          backgroundColor: "var(--gray-3)",
+                          color: "var(--gray-11)",
+                          border: "1px solid var(--gray-a4)",
+                          boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
+                        }}
+                        className="text-[11px] font-medium px-3 py-0.5 rounded-full select-none"
+                      >
                         {formatDateDivider(msg.createdAt)}
                       </span>
                     </div>
@@ -526,8 +491,15 @@ export function ChatStreamPane({
                   {isDifferentSession && (
                     <div className="flex items-center gap-3 my-2.5 select-none">
                       <div className="flex-1 h-px bg-gray-200" />
-                      <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
-                        Sesi Percakapan Baru
+                      <span
+                        style={{
+                          backgroundColor: "var(--gray-3)",
+                          color: "var(--gray-11)",
+                          border: "1px solid var(--gray-a4)",
+                        }}
+                        className="text-[10px] font-medium px-2.5 py-0.5 rounded-full"
+                      >
+                        New Conversation Session
                       </span>
                       <div className="flex-1 h-px bg-gray-200" />
                     </div>
@@ -563,32 +535,59 @@ export function ChatStreamPane({
       />
     </Flex>
 
-    {/* Column 3: Customer Context Drawer (Desktop: right side column) */}
-    {isInfoPaneOpen && (
-      <Box
-        display={{ initial: "none", lg: "block" }}
-        style={{
-          width: "340px",
-          minWidth: "320px",
-          maxWidth: "360px",
-          height: "100%",
-          flexShrink: 0,
-          contain: "layout paint",
-        }}
-      >
+    {/* Column 3: Customer Context Drawer (Desktop: right side column with smooth animation) */}
+    <Box
+      display={{ initial: "none", lg: "block" }}
+      style={{
+        width: isInfoPaneOpen ? "340px" : "0px",
+        minWidth: 0,
+        height: "100%",
+        flexShrink: 0,
+        overflow: "hidden",
+        opacity: isInfoPaneOpen ? 1 : 0,
+        pointerEvents: isInfoPaneOpen ? "auto" : "none",
+        transition: "width 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease",
+        contain: "layout paint",
+      }}
+    >
+      <div style={{ width: "340px", height: "100%" }}>
         <CustomerContextDrawer
           session={active}
           onClose={() => setIsInfoPaneOpen(false)}
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
         />
-      </Box>
-    )}
+      </div>
+    </Box>
 
-    {/* Mobile Drawer Overlay when < lg and isInfoPaneOpen is true */}
-    {isInfoPaneOpen && (
-      <Box
-        display={{ initial: "block", lg: "none" }}
+    {/* Mobile Drawer Overlay when < lg with smooth slide transition */}
+    <Box
+      display={{ initial: "block", lg: "none" }}
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 50,
+        pointerEvents: isInfoPaneOpen ? "auto" : "none",
+        visibility: isInfoPaneOpen ? "visible" : "hidden",
+        transition: "visibility 200ms ease",
+      }}
+    >
+      {/* Backdrop */}
+      <div
+        onClick={() => setIsInfoPaneOpen(false)}
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundColor: "rgba(0, 0, 0, 0.4)",
+          opacity: isInfoPaneOpen ? 1 : 0,
+          transition: "opacity 200ms ease",
+        }}
+      />
+      {/* Sliding Drawer */}
+      <div
         style={{
           position: "absolute",
           top: 0,
@@ -596,8 +595,10 @@ export function ChatStreamPane({
           bottom: 0,
           width: "100%",
           maxWidth: "360px",
-          zIndex: 50,
-          boxShadow: "-4px 0 16px rgba(0,0,0,0.15)",
+          backgroundColor: "var(--color-surface)",
+          boxShadow: "-4px 0 20px rgba(0,0,0,0.15)",
+          transform: isInfoPaneOpen ? "translateX(0)" : "translateX(100%)",
+          transition: "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         }}
       >
         <CustomerContextDrawer
@@ -606,8 +607,8 @@ export function ChatStreamPane({
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
         />
-      </Box>
-    )}
+      </div>
+    </Box>
 
     {/* Transfer Chat Modal */}
     <TransferChatModal

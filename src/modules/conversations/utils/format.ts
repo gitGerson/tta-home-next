@@ -67,7 +67,7 @@ export function isSameDay(d1: Date, d2: Date): boolean {
 
 /**
  * Formats a timestamp into an elegant date badge divider for chat streams.
- * e.g. "Hari ini", "Kemarin", "Senin, 26 Oktober", or "26 Oktober 2025"
+ * e.g. "Today", "Yesterday", "Monday, Oct 26", or "Oct 26, 2025"
  */
 export function formatDateDivider(isoString?: string | null): string {
   if (!isoString) return "";
@@ -76,27 +76,27 @@ export function formatDateDivider(isoString?: string | null): string {
 
   const now = new Date();
   if (isSameDay(date, now)) {
-    return "Hari ini";
+    return "Today";
   }
 
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   if (isSameDay(date, yesterday)) {
-    return "Kemarin";
+    return "Yesterday";
   }
 
   const isCurrentYear = date.getFullYear() === now.getFullYear();
   if (isCurrentYear) {
-    return date.toLocaleDateString("id-ID", {
-      weekday: "long",
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
       day: "numeric",
-      month: "long",
     });
   }
 
-  return date.toLocaleDateString("id-ID", {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
     day: "numeric",
-    month: "long",
     year: "numeric",
   });
 }
