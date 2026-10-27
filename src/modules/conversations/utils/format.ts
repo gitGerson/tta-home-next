@@ -54,3 +54,50 @@ export function getCustomerDisplayName(customer?: {
   return formatPhoneNumber(customer.phoneNumber || customer.accountUniqId);
 }
 
+/**
+ * Checks whether two Date objects represent the same calendar day (local time).
+ */
+export function isSameDay(d1: Date, d2: Date): boolean {
+  return (
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate()
+  );
+}
+
+/**
+ * Formats a timestamp into an elegant date badge divider for chat streams.
+ * e.g. "Hari ini", "Kemarin", "Senin, 26 Oktober", or "26 Oktober 2025"
+ */
+export function formatDateDivider(isoString?: string | null): string {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const now = new Date();
+  if (isSameDay(date, now)) {
+    return "Hari ini";
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (isSameDay(date, yesterday)) {
+    return "Kemarin";
+  }
+
+  const isCurrentYear = date.getFullYear() === now.getFullYear();
+  if (isCurrentYear) {
+    return date.toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+  }
+
+  return date.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+

@@ -9,6 +9,7 @@ import {
 } from "../actions";
 import type { MessageDTO, CustomerIdentityDTO, ConversationSessionDTO } from "../types";
 import { getMaskedMediaUrl } from "../utils/media";
+import { isSameDay, formatDateDivider } from "../utils/format";
 import {
   SendHorizontal,
   Bot,
@@ -372,21 +373,37 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         {messages.map((msg, idx) => {
           const itemKey = msg.id || msg.tempId || `msg_${idx}`;
           const prevMsg = idx > 0 ? messages[idx - 1] : null;
+
+          const msgDate = new Date(msg.createdAt);
+          const prevDate = prevMsg ? new Date(prevMsg.createdAt) : null;
+          const isNewDay = !prevDate || !isSameDay(msgDate, prevDate);
+
           const isDifferentSession =
             Boolean(prevMsg && msg.sessionId && prevMsg.sessionId && prevMsg.sessionId !== msg.sessionId);
 
+          const dateDivider = isNewDay ? (
+            <div key={`date_${itemKey}`} className="flex items-center justify-center my-3 select-none w-full">
+              <span className="text-[11px] font-medium text-gray-500 bg-gray-100/95 px-3 py-0.5 rounded-full border border-gray-200/90 shadow-2xs">
+                {formatDateDivider(msg.createdAt)}
+              </span>
+            </div>
+          ) : null;
+
+          const sessionDivider = isDifferentSession ? (
+            <div key={`session_${itemKey}`} className="flex items-center gap-3 my-2.5 select-none w-full">
+              <div className="flex-1 h-px bg-gray-200" />
+              <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
+                Sesi Percakapan Baru
+              </span>
+              <div className="flex-1 h-px bg-gray-200" />
+            </div>
+          ) : null;
+
           if (msg.senderType === "SYSTEM") {
             return (
-              <div key={itemKey} className="flex flex-col gap-2 my-1">
-                {isDifferentSession && (
-                  <div className="flex items-center gap-3 my-2">
-                    <div className="flex-1 h-px bg-gray-200" />
-                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
-                      Sesi Percakapan Baru
-                    </span>
-                    <div className="flex-1 h-px bg-gray-200" />
-                  </div>
-                )}
+              <div key={itemKey} className="flex flex-col gap-2 my-1 w-full">
+                {dateDivider}
+                {sessionDivider}
                 <div className="flex justify-center">
                   <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600">
                     {msg.content}
@@ -409,23 +426,37 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
           const isFileOnly = !hasText && fileAttachments.length > 0 && imageAttachments.length === 0;
 
           return (
-            <div
-              key={itemKey}
-              style={{ contentVisibility: "auto", containIntrinsicSize: "auto 60px" }}
-              className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[85%] ${
-                isMe ? "self-end" : "self-start"
-              }`}
-            >
-              <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-gray-400">
-                {!isMe && (
-                  <div className="w-4 h-4 rounded-full bg-emerald-100 text-[#15803d] flex items-center justify-center">
-                    {isBot ? <Bot className="w-2.5 h-2.5" /> : <User className="w-2.5 h-2.5" />}
-                  </div>
-                )}
-                <span className="font-semibold text-gray-700">{author}</span>
-                <span>•</span>
-                <span className="font-mono text-[10px]">{formatMessageTime(msg.createdAt)}</span>
-              </div>
+            <div key={itemKey} className="flex flex-col w-full">
+              {dateDivider}
+              {sessionDivider}
+              <div
+                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 60px" }}
+                className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[85%] ${
+                  isMe ? "self-end" : "self-start"
+                }`}
+              >
+                <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-gray-400">
+                  {!isMe && (
+                    <div className="w-4 h-4 rounded-full bg-emerald-100 text-[#15803d] flex items-center justify-center">
+                      {isBot ? <Bot className="w-2.5 h-2.5" /> : <User className="w-2.5 h-2.5" />}
+                    </div>
+                  )}
+                  <span className="font-semibold text-gray-700">{author}</span>
+                  <span>•</span>
+                  <span
+                    className="font-mono text-[10px] cursor-default"
+                    title={new Date(msg.createdAt).toLocaleString("id-ID", {
+                      weekday: "long",
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  >
+                    {formatMessageTime(msg.createdAt)}
+                  </span>
+                </div>
 
               {isImageOnly ? (
                 /* Image-only message: clean preview without giant colored padding */
@@ -688,8 +719,9 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                 </div>
               )}
             </div>
-          );
-        })}
+          </div>
+        );
+      })}
         <div ref={messagesEndRef} />
       </div>
 

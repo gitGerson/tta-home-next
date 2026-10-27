@@ -35,7 +35,7 @@ import type {
   MessageDTO,
   SessionStatusType,
 } from "../types";
-import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
+import { getCustomerDisplayName, formatPhoneNumber, isSameDay, formatDateDivider } from "../utils/format";
 
 interface ChatStreamPaneProps {
   selectedSession: ConversationSessionDTO | null;
@@ -454,14 +454,24 @@ export function ChatStreamPane({
           <div className="flex flex-col">
             {messages.map((msg, idx) => {
               const prevMsg = idx > 0 ? messages[idx - 1] : null;
+              const msgDate = new Date(msg.createdAt);
+              const prevDate = prevMsg ? new Date(prevMsg.createdAt) : null;
+              const isNewDay = !prevDate || !isSameDay(msgDate, prevDate);
               const isDifferentSession = Boolean(
                 prevMsg && msg.sessionId && prevMsg.sessionId && prevMsg.sessionId !== msg.sessionId
               );
 
               return (
-                <div key={msg.id}>
+                <div key={msg.id} className="flex flex-col w-full">
+                  {isNewDay && (
+                    <div className="flex items-center justify-center my-3 select-none">
+                      <span className="text-[11px] font-medium text-gray-500 bg-gray-100/95 dark:bg-gray-800/80 px-3 py-0.5 rounded-full border border-gray-200/80 dark:border-gray-700/60 shadow-2xs">
+                        {formatDateDivider(msg.createdAt)}
+                      </span>
+                    </div>
+                  )}
                   {isDifferentSession && (
-                    <div className="flex items-center gap-3 my-3 select-none">
+                    <div className="flex items-center gap-3 my-2.5 select-none">
                       <div className="flex-1 h-px bg-gray-200" />
                       <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full border border-gray-200">
                         Sesi Percakapan Baru
