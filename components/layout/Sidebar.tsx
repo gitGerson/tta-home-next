@@ -98,16 +98,18 @@ export function Sidebar() {
         </button>
       </Tooltip>
 
-      {/* Header / Brand — clean logo anchored smoothly at left */}
+      {/* Header / Brand — clean logos anchored smoothly */}
       <Flex
         align="center"
-        px="3"
         style={{
           height: "64px",
           borderBottom: "1px solid var(--gray-a3)",
           flexShrink: 0,
           position: "relative",
           overflow: "hidden",
+          paddingLeft: collapsed ? "12px" : "16px",
+          paddingRight: collapsed ? "12px" : "16px",
+          transition: `padding ${transitionDuration} ${easeCurve}`,
         }}
       >
         <Link
@@ -123,22 +125,70 @@ export function Sidebar() {
             alignItems: "center",
             textDecoration: "none",
             flexShrink: 0,
+            height: "100%",
+            overflow: "visible",
+            width: "100%",
+            justifyContent: "center",
           }}
+          title={collapsed ? "Expand Sidebar / Home" : "Tong Tji CRM Home"}
         >
-          <Image
-            src="/assets/logo.png"
-            alt="Tong Tji Logo"
-            width={96}
-            height={32}
+          {/* Logo 1: Tong Tji Badge (Pushed out smoothly on collapse) */}
+          <div
             style={{
-              objectFit: "contain",
-              width: collapsed ? "40px" : "96px",
-              height: collapsed ? "22px" : "32px",
-              transition: `width ${transitionDuration} ${easeCurve}, height ${transitionDuration} ${easeCurve}`,
-              display: "block",
+              width: collapsed ? "0px" : "94px",
+              height: "36px",
+              opacity: collapsed ? 0 : 1,
+              overflow: "hidden",
+              marginRight: collapsed ? "0px" : "6px",
+              transform: collapsed ? "translateX(-20px)" : "translateX(0)",
+              transition: `width ${transitionDuration} ${easeCurve}, opacity ${transitionDuration} ${easeCurve}, margin-right ${transitionDuration} ${easeCurve}, transform ${transitionDuration} ${easeCurve}`,
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
             }}
-            priority
-          />
+          >
+            <Image
+              src="/assets/logo.png"
+              alt="Tong Tji Logo"
+              width={94}
+              height={36}
+              style={{
+                objectFit: "contain",
+                width: "94px",
+                height: "36px",
+                display: "block",
+              }}
+              priority
+            />
+          </div>
+
+          {/* Logo 2: CRM Wordmark (Always kept, centered, with optical vertical alignment) */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              transform: collapsed ? "translateY(-1px)" : "translateY(-4.5px)",
+              transition: `transform ${transitionDuration} ${easeCurve}`,
+            }}
+          >
+            <Image
+              src="/assets/logo-2.png"
+              alt="CRM Logo"
+              width={67}
+              height={35}
+              style={{
+                objectFit: "contain",
+                width: collapsed ? "46px" : "67px",
+                height: collapsed ? "24px" : "35px",
+                transition: `width ${transitionDuration} ${easeCurve}, height ${transitionDuration} ${easeCurve}`,
+                display: "block",
+              }}
+              priority
+            />
+          </div>
         </Link>
       </Flex>
 

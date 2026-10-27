@@ -131,10 +131,10 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
 
             <Flex justify="center" mb="6">
               <Image
-                src="/assets/logocrm-rbg.png"
+                src="/assets/logo-2.png"
                 alt="Tong Tji CRM Logo"
-                width={110}
-                height={110}
+                width={130}
+                height={60}
                 style={{ objectFit: "contain" }}
                 priority
               />
