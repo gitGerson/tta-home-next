@@ -17,7 +17,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-import { Flex, Button, Badge } from "@radix-ui/themes";
+import { Flex, Button, Badge, Separator } from "@radix-ui/themes";
 import {
   Send,
   Play,
@@ -493,50 +493,65 @@ export function ChatbotWorkspace() {
       <div className="w-full h-[calc(100vh-64px)] flex flex-col overflow-hidden bg-neutral-100">
         {/* Top Action Bar */}
         <div className="h-14 px-4 bg-white border-b border-neutral-200/80 flex items-center justify-between shrink-0 z-10 shadow-2xs">
-          <Flex align="center" gap="3">
-            <span className="font-bold text-sm text-neutral-900 truncate max-w-[280px]">
+          {/* Left: Flow Title & Flow Properties */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="font-bold text-sm text-neutral-900 truncate max-w-[240px] lg:max-w-[320px]" title={activeFlow?.name}>
               {activeFlow ? activeFlow.name : "Chatbot Visual Flow Builder"}
             </span>
 
-            {/* Live WebSocket status */}
-            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft">
-              {isWsConnected ? "Live" : "Connecting..."}
-            </Badge>
-
             {activeFlow && (
-              <Flex align="center" gap="1.5">
+              <>
+                {/* Unified Status Badge with live WS dot */}
                 <Badge
-                  size="1"
+                  size="2"
                   color={activeFlow.isActive ? "green" : activeFlow.status === "PUBLISHED" ? "blue" : "gray"}
-                  variant="soft"
+                  variant="surface"
+                  className="flex items-center gap-1.5 h-7 px-2 font-medium"
                 >
-                  {activeFlow.isActive ? "Active Live" : activeFlow.status}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      activeFlow.isActive && isWsConnected
+                        ? "bg-emerald-600 animate-pulse"
+                        : activeFlow.isActive
+                        ? "bg-emerald-600"
+                        : "bg-neutral-400"
+                    }`}
+                  />
+                  <span>
+                    {activeFlow.isActive
+                      ? "Active Live"
+                      : activeFlow.status === "PUBLISHED"
+                      ? "Published"
+                      : "Draft"}
+                  </span>
                 </Badge>
+
+                <Separator orientation="vertical" className="h-4 bg-neutral-200" />
 
                 {/* History & Snapshots Button */}
                 <Button
-                  size="1"
+                  size="2"
                   variant="surface"
                   color="gray"
-                  className="cursor-pointer font-mono font-semibold text-xs flex items-center gap-1 shadow-2xs"
+                  className="cursor-pointer font-mono font-medium text-xs flex items-center gap-1.5 h-8 px-2.5 shadow-2xs hover:bg-neutral-100"
                   onClick={() => setIsSnapshotsOpen(true)}
                   title="View release snapshots and rollback"
                 >
-                  <History size={12} className="text-neutral-500" />
+                  <History size={13} className="text-neutral-500" />
                   <span>v{activeFlow.version}</span>
                 </Button>
 
                 {/* WhatsApp Channels Binding Button */}
                 <Button
-                  size="1"
+                  size="2"
                   variant="surface"
                   color={(activeFlow.channelIds?.length || 0) > 0 ? "jade" : "gray"}
-                  className="cursor-pointer font-semibold text-xs flex items-center gap-1 shadow-2xs"
+                  className="cursor-pointer font-medium text-xs flex items-center gap-1.5 h-8 px-2.5 shadow-2xs"
                   onClick={() => setIsChannelModalOpen(true)}
                   title="Bind WhatsApp Channels to this flow"
                 >
                   <MessageSquare
-                    size={12}
+                    size={13}
                     className={(activeFlow.channelIds?.length || 0) > 0 ? "text-emerald-700" : "text-neutral-500"}
                   />
                   <span>
@@ -545,15 +560,18 @@ export function ChatbotWorkspace() {
                       : "Unbound"}
                   </span>
                 </Button>
-              </Flex>
+              </>
             )}
+          </div>
 
+          {/* Right: Operational Status & Primary Actions */}
+          <div className="flex items-center gap-2">
             {/* Auto-save Status Indicator */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-neutral-100 rounded-full text-[11px] font-medium text-neutral-600">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 h-8 bg-neutral-50 border border-neutral-200/80 rounded-lg text-[11px] font-medium text-neutral-600">
               {saveStatus === "saving" ? (
                 <>
                   <Loader2 size={12} className="animate-spin text-neutral-500" />
-                  <span>Saving changes...</span>
+                  <span>Saving...</span>
                 </>
               ) : saveStatus === "error" ? (
                 <>
@@ -563,51 +581,50 @@ export function ChatbotWorkspace() {
               ) : (
                 <>
                   <CheckCircle2 size={12} className="text-emerald-600" />
-                  <span className="text-neutral-600">All changes saved</span>
+                  <span className="text-neutral-600">Saved</span>
                 </>
               )}
             </div>
 
             {/* Validation badge */}
-            <div className="hidden sm:flex items-center gap-1 text-xs">
+            <div className="hidden sm:flex items-center text-xs">
               {validation.isValid ? (
-                <span className="inline-flex items-center gap-1 text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                <span className="inline-flex items-center gap-1 h-8 text-emerald-700 bg-emerald-50/80 border border-emerald-200/90 px-2.5 rounded-lg text-[11px] font-medium">
                   <CheckCircle2 size={12} /> Graph Valid
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                <span className="inline-flex items-center gap-1 h-8 text-red-700 bg-red-50/80 border border-red-200/90 px-2.5 rounded-lg text-[11px] font-medium">
                   <AlertTriangle size={12} /> {validation.errors.length} Issue(s)
                 </span>
               )}
             </div>
-          </Flex>
 
-          {/* Action Controls */}
-          <Flex align="center" gap="2">
+            <Separator orientation="vertical" className="h-4 bg-neutral-200 hidden sm:block mx-1" />
+
             {/* Test Simulator Toggle */}
             <Button
               size="2"
-              variant="soft"
+              variant="surface"
               color="jade"
-              className="cursor-pointer font-medium"
+              className="cursor-pointer font-medium text-xs flex items-center gap-1.5 h-8 px-3 shadow-2xs"
               onClick={() => setIsSimulatorOpen(true)}
             >
-              <Play size={13} className="mr-1 fill-emerald-800" />
-              Test Simulation
+              <Play size={13} className="fill-emerald-800 text-emerald-800" />
+              <span>Test Simulation</span>
             </Button>
 
             {/* Release Flow to Production */}
             <Button
               size="2"
               color="jade"
-              className="cursor-pointer font-semibold"
+              className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs"
               disabled={isReleasing || !validation.isValid}
               onClick={() => setIsReleaseModalOpen(true)}
             >
-              <Send size={13} className="mr-1" />
-              Release Flow
+              <Send size={13} />
+              <span>Release Flow</span>
             </Button>
-          </Flex>
+          </div>
         </div>
 
         {/* Feedback banner */}
