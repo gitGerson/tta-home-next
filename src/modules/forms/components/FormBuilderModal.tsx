@@ -730,7 +730,7 @@ function FieldEditorItem({
             onChange={(e) => onChange({ placeholder: e.target.value })}
           />
         </Box>
-        <Flex align="center" gap="1.5" className="px-1">
+        <Flex align="center" gap="2" className="px-1">
           <Checkbox
             id={`req-${field.id}`}
             checked={field.required}
@@ -772,7 +772,7 @@ function FieldEditorItem({
             ))}
           </Flex>
 
-          <Flex gap="1.5" className="pt-1">
+          <Flex gap="2" className="pt-1">
             <TextField.Root
               size="1"
               placeholder="Add option..."

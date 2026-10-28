@@ -1,4 +1,6 @@
-@import "@radix-ui/themes/styles.css";
+@layer theme, base, radix, components, utilities;
+
+@import "@radix-ui/themes/styles.css" layer(radix);
 @import "tailwindcss";
 
 :root {

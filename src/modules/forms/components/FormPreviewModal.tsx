@@ -150,7 +150,7 @@ function FieldPreviewItem({
 
       {field.type === "RADIO" && (
         <RadioGroup.Root defaultValue={field.options?.[0] || ""}>
-          <Flex direction="column" gap="1.5" className="pt-1">
+          <Flex direction="column" gap="2" className="pt-1">
             {(field.options || []).map((opt, i) => (
               <Flex key={i} align="center" gap="2">
                 <RadioGroup.Item value={opt} id={`preview-${field.id}-${i}`} />
@@ -167,7 +167,7 @@ function FieldPreviewItem({
       )}
 
       {field.type === "CHECKBOX" && (
-        <Flex direction="column" gap="1.5" className="pt-1">
+        <Flex direction="column" gap="2" className="pt-1">
           {(field.options || []).map((opt, i) => (
             <Flex key={i} align="center" gap="2">
               <Checkbox id={`preview-chk-${field.id}-${i}`} />

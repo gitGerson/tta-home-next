@@ -28,6 +28,8 @@ import {
   ArrowUpRight,
   CheckCheck,
   Archive,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   listTicketsAction,
@@ -564,7 +566,7 @@ export function TicketsWorkspace() {
                   </Table.Cell>
 
                   <Table.Cell>
-                    <Flex direction="column" gap="0.5">
+                    <Flex direction="column" gap="1">
                       <span className="text-xs font-medium text-neutral-800 line-clamp-1">
                         {t.title}
                       </span>
@@ -713,37 +715,61 @@ export function TicketsWorkspace() {
           <Flex
             justify="between"
             align="center"
-            className="p-3 bg-neutral-50/50 border-t border-neutral-200 text-xs text-neutral-500"
+            wrap="wrap"
+            gap="3"
+            className="p-3 bg-neutral-50/70 border-t border-neutral-200 text-xs text-neutral-500"
           >
             <span>
-              Showing {tickets.length} of {totalCount} tickets
+              Menampilkan <strong>{tickets.length}</strong> dari <strong>{totalCount}</strong> tiket
             </span>
 
-            {totalPages > 1 && (
-              <Flex gap="1">
-                <Button
-                  size="1"
-                  variant="soft"
-                  color="gray"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="px-2 py-1 text-neutral-700 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <Button
-                  size="1"
-                  variant="soft"
-                  color="gray"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Next
-                </Button>
+            <Flex align="center" gap="2">
+              <Button
+                size="1"
+                variant="surface"
+                color="gray"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="cursor-pointer"
+              >
+                <ChevronLeft size={13} />
+                <span>Prev</span>
+              </Button>
+
+              <Flex align="center" gap="1">
+                {Array.from({ length: Math.min(totalPages, 5) }).map((_, idx) => {
+                  const pNum = idx + 1;
+                  const isActive = pNum === page;
+                  return (
+                    <Button
+                      key={pNum}
+                      size="1"
+                      variant={isActive ? "solid" : "soft"}
+                      color={isActive ? "jade" : "gray"}
+                      onClick={() => setPage(pNum)}
+                      className="cursor-pointer tabular-nums"
+                    >
+                      {pNum}
+                    </Button>
+                  );
+                })}
+                {totalPages > 5 && (
+                  <span className="text-neutral-400 px-1">... {totalPages}</span>
+                )}
               </Flex>
-            )}
+
+              <Button
+                size="1"
+                variant="surface"
+                color="gray"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight size={13} />
+              </Button>
+            </Flex>
           </Flex>
         )}
       </Box>

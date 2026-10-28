@@ -219,12 +219,12 @@ export function SendFormModal({
             className="cursor-pointer"
           >
             {isSending ? (
-              <Flex align="center" gap="1.5">
+              <Flex align="center" gap="2">
                 <Loader2 size={13} className="animate-spin" />
                 <span>Sending...</span>
               </Flex>
             ) : (
-              <Flex align="center" gap="1.5">
+              <Flex align="center" gap="2">
                 <Send size={13} />
                 <span>Send Form</span>
               </Flex>

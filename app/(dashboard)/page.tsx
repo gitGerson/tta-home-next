@@ -1,19 +1,15 @@
-import { Container, Flex, Heading, Text, Card } from "@radix-ui/themes";
+import { Metadata } from "next";
+import { DashboardView } from "@/modules/reports/components/DashboardView";
+
+export const metadata: Metadata = {
+  title: "Dashboard | Tong Tji CRM",
+  description: "Performa penanganan komplain pelanggan, pemenuhan SLA, dan beban kerja agen",
+};
 
 export default function HomePage() {
   return (
-    <Container size="3" p={{ initial: "4", sm: "6" }}>
-      <Flex direction="column" gap="4" pt="4">
-        <Heading as="h1" size="6">
-          Dashboard
-        </Heading>
-        <Card variant="surface" size="3">
-          <Text size="2" color="gray">
-            Blank content area ready for your dashboard widgets.
-          </Text>
-        </Card>
-      </Flex>
-    </Container>
+    <div className="w-full min-h-screen p-4 sm:p-6">
+      <DashboardView />
+    </div>
   );
 }
-

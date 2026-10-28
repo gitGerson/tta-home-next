@@ -146,7 +146,7 @@ export function FlowSnapshotsDrawer({
                   >
                     {/* Header */}
                     <div className="flex items-center justify-between">
-                      <Flex align="center" gap="1.5">
+                      <Flex align="center" gap="2">
                         <Badge size="1" color="jade" variant="surface" className="font-mono font-bold">
                           v{snap.version}
                         </Badge>

@@ -47,6 +47,10 @@ export const PERMISSIONS = {
   // HOME Work Orders Integration
   WORK_ORDERS_READ: "work_orders.read",
   WORK_ORDERS_MANAGE: "work_orders.manage",
+
+  // Reporting & SLA Analytics
+  REPORTS_READ: "reports.read",
+  REPORTS_EXPORT: "reports.export",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -162,6 +166,16 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.WORK_ORDERS_MANAGE,
     description: "Escalate tickets and retry work orders to HOME system",
+  },
+
+  // Reporting & SLA Analytics
+  {
+    name: PERMISSIONS.REPORTS_READ,
+    description: "View CRM dashboard metrics, SLA analytics, and agent workloads",
+  },
+  {
+    name: PERMISSIONS.REPORTS_EXPORT,
+    description: "Export complaint tickets and performance reports to CSV/Excel",
   },
 ];
 

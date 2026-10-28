@@ -532,7 +532,7 @@ export function TicketDetailModal({
 
             {workOrder.resolutionNotes && (
               <Box className="p-2 bg-emerald-50 border border-emerald-200 rounded-md text-xs">
-                <Flex align="center" gap="1.5" className="mb-0.5">
+                <Flex align="center" gap="2" className="mb-0.5">
                   <CheckCircle2 size={13} className="text-emerald-700" />
                   <Text size="1" className="text-emerald-800 font-semibold uppercase tracking-wider text-[10px]">
                     Hasil Investigasi / Resolusi HOME
@@ -648,7 +648,7 @@ export function TicketDetailModal({
                 className="p-2.5 bg-neutral-50/90 border border-neutral-200/80 rounded-md text-xs space-y-1"
               >
                 <Flex justify="between" align="center">
-                  <Flex align="center" gap="1.5">
+                  <Flex align="center" gap="2">
                     <span className="font-semibold text-neutral-800">
                       {act.actorName}
                     </span>
@@ -665,7 +665,7 @@ export function TicketDetailModal({
                 </Flex>
 
                 {act.action === "STATUS_CHANGE" && (
-                  <Flex align="center" gap="1.5" className="text-neutral-600">
+                  <Flex align="center" gap="2" className="text-neutral-600">
                     <ArrowRight size={12} className="text-neutral-400" />
                     <span>Changed status to <strong>{act.toStatus}</strong></span>
                   </Flex>

@@ -45,6 +45,7 @@ const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "agents", label: "Agent Management", prefix: "agents." },
   { key: "office_hours", label: "Office Hours & Response", prefix: "office_hours." },
   { key: "work_orders", label: "HOME Work Orders", prefix: "work_orders." },
+  { key: "reports", label: "Reporting & SLA Analytics", prefix: "reports." },
 ];
 
 export function RoleModal({
