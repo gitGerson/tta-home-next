@@ -296,10 +296,33 @@ export function ChatbotWorkspace() {
     [queueAutoSave]
   );
 
+  const isValidConnection = useCallback((connection: Connection | Edge) => {
+    // Cannot connect a node to itself
+    return connection.source !== connection.target;
+  }, []);
+
   const onConnect: OnConnect = useCallback(
     (connection: Connection) => {
+      if (connection.source === connection.target) return;
+
       setEdges((eds) => {
-        const updated = addEdge({ ...connection, animated: true }, eds);
+        // Enforce: At most one outgoing connection per source handle (no one-to-many without buttons/list)
+        // If an outgoing line already exists from this source and sourceHandle, replace it with the new one
+        const filtered = eds.filter((e) => {
+          if (e.source !== connection.source) return true;
+          if (connection.sourceHandle) {
+            return e.sourceHandle !== connection.sourceHandle;
+          }
+          return false;
+        });
+
+        const newEdge: Edge = {
+          ...connection,
+          id: `edge_${connection.source}_${connection.sourceHandle || "default"}_to_${connection.target}`,
+          animated: true,
+          style: { stroke: "#059669", strokeWidth: 2 },
+        };
+        const updated = addEdge(newEdge, filtered);
         queueAutoSave(nodesRef.current, updated);
         return updated;
       });
@@ -665,6 +688,9 @@ export function ChatbotWorkspace() {
               onNodeDragStop={onNodeDragStop}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              isValidConnection={isValidConnection}
+              connectionLineStyle={{ stroke: "#059669", strokeWidth: 2 }}
+              defaultEdgeOptions={{ animated: true, style: { stroke: "#059669", strokeWidth: 2 } }}
               nodeTypes={nodeTypes}
               onNodeClick={(_, node) => setSelectedNodeId(node.id)}
               onPaneClick={() => setSelectedNodeId(null)}

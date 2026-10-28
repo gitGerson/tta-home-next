@@ -26,7 +26,7 @@ export const ListNode = memo(function ListNode({
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-2.5 !h-2.5 !bg-neutral-400 !border-2 !border-white cursor-crosshair"
+        className="!w-3.5 !h-3.5 !bg-neutral-500 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
 
       {/* Header */}
@@ -64,7 +64,7 @@ export const ListNode = memo(function ListNode({
                 type="source"
                 position={Position.Right}
                 id={item.id}
-                className="!w-2.5 !h-2.5 !bg-purple-600 !border-2 !border-white !-right-1.5 cursor-crosshair"
+                className="!w-3 !h-3 !bg-purple-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
               />
 
               <NodeQuickAddPopover

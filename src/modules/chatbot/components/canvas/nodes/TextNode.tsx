@@ -25,7 +25,7 @@ export const TextNode = memo(function TextNode({
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-2.5 !h-2.5 !bg-neutral-400 !border-2 !border-white cursor-crosshair"
+        className="!w-3.5 !h-3.5 !bg-neutral-500 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
 
       {/* Header */}
@@ -64,7 +64,7 @@ export const TextNode = memo(function TextNode({
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!w-2.5 !h-2.5 !bg-emerald-600 !border-2 !border-white cursor-crosshair"
+        className="!w-3.5 !h-3.5 !bg-emerald-600 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
 
       <NodeQuickAddPopover
