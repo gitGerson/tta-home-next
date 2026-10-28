@@ -28,12 +28,16 @@ export function NodeQuickAddPopover({
   compact = false,
 }: NodeQuickAddPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const { addConnectedChildNode, isHandleConnected } = useChatbotFlow();
+  const { addConnectedChildNode, isHandleConnected, isEditing } = useChatbotFlow();
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  // If this handle/node is already linked to a destination, do not show + button
-  // because branching to multiple answers without a condition is invalid
+  // If this handle/node is already linked to a destination or not in edit mode, do not show + button
   const isLinked = isHandleConnected(sourceNodeId, sourceHandle);
+
+  // Never show + button if already linked or not currently in edit mode
+  if (isLinked || !isEditing) {
+    return null;
+  }
 
   // Close on outside click
   useEffect(() => {

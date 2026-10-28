@@ -16,6 +16,8 @@ import {
   Info,
   Image as ImageIcon,
   Tag,
+  Lock,
+  Pencil,
 } from "lucide-react";
 import type {
   CustomFlowNode,
@@ -31,6 +33,8 @@ interface NodeInspectorPanelProps {
   onDeleteNode: (nodeId: string) => void;
   onClose: () => void;
   formTemplates?: Array<{ id: string; title: string }>;
+  isEditing?: boolean;
+  onEnableEditing?: () => void;
 }
 
 const NODE_META: Record<
@@ -80,6 +84,8 @@ export function NodeInspectorPanel({
   onDeleteNode,
   onClose,
   formTemplates = [],
+  isEditing = false,
+  onEnableEditing,
 }: NodeInspectorPanelProps) {
   if (!selectedNode) {
     return (
@@ -186,6 +192,31 @@ export function NodeInspectorPanel({
 
       {/* Panel Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+        {/* Read-Only Notice Banner */}
+        {!isEditing && (
+          <div className="p-3 bg-neutral-100/90 border border-neutral-200/90 rounded-xl flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-neutral-600 min-w-0">
+              <Lock size={14} className="shrink-0 text-neutral-500" />
+              <div>
+                <span className="text-xs font-semibold text-neutral-800 block">Mode Pratinjau</span>
+                <span className="text-[10px] text-neutral-500 block">Klik tombol untuk mengedit flow</span>
+              </div>
+            </div>
+            {onEnableEditing && (
+              <Button
+                size="1"
+                variant="solid"
+                color="jade"
+                className="cursor-pointer text-[11px] h-7 px-2.5 shrink-0 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={onEnableEditing}
+              >
+                <Pencil size={11} className="mr-1" />
+                Edit Flow
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* Section 1: Identifier / Node Name */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
@@ -194,6 +225,7 @@ export function NodeInspectorPanel({
           </label>
           <TextField.Root
             size="2"
+            disabled={!isEditing}
             value={data.title || ""}
             onChange={(e) => onUpdateNodeData(id, { title: e.target.value })}
             placeholder="e.g. Greeting Step"
@@ -214,6 +246,7 @@ export function NodeInspectorPanel({
             <TextArea
               size="2"
               rows={4}
+              disabled={!isEditing}
               value={data.text || ""}
               onChange={(e) => onUpdateNodeData(id, { text: e.target.value })}
               placeholder="Ketik template balasan pesan untuk pelanggan..."
@@ -221,23 +254,25 @@ export function NodeInspectorPanel({
             />
 
             {/* Variable Inserters */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              <span className="text-[10px] text-neutral-400 font-medium">Insert:</span>
-              <button
-                type="button"
-                onClick={() => handleInsertVariable("customer_name")}
-                className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
-              >
-                + Name
-              </button>
-              <button
-                type="button"
-                onClick={() => handleInsertVariable("phone")}
-                className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
-              >
-                + Phone
-              </button>
-            </div>
+            {isEditing && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                <span className="text-[10px] text-neutral-400 font-medium">Insert:</span>
+                <button
+                  type="button"
+                  onClick={() => handleInsertVariable("customer_name")}
+                  className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
+                >
+                  + Name
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleInsertVariable("phone")}
+                  className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
+                >
+                  + Phone
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -250,6 +285,7 @@ export function NodeInspectorPanel({
             </label>
             <TextField.Root
               size="2"
+              disabled={!isEditing}
               value={data.mediaUrl || ""}
               onChange={(e) => onUpdateNodeData(id, { mediaUrl: e.target.value || null })}
               placeholder="https://.../banner.png"
@@ -265,16 +301,18 @@ export function NodeInspectorPanel({
               <label className="text-[11px] font-semibold text-neutral-800">
                 Quick Reply Buttons ({data.buttons?.length || 0}/3)
               </label>
-              <Button
-                size="1"
-                variant="soft"
-                color="blue"
-                disabled={(data.buttons?.length || 0) >= 3}
-                onClick={handleAddButton}
-                className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
-              >
-                <Plus size={11} className="mr-1" /> Add Button
-              </Button>
+              {isEditing && (
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="blue"
+                  disabled={(data.buttons?.length || 0) >= 3}
+                  onClick={handleAddButton}
+                  className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
+                >
+                  <Plus size={11} className="mr-1" /> Add Button
+                </Button>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -285,20 +323,23 @@ export function NodeInspectorPanel({
                   </span>
                   <TextField.Root
                     size="2"
+                    disabled={!isEditing}
                     className="flex-1 !rounded-lg"
                     value={btn.label}
                     onChange={(e) => handleUpdateButton(btn.id, e.target.value)}
                     placeholder="Label tombol..."
                   />
-                  <IconButton
-                    size="2"
-                    variant="ghost"
-                    color="red"
-                    className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
-                    onClick={() => handleRemoveButton(btn.id)}
-                  >
-                    <Trash2 size={13} />
-                  </IconButton>
+                  {isEditing && (
+                    <IconButton
+                      size="2"
+                      variant="ghost"
+                      color="red"
+                      className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
+                      onClick={() => handleRemoveButton(btn.id)}
+                    >
+                      <Trash2 size={13} />
+                    </IconButton>
+                  )}
                 </div>
               ))}
             </div>
@@ -312,16 +353,18 @@ export function NodeInspectorPanel({
               <label className="text-[11px] font-semibold text-neutral-800">
                 Menu Items ({data.listItems?.length || 0}/10)
               </label>
-              <Button
-                size="1"
-                variant="soft"
-                color="purple"
-                disabled={(data.listItems?.length || 0) >= 10}
-                onClick={handleAddListItem}
-                className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
-              >
-                <Plus size={11} className="mr-1" /> Add Option
-              </Button>
+              {isEditing && (
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="purple"
+                  disabled={(data.listItems?.length || 0) >= 10}
+                  onClick={handleAddListItem}
+                  className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
+                >
+                  <Plus size={11} className="mr-1" /> Add Option
+                </Button>
+              )}
             </div>
 
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
@@ -332,20 +375,23 @@ export function NodeInspectorPanel({
                   </span>
                   <TextField.Root
                     size="2"
+                    disabled={!isEditing}
                     className="flex-1 !rounded-lg"
                     value={item.label}
                     onChange={(e) => handleUpdateListItem(item.id, e.target.value)}
                     placeholder="Label menu item..."
                   />
-                  <IconButton
-                    size="2"
-                    variant="ghost"
-                    color="red"
-                    className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
-                    onClick={() => handleRemoveListItem(item.id)}
-                  >
-                    <Trash2 size={13} />
-                  </IconButton>
+                  {isEditing && (
+                    <IconButton
+                      size="2"
+                      variant="ghost"
+                      color="red"
+                      className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
+                      onClick={() => handleRemoveListItem(item.id)}
+                    >
+                      <Trash2 size={13} />
+                    </IconButton>
+                  )}
                 </div>
               ))}
             </div>
@@ -363,6 +409,7 @@ export function NodeInspectorPanel({
             </label>
             <Select.Root
               size="2"
+              disabled={!isEditing}
               value={data.formTemplateId || "NONE"}
               onValueChange={(val) => {
                 const found = formTemplates.find((f) => f.id === val);
@@ -406,6 +453,7 @@ export function NodeInspectorPanel({
 
             <Select.Root
               size="2"
+              disabled={!isEditing}
               value={data.action || "NONE"}
               onValueChange={(val) =>
                 onUpdateNodeData(id, { action: val as FlowNodeAction })
@@ -428,6 +476,7 @@ export function NodeInspectorPanel({
                 </div>
                 <Select.Root
                   size="2"
+                  disabled={!isEditing}
                   value={data.specialization || "PRODUK"}
                   onValueChange={(val) =>
                     onUpdateNodeData(id, { specialization: val as FlowSpecialization })
@@ -465,7 +514,7 @@ export function NodeInspectorPanel({
       </div>
 
       {/* Pinned Bottom Footer Action */}
-      {!isStart && (
+      {!isStart && isEditing && (
         <div className="p-3 border-t border-neutral-200/80 bg-neutral-50/60 shrink-0">
           <Button
             size="2"

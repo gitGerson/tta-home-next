@@ -26,6 +26,9 @@ import {
   History,
   Loader2,
   MessageSquare,
+  Pencil,
+  Eye,
+  Check,
 } from "lucide-react";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
@@ -59,6 +62,8 @@ export function ChatbotWorkspace() {
   const [nodes, setNodes] = useState<CustomFlowNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(isEditing);
 
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
@@ -85,9 +90,28 @@ export function ChatbotWorkspace() {
     edgesRef.current = edges;
   }, [edges]);
 
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+  }, [isEditing]);
+
   const showFeedback = (text: string, type: "success" | "error" = "success") => {
     setFeedback({ text, type });
     setTimeout(() => setFeedback(null), 3500);
+  };
+
+  const handleEnterEditMode = () => {
+    setIsEditing(true);
+    showFeedback("Mode edit aktif. Anda dapat memodifikasi node dan alur.", "success");
+  };
+
+  const handleExitEditMode = () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    void performAutoSave(nodesRef.current, edgesRef.current);
+    setIsEditing(false);
+    showFeedback("Keluar dari mode edit. Alur tersimpan dengan aman.", "success");
   };
 
   // Load initial flows
@@ -140,6 +164,7 @@ export function ChatbotWorkspace() {
 
   const queueAutoSave = useCallback(
     (newNodes?: CustomFlowNode[], newEdges?: Edge[]) => {
+      if (!isEditingRef.current) return;
       setSaveStatus("saving");
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
@@ -247,6 +272,11 @@ export function ChatbotWorkspace() {
   const handleSelectFlow = (id: string) => {
     const target = flows.find((f) => f.id === id);
     if (!target) return;
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    setIsEditing(false); // Reset to View Mode when switching flows
     setActiveFlowId(id);
     setNodes(target.graphData.nodes || []);
     setEdges(target.graphData.edges || []);
@@ -265,7 +295,8 @@ export function ChatbotWorkspace() {
         setNodes(res.data.graphData.nodes || []);
         setEdges(res.data.graphData.edges || []);
         setSelectedNodeId(null);
-        showFeedback(`Created new flow "${name}".`);
+        setIsEditing(true); // Newly created flow opens directly in Edit Mode
+        showFeedback(`Created new flow "${name}". Edit mode enabled.`);
       }
     } catch {
       showFeedback("Failed to create flow.", "error");
@@ -360,6 +391,8 @@ export function ChatbotWorkspace() {
       placement: "bottom" | "right" = "bottom",
       indexOffset = 0
     ) => {
+      if (!isEditingRef.current) return;
+
       setNodes((currentNodes) => {
         const parentNode = currentNodes.find((n) => n.id === sourceNodeId);
         if (!parentNode) return currentNodes;
@@ -419,6 +452,8 @@ export function ChatbotWorkspace() {
 
   // Inspector node data updates
   const handleUpdateNodeData = (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => {
+    if (!isEditingRef.current) return;
+
     let nextEdges = edgesRef.current;
     if (updates.action === "RESOLVE" || updates.action === "ASSIGN") {
       // Remove any outgoing edges from this node because Resolve and Assign are terminal nodes
@@ -443,6 +478,8 @@ export function ChatbotWorkspace() {
 
   // Delete node
   const handleDeleteNode = (nodeId: string) => {
+    if (!isEditingRef.current) return;
+
     setNodes((nds) => {
       const filteredNodes = nds.filter((n) => n.id !== nodeId);
       setEdges((eds) => {
@@ -502,6 +539,7 @@ export function ChatbotWorkspace() {
       value={{
         addConnectedChildNode: handleAddConnectedChildNode,
         isHandleConnected,
+        isEditing,
       }}
     >
       <div className="w-full h-[calc(100vh-64px)] flex flex-col overflow-hidden bg-neutral-100">
@@ -580,25 +618,45 @@ export function ChatbotWorkspace() {
 
           {/* Right: Operational Status & Primary Actions */}
           <div className="flex items-center gap-2">
-            {/* Auto-save Status Indicator */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 h-8 bg-neutral-50 border border-neutral-200/80 rounded-lg text-[11px] font-medium text-neutral-600">
-              {saveStatus === "saving" ? (
-                <>
-                  <Loader2 size={12} className="animate-spin text-neutral-500" />
-                  <span>Saving...</span>
-                </>
-              ) : saveStatus === "error" ? (
-                <>
-                  <AlertTriangle size={12} className="text-red-500" />
-                  <span className="text-red-600">Save failed</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 size={12} className="text-emerald-600" />
-                  <span className="text-neutral-600">Saved</span>
-                </>
-              )}
-            </div>
+            {/* View / Edit Mode Indicator */}
+            {!isEditing ? (
+              <Badge
+                size="2"
+                color="gray"
+                variant="surface"
+                className="hidden md:flex items-center gap-1.5 h-8 px-2.5 font-medium text-neutral-600 bg-neutral-50 border-neutral-200"
+              >
+                <Eye size={12} className="text-neutral-500" />
+                <span>View Mode</span>
+              </Badge>
+            ) : (
+              <>
+                <div className="hidden md:flex items-center gap-1.5 px-2.5 h-8 bg-amber-50/70 border border-amber-200/80 rounded-lg text-[11px] font-medium text-amber-900">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  <span>Editing Mode</span>
+                </div>
+
+                {/* Auto-save Status Indicator (Only relevant in edit mode) */}
+                <div className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 bg-neutral-50 border border-neutral-200/80 rounded-lg text-[11px] font-medium text-neutral-600">
+                  {saveStatus === "saving" ? (
+                    <>
+                      <Loader2 size={12} className="animate-spin text-neutral-500" />
+                      <span>Saving...</span>
+                    </>
+                  ) : saveStatus === "error" ? (
+                    <>
+                      <AlertTriangle size={12} className="text-red-500" />
+                      <span className="text-red-600">Save failed</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={12} className="text-emerald-600" />
+                      <span className="text-neutral-600">Saved</span>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* Validation badge */}
             <div className="hidden sm:flex items-center text-xs">
@@ -626,6 +684,31 @@ export function ChatbotWorkspace() {
               <Play size={13} className="fill-emerald-800 text-emerald-800" />
               <span>Test Simulation</span>
             </Button>
+
+            {/* Edit / Done Editing Toggle Button */}
+            {!isEditing ? (
+              <Button
+                size="2"
+                variant="solid"
+                color="jade"
+                className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={handleEnterEditMode}
+              >
+                <Pencil size={12} />
+                <span>Edit Flow</span>
+              </Button>
+            ) : (
+              <Button
+                size="2"
+                variant="surface"
+                color="jade"
+                className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs border border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                onClick={handleExitEditMode}
+              >
+                <Check size={13} className="text-emerald-700" />
+                <span>Done Editing</span>
+              </Button>
+            )}
 
             {/* Release Flow to Production */}
             <Button
@@ -672,19 +755,42 @@ export function ChatbotWorkspace() {
               onCreateFlow={handleCreateFlow}
               validation={validation}
               onSelectNodeById={(id) => setSelectedNodeId(id)}
+              isEditing={isEditing}
             />
           </div>
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
           <div className="flex-1 h-full relative bg-neutral-50">
+            {/* View Mode Subtle Notice Pill */}
+            {!isEditing && (
+              <div className="absolute top-4 left-4 z-10 flex items-center gap-2 px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs text-xs text-neutral-600 select-none">
+                <Eye size={13} className="text-neutral-500" />
+                <span className="font-medium">Mode Pratinjau (Read-Only)</span>
+                <span className="text-neutral-300">•</span>
+                <button
+                  type="button"
+                  onClick={handleEnterEditMode}
+                  className="text-emerald-700 font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                >
+                  <Pencil size={11} />
+                  Aktifkan Mode Edit
+                </button>
+              </div>
+            )}
+
             <ReactFlow
               nodes={nodes}
               edges={edges}
-              onNodesChange={onNodesChange}
-              onNodeDragStop={onNodeDragStop}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
+              onNodesChange={isEditing ? onNodesChange : undefined}
+              onNodeDragStop={isEditing ? onNodeDragStop : undefined}
+              onEdgesChange={isEditing ? onEdgesChange : undefined}
+              onConnect={isEditing ? onConnect : undefined}
               isValidConnection={isValidConnection}
+              nodesDraggable={isEditing}
+              nodesConnectable={isEditing}
+              elementsSelectable={true}
+              edgesFocusable={isEditing}
+              deleteKeyCode={isEditing ? ["Backspace", "Delete"] : []}
               connectionLineStyle={{ stroke: "#059669", strokeWidth: 2 }}
               defaultEdgeOptions={{ animated: true, style: { stroke: "#059669", strokeWidth: 2 } }}
               nodeTypes={nodeTypes}
@@ -710,6 +816,8 @@ export function ChatbotWorkspace() {
               onUpdateNodeData={handleUpdateNodeData}
               onDeleteNode={handleDeleteNode}
               onClose={() => setSelectedNodeId(null)}
+              isEditing={isEditing}
+              onEnableEditing={handleEnterEditMode}
             />
           </div>
 

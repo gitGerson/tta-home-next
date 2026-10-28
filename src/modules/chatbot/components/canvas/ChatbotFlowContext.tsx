@@ -12,6 +12,7 @@ export interface ChatbotFlowContextType {
     indexOffset?: number
   ) => void;
   isHandleConnected: (sourceNodeId: string, sourceHandle?: string) => boolean;
+  isEditing?: boolean;
 }
 
 export const ChatbotFlowContext = createContext<ChatbotFlowContextType | null>(null);

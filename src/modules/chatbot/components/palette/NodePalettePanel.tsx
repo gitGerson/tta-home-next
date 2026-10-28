@@ -17,6 +17,7 @@ interface NodePalettePanelProps {
   onCreateFlow: () => void;
   validation: GraphValidationResult;
   onSelectNodeById: (nodeId: string) => void;
+  isEditing?: boolean;
 }
 
 export function NodePalettePanel({
@@ -26,6 +27,7 @@ export function NodePalettePanel({
   onCreateFlow,
   validation,
   onSelectNodeById,
+  isEditing = false,
 }: NodePalettePanelProps) {
   return (
     <div className="h-full flex flex-col bg-white border-r border-neutral-200/80 select-none overflow-hidden">
@@ -82,7 +84,9 @@ export function NodePalettePanel({
               <div className="flex items-center justify-between text-[10px] text-neutral-500">
                 <span className="font-mono">v{f.version}</span>
                 {isSelected && (
-                  <span className="text-emerald-700 font-medium">Currently Editing</span>
+                  <span className={isEditing ? "text-amber-700 font-medium" : "text-neutral-500 font-medium"}>
+                    {isEditing ? "Editing" : "Viewing"}
+                  </span>
                 )}
               </div>
             </button>
