@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Flex, Text, TextField, TextArea, Button, Select, Badge, IconButton } from "@radix-ui/themes";
+import { TextField, TextArea, Button, Select, Badge, IconButton } from "@radix-ui/themes";
 import {
   X,
   Trash2,
@@ -13,8 +13,17 @@ import {
   UserCheck,
   CheckCircle2,
   Sparkles,
+  Info,
+  Image as ImageIcon,
+  Tag,
 } from "lucide-react";
-import type { CustomFlowNode, FlowButtonOption, FlowListOption, FlowNodeAction, FlowSpecialization } from "../../types";
+import type {
+  CustomFlowNode,
+  FlowButtonOption,
+  FlowListOption,
+  FlowNodeAction,
+  FlowSpecialization,
+} from "../../types";
 
 interface NodeInspectorPanelProps {
   selectedNode: CustomFlowNode | null;
@@ -23,6 +32,47 @@ interface NodeInspectorPanelProps {
   onClose: () => void;
   formTemplates?: Array<{ id: string; title: string }>;
 }
+
+const NODE_META: Record<
+  string,
+  { label: string; icon: typeof Play; colorBg: string; colorText: string; colorBorder: string }
+> = {
+  start: {
+    label: "Start Node",
+    icon: Play,
+    colorBg: "bg-emerald-50",
+    colorText: "text-emerald-700",
+    colorBorder: "border-emerald-200/80",
+  },
+  text: {
+    label: "Text Message",
+    icon: MessageSquareText,
+    colorBg: "bg-emerald-50",
+    colorText: "text-emerald-700",
+    colorBorder: "border-emerald-200/80",
+  },
+  button: {
+    label: "Button Prompt",
+    icon: MousePointerClick,
+    colorBg: "bg-blue-50",
+    colorText: "text-blue-700",
+    colorBorder: "border-blue-200/80",
+  },
+  list: {
+    label: "List Menu",
+    icon: ListFilter,
+    colorBg: "bg-purple-50",
+    colorText: "text-purple-700",
+    colorBorder: "border-purple-200/80",
+  },
+  form: {
+    label: "Custom Form",
+    icon: FileText,
+    colorBg: "bg-amber-50",
+    colorText: "text-amber-700",
+    colorBorder: "border-amber-200/80",
+  },
+};
 
 export function NodeInspectorPanel({
   selectedNode,
@@ -33,11 +83,13 @@ export function NodeInspectorPanel({
 }: NodeInspectorPanelProps) {
   if (!selectedNode) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center text-neutral-400 bg-white">
-        <Sparkles size={28} className="text-neutral-300 mb-2" />
+      <div className="h-full flex flex-col items-center justify-center p-6 text-center text-neutral-400 bg-white select-none">
+        <div className="w-12 h-12 rounded-2xl bg-neutral-100 flex items-center justify-center mb-3 text-neutral-400">
+          <Sparkles size={22} />
+        </div>
         <span className="text-xs font-semibold text-neutral-700">No Node Selected</span>
-        <p className="text-[11px] text-neutral-400 mt-1 max-w-[200px] leading-relaxed">
-          Click any node on the canvas to configure its messages, choices, and handover actions.
+        <p className="text-[11px] text-neutral-400 mt-1 max-w-[210px] leading-relaxed">
+          Pilih salah satu node pada canvas untuk mengonfigurasi pesan, tombol interaksi, dan aksi handover.
         </p>
       </div>
     );
@@ -45,6 +97,8 @@ export function NodeInspectorPanel({
 
   const { id, type, data } = selectedNode;
   const isStart = type === "start";
+  const meta = NODE_META[type] || NODE_META.text;
+  const IconComponent = meta.icon;
 
   const handleInsertVariable = (varName: string) => {
     const current = data.text || "";
@@ -100,70 +154,86 @@ export function NodeInspectorPanel({
   };
 
   return (
-    <div className="h-full flex flex-col bg-white overflow-hidden text-neutral-900">
+    <div className="h-full flex flex-col bg-white overflow-hidden text-neutral-900 select-none">
       {/* Panel Header */}
-      <div className="flex items-center justify-between p-3.5 border-b border-neutral-200/80 bg-neutral-50/70">
-        <div className="flex items-center gap-2">
-          {type === "start" && <Play size={15} className="text-emerald-700" />}
-          {type === "text" && <MessageSquareText size={15} className="text-emerald-700" />}
-          {type === "button" && <MousePointerClick size={15} className="text-blue-700" />}
-          {type === "list" && <ListFilter size={15} className="text-purple-700" />}
-          {type === "form" && <FileText size={15} className="text-amber-700" />}
-          <span className="text-xs font-bold text-neutral-800 uppercase tracking-wide">
-            {type} Node
-          </span>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200/80 bg-neutral-50/80 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${meta.colorBg} ${meta.colorBorder}`}
+          >
+            <IconComponent size={14} className={meta.colorText} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-neutral-800 tracking-tight truncate">
+              {meta.label}
+            </h3>
+            <span className="text-[10px] text-neutral-400 font-mono block truncate">
+              ID: {id}
+            </span>
+          </div>
         </div>
-        <IconButton size="1" variant="ghost" color="gray" onClick={onClose}>
-          <X size={14} />
+
+        <IconButton
+          size="1"
+          variant="ghost"
+          color="gray"
+          onClick={onClose}
+          className="text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 rounded-md cursor-pointer transition-colors"
+        >
+          <X size={15} />
         </IconButton>
       </div>
 
       {/* Panel Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Node Title */}
-        <div className="space-y-1">
-          <label className="text-[11px] font-semibold text-neutral-600">
-            Node Label / Identifier
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+        {/* Section 1: Identifier / Node Name */}
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
+            <Tag size={12} className="text-neutral-400" />
+            <span>Node Label / Identifier</span>
           </label>
           <TextField.Root
-            size="1"
+            size="2"
             value={data.title || ""}
             onChange={(e) => onUpdateNodeData(id, { title: e.target.value })}
             placeholder="e.g. Greeting Step"
+            className="w-full !rounded-lg"
           />
         </div>
 
-        {/* Message Content (for Text, Button, List, Form) */}
+        {/* Section 2: Message Copy */}
         {!isStart && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-neutral-600">
+              <label className="text-[11px] font-semibold text-neutral-700">
                 Message Copy
               </label>
-              <span className="text-[10px] text-neutral-400">Supports markdown</span>
+              <span className="text-[10px] text-neutral-400 font-normal">Supports markdown</span>
             </div>
+
             <TextArea
-              size="1"
+              size="2"
               rows={4}
               value={data.text || ""}
               onChange={(e) => onUpdateNodeData(id, { text: e.target.value })}
-              placeholder="Type customer reply message here..."
+              placeholder="Ketik template balasan pesan untuk pelanggan..."
+              className="w-full !rounded-lg !text-xs font-sans"
             />
 
-            {/* Variable insertion chips */}
+            {/* Variable Inserters */}
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
               <span className="text-[10px] text-neutral-400 font-medium">Insert:</span>
               <button
                 type="button"
                 onClick={() => handleInsertVariable("customer_name")}
-                className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 rounded px-1.5 py-0.5 hover:bg-emerald-100 cursor-pointer"
+                className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
               >
                 + Name
               </button>
               <button
                 type="button"
                 onClick={() => handleInsertVariable("phone")}
-                className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 rounded px-1.5 py-0.5 hover:bg-emerald-100 cursor-pointer"
+                className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 hover:bg-emerald-100 hover:border-emerald-300 transition-colors cursor-pointer"
               >
                 + Phone
               </button>
@@ -171,27 +241,29 @@ export function NodeInspectorPanel({
           </div>
         )}
 
-        {/* Optional Media Attachment */}
+        {/* Section 3: Media Attachment URL */}
         {!isStart && (
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-neutral-600">
-              Media Attachment URL (Optional)
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
+              <ImageIcon size={12} className="text-neutral-400" />
+              <span>Media Attachment URL (Optional)</span>
             </label>
             <TextField.Root
-              size="1"
+              size="2"
               value={data.mediaUrl || ""}
               onChange={(e) => onUpdateNodeData(id, { mediaUrl: e.target.value || null })}
               placeholder="https://.../banner.png"
+              className="w-full !rounded-lg"
             />
           </div>
         )}
 
-        {/* Button Options configuration (for type === "button") */}
+        {/* Section 4A: Quick Reply Buttons (type === "button") */}
         {type === "button" && (
-          <div className="space-y-2 pt-2 border-t border-neutral-100">
+          <div className="space-y-2 pt-3 border-t border-neutral-100">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-neutral-700">
-                Quick Reply Buttons (Max 3)
+              <label className="text-[11px] font-semibold text-neutral-800">
+                Quick Reply Buttons ({data.buttons?.length || 0}/3)
               </label>
               <Button
                 size="1"
@@ -199,7 +271,7 @@ export function NodeInspectorPanel({
                 color="blue"
                 disabled={(data.buttons?.length || 0) >= 3}
                 onClick={handleAddButton}
-                className="cursor-pointer text-[10px] h-6 px-2"
+                className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
               >
                 <Plus size={11} className="mr-1" /> Add Button
               </Button>
@@ -208,23 +280,24 @@ export function NodeInspectorPanel({
             <div className="space-y-2">
               {(data.buttons || []).map((btn, idx) => (
                 <div key={btn.id} className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold text-neutral-400 w-3">
+                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center">
                     {idx + 1}.
                   </span>
                   <TextField.Root
-                    size="1"
-                    className="flex-1"
+                    size="2"
+                    className="flex-1 !rounded-lg"
                     value={btn.label}
                     onChange={(e) => handleUpdateButton(btn.id, e.target.value)}
-                    placeholder="Button label"
+                    placeholder="Label tombol..."
                   />
                   <IconButton
-                    size="1"
+                    size="2"
                     variant="ghost"
                     color="red"
+                    className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
                     onClick={() => handleRemoveButton(btn.id)}
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={13} />
                   </IconButton>
                 </div>
               ))}
@@ -232,12 +305,12 @@ export function NodeInspectorPanel({
           </div>
         )}
 
-        {/* List Items configuration (for type === "list") */}
+        {/* Section 4B: List Items (type === "list") */}
         {type === "list" && (
-          <div className="space-y-2 pt-2 border-t border-neutral-100">
+          <div className="space-y-2 pt-3 border-t border-neutral-100">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-neutral-700">
-                Menu Items (1–10)
+              <label className="text-[11px] font-semibold text-neutral-800">
+                Menu Items ({data.listItems?.length || 0}/10)
               </label>
               <Button
                 size="1"
@@ -245,32 +318,33 @@ export function NodeInspectorPanel({
                 color="purple"
                 disabled={(data.listItems?.length || 0) >= 10}
                 onClick={handleAddListItem}
-                className="cursor-pointer text-[10px] h-6 px-2"
+                className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
               >
                 <Plus size={11} className="mr-1" /> Add Option
               </Button>
             </div>
 
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
               {(data.listItems || []).map((item, idx) => (
                 <div key={item.id} className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold text-neutral-400 w-3">
+                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center">
                     {idx + 1}.
                   </span>
                   <TextField.Root
-                    size="1"
-                    className="flex-1"
+                    size="2"
+                    className="flex-1 !rounded-lg"
                     value={item.label}
                     onChange={(e) => handleUpdateListItem(item.id, e.target.value)}
-                    placeholder="Option label"
+                    placeholder="Label menu item..."
                   />
                   <IconButton
-                    size="1"
+                    size="2"
                     variant="ghost"
                     color="red"
+                    className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
                     onClick={() => handleRemoveListItem(item.id)}
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={13} />
                   </IconButton>
                 </div>
               ))}
@@ -278,14 +352,17 @@ export function NodeInspectorPanel({
           </div>
         )}
 
-        {/* Form Template selection (for type === "form") */}
+        {/* Section 4C: Form Template selector (type === "form") */}
         {type === "form" && (
-          <div className="space-y-1.5 pt-2 border-t border-neutral-100">
-            <label className="text-[11px] font-semibold text-neutral-700">
-              Target Form Template
+          <div className="space-y-1.5 pt-3 border-t border-neutral-100">
+            <label className="text-[11px] font-semibold text-neutral-800 flex items-center justify-between">
+              <span>Target Form Template</span>
+              {data.formTemplateId && (
+                <span className="text-[10px] font-normal text-amber-700 font-mono">Linked</span>
+              )}
             </label>
             <Select.Root
-              size="1"
+              size="2"
               value={data.formTemplateId || "NONE"}
               onValueChange={(val) => {
                 const found = formTemplates.find((f) => f.id === val);
@@ -295,7 +372,7 @@ export function NodeInspectorPanel({
                 });
               }}
             >
-              <Select.Trigger className="w-full" placeholder="Select intake form..." />
+              <Select.Trigger className="w-full !rounded-lg" placeholder="Select intake form..." />
               <Select.Content>
                 <Select.Item value="NONE">-- No Form Attached --</Select.Item>
                 {formTemplates.map((ft) => (
@@ -308,33 +385,33 @@ export function NodeInspectorPanel({
           </div>
         )}
 
-        {/* Terminal Node Action (Assign / Resolve / None) */}
+        {/* Section 5: Terminal Action (Assign / Resolve / None) */}
         {!isStart && (
           <div className="space-y-2 pt-3 border-t border-neutral-100">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-neutral-700">
+              <label className="text-[11px] font-semibold text-neutral-800">
                 Node Terminal Action
               </label>
               {data.action === "ASSIGN" && (
-                <Badge size="1" color="amber" variant="soft">
+                <Badge size="1" color="amber" variant="soft" className="!text-[10px] font-medium">
                   Agent Handover
                 </Badge>
               )}
               {data.action === "RESOLVE" && (
-                <Badge size="1" color="green" variant="soft">
+                <Badge size="1" color="green" variant="soft" className="!text-[10px] font-medium">
                   Auto-Resolve
                 </Badge>
               )}
             </div>
 
             <Select.Root
-              size="1"
+              size="2"
               value={data.action || "NONE"}
               onValueChange={(val) =>
                 onUpdateNodeData(id, { action: val as FlowNodeAction })
               }
             >
-              <Select.Trigger className="w-full" />
+              <Select.Trigger className="w-full !rounded-lg" />
               <Select.Content>
                 <Select.Item value="NONE">None (Continue Bot Flow)</Select.Item>
                 <Select.Item value="ASSIGN">Assign (Live Agent Handover)</Select.Item>
@@ -342,49 +419,66 @@ export function NodeInspectorPanel({
               </Select.Content>
             </Select.Root>
 
+            {/* Handover Configuration Box */}
             {data.action === "ASSIGN" && (
-              <div className="p-2.5 bg-amber-50/70 border border-amber-200/80 rounded-lg space-y-1.5">
-                <label className="text-[10px] font-semibold text-amber-900 block">
-                  Service Specialization Queue
-                </label>
+              <div className="p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl space-y-2 mt-2">
+                <div className="flex items-center gap-1.5 text-amber-900">
+                  <UserCheck size={13} className="shrink-0 text-amber-700" />
+                  <span className="text-[11px] font-semibold">Service Specialization Queue</span>
+                </div>
                 <Select.Root
-                  size="1"
+                  size="2"
                   value={data.specialization || "PRODUK"}
                   onValueChange={(val) =>
                     onUpdateNodeData(id, { specialization: val as FlowSpecialization })
                   }
                 >
-                  <Select.Trigger className="w-full" />
+                  <Select.Trigger className="w-full !rounded-lg bg-white" />
                   <Select.Content>
                     <Select.Item value="PRODUK">Produk (Retail / Packaged Tea)</Select.Item>
                     <Select.Item value="KULINER">Kuliner (Tea House / F&B Restaurant)</Select.Item>
                   </Select.Content>
                 </Select.Root>
-                <span className="text-[10px] text-amber-700/90 block leading-tight">
-                  Evaluates active agent shifts automatically on handover.
-                </span>
+                <div className="flex items-start gap-1.5 text-[10px] text-amber-800/80 leading-relaxed pt-0.5">
+                  <Info size={12} className="shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    Sistem mendistribusikan chat secara Round-Robin ke agent aktif sesuai jam operasional.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Resolve Explanation Box */}
+            {data.action === "RESOLVE" && (
+              <div className="p-3 bg-emerald-50/60 border border-emerald-200/70 rounded-xl space-y-1 mt-2">
+                <div className="flex items-center gap-1.5 text-emerald-900">
+                  <CheckCircle2 size={13} className="shrink-0 text-emerald-700" />
+                  <span className="text-[11px] font-semibold">Conversation Auto-Resolve</span>
+                </div>
+                <p className="text-[10px] text-emerald-800/80 leading-relaxed">
+                  Percakapan ditutup otomatis dan status room pada WhatsApp diselesaikan.
+                </p>
               </div>
             )}
           </div>
         )}
-
-        {/* Delete Node action */}
-        {!isStart && (
-          <div className="pt-4 border-t border-neutral-100">
-            <Button
-              size="1"
-              variant="soft"
-              color="red"
-              className="w-full cursor-pointer justify-center"
-              onClick={() => onDeleteNode(id)}
-            >
-              <Trash2 size={12} className="mr-1.5" />
-              Delete Node
-            </Button>
-          </div>
-        )}
       </div>
+
+      {/* Pinned Bottom Footer Action */}
+      {!isStart && (
+        <div className="p-3 border-t border-neutral-200/80 bg-neutral-50/60 shrink-0">
+          <Button
+            size="2"
+            variant="soft"
+            color="red"
+            className="w-full cursor-pointer justify-center font-medium !rounded-lg text-xs text-red-600 hover:text-red-700 hover:bg-red-100 transition-colors"
+            onClick={() => onDeleteNode(id)}
+          >
+            <Trash2 size={13} className="mr-1.5" />
+            Delete Node
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
-

@@ -14,6 +14,7 @@ export const ListNode = memo(function ListNode({
   const items = data.listItems || [];
   const isAssign = data.action === "ASSIGN";
   const isResolve = data.action === "RESOLVE";
+  const isTerminal = isResolve || isAssign;
 
   return (
     <div
@@ -60,7 +61,7 @@ export const ListNode = memo(function ListNode({
                 <span>{item.label}</span>
               </div>
 
-              {!isResolve && (
+              {!isTerminal && (
                 <>
                   <Handle
                     type="source"

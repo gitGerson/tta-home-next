@@ -14,6 +14,7 @@ export const ButtonNode = memo(function ButtonNode({
   const buttons = data.buttons || [];
   const isAssign = data.action === "ASSIGN";
   const isResolve = data.action === "RESOLVE";
+  const isTerminal = isResolve || isAssign;
 
   return (
     <div
@@ -59,7 +60,7 @@ export const ButtonNode = memo(function ButtonNode({
                 {idx + 1}. {btn.label}
               </span>
 
-              {!isResolve && (
+              {!isTerminal && (
                 <>
                   <Handle
                     type="source"

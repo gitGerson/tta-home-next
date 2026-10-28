@@ -299,9 +299,9 @@ export function ChatbotWorkspace() {
   const isValidConnection = useCallback((connection: Connection | Edge) => {
     // Cannot connect a node to itself
     if (connection.source === connection.target) return false;
-    // Cannot connect from a node that has RESOLVE action (terminal node)
+    // Cannot connect from a terminal node (RESOLVE or ASSIGN)
     const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
-    if (sourceNode?.data.action === "RESOLVE") return false;
+    if (sourceNode?.data.action === "RESOLVE" || sourceNode?.data.action === "ASSIGN") return false;
     return true;
   }, []);
 
@@ -310,7 +310,7 @@ export function ChatbotWorkspace() {
       if (connection.source === connection.target) return;
 
       const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
-      if (sourceNode?.data.action === "RESOLVE") return;
+      if (sourceNode?.data.action === "RESOLVE" || sourceNode?.data.action === "ASSIGN") return;
 
       setEdges((eds) => {
         // Enforce: At most one outgoing connection per source handle (no one-to-many without buttons/list)
@@ -420,8 +420,8 @@ export function ChatbotWorkspace() {
   // Inspector node data updates
   const handleUpdateNodeData = (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => {
     let nextEdges = edgesRef.current;
-    if (updates.action === "RESOLVE") {
-      // Remove any outgoing edges from this node because Resolve is a terminal node
+    if (updates.action === "RESOLVE" || updates.action === "ASSIGN") {
+      // Remove any outgoing edges from this node because Resolve and Assign are terminal nodes
       nextEdges = nextEdges.filter((e) => e.source !== nodeId);
       setEdges(nextEdges);
     }
@@ -703,8 +703,8 @@ export function ChatbotWorkspace() {
             </ReactFlow>
           </div>
 
-          {/* Right Panel: In-Place Node Inspector (320px) */}
-          <div className="w-80 h-full shrink-0 border-l border-neutral-200/80 bg-white z-10">
+          {/* Right Panel: In-Place Node Inspector (340px) */}
+          <div className="w-[340px] h-full shrink-0 border-l border-neutral-200/80 bg-white z-10 shadow-xs">
             <NodeInspectorPanel
               selectedNode={selectedNode}
               onUpdateNodeData={handleUpdateNodeData}

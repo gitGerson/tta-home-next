@@ -13,6 +13,7 @@ export const TextNode = memo(function TextNode({
 }: NodeProps<CustomFlowNode>) {
   const isAssign = data.action === "ASSIGN";
   const isResolve = data.action === "RESOLVE";
+  const isTerminal = isResolve || isAssign;
 
   return (
     <div
@@ -61,7 +62,7 @@ export const TextNode = memo(function TextNode({
         )}
       </div>
 
-      {!isResolve && (
+      {!isTerminal && (
         <>
           <Handle
             type="source"
