@@ -4,6 +4,8 @@ import type { MessageDTO } from "@/modules/conversations/types";
 import type { ChatbotFlow, Prisma } from "@prisma/client";
 import type { FlowGraphData, CustomFlowNode } from "../types";
 import type { Edge } from "@xyflow/react";
+import { officeHoursService } from "@/modules/office-hours/services/office-hours.service";
+import { assignmentService } from "@/modules/assignments/services/assignment.service";
 
 function mapMessageDTO(raw: {
   id: string;
@@ -171,13 +173,42 @@ export const chatbotRuntimeService = {
       metadata.formTitle = nodeData.formTemplateTitle || "Formulir Pengaduan";
     }
 
+    let assignedAgent: { id: number; name: string } | null = null;
+
+    if (isAssign) {
+      const isWithinHours = await officeHoursService.isCurrentTimeWithinOfficeHours();
+      if (!isWithinHours) {
+        const generalConfig = await officeHoursService.getGeneralOfficeHours();
+        messageContent = generalConfig.outsideHoursMessage;
+        if (generalConfig.outsideHoursFormTemplateId) {
+          metadata.formTemplateId = generalConfig.outsideHoursFormTemplateId;
+          metadata.formTitle = generalConfig.outsideHoursFormTitle || "Formulir Pengaduan";
+        }
+      } else {
+        const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
+        assignedAgent = await assignmentService.findNextRoundRobinAgent(spec);
+        if (assignedAgent) {
+          messageContent = `${messageContent}\n\nPesan Anda telah tersambung dengan staf Customer Care kami, ${assignedAgent.name}.`;
+        }
+      }
+    }
+
+    const nextStatus = isResolve
+      ? "RESOLVED"
+      : isAssign
+      ? assignedAgent
+        ? "ACTIVE"
+        : "QUEUED"
+      : "BOT";
+
     // 1. Update session state
     await prisma.conversationSession.update({
       where: { id: sessionId },
       data: {
         flowId,
         currentFlowNodeId: targetNode.id,
-        status: isAssign ? "QUEUED" : isResolve ? "RESOLVED" : "BOT",
+        status: nextStatus,
+        assignedAgentId: assignedAgent ? assignedAgent.id : undefined,
         serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
         resolvedAt: isResolve ? new Date() : undefined,
       },
@@ -211,7 +242,8 @@ export const chatbotRuntimeService = {
       entityId: sessionId,
       payload: {
         sessionId,
-        status: isAssign ? "QUEUED" : isResolve ? "RESOLVED" : "BOT",
+        status: nextStatus,
+        assignedAgentId: assignedAgent ? assignedAgent.id : null,
         serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
         latestMessage: dto,
       },

@@ -38,6 +38,11 @@ export const PERMISSIONS = {
   CHATBOT_READ: "chatbot.read",
   CHATBOT_MANAGE: "chatbot.manage",
   CHATBOT_PUBLISH: "chatbot.publish",
+
+  // Agent Assignment & Work Schedules
+  AGENTS_READ: "agents.read",
+  AGENTS_MANAGE: "agents.manage",
+  OFFICE_HOURS_MANAGE: "office_hours.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -129,6 +134,20 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.CHATBOT_PUBLISH,
     description: "Publish chatbot flows to live customer intake",
+  },
+
+  // Agents & Office Hours
+  {
+    name: PERMISSIONS.AGENTS_READ,
+    description: "View agent directory, specializations, and working hours",
+  },
+  {
+    name: PERMISSIONS.AGENTS_MANAGE,
+    description: "Configure agent specializations and individual working schedules",
+  },
+  {
+    name: PERMISSIONS.OFFICE_HOURS_MANAGE,
+    description: "Manage general office hours and outside hours auto-response settings",
   },
 ];
 

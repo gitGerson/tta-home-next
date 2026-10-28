@@ -3,14 +3,15 @@
 import { Suspense, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
-import { Settings as SettingsIcon, Users, ShieldCheck, Webhook, MessageSquareText, FileText } from "lucide-react";
+import { Settings as SettingsIcon, Users, Headphones, ShieldCheck, Webhook, MessageSquareText, FileText } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
+import { AgentsTab } from "@/modules/assignments/components/AgentsTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
 import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
 import { CannedResponsesTab } from "@/modules/canned-responses/components/CannedResponsesTab";
 import { FormTemplatesTab } from "@/modules/forms/components/FormTemplatesTab";
 
-const VALID_TABS = ["users", "roles", "webhook", "canned-responses", "forms"] as const;
+const VALID_TABS = ["users", "agents", "roles", "webhook", "canned-responses", "forms"] as const;
 type SettingsTab = (typeof VALID_TABS)[number];
 const STORAGE_KEY = "tta_settings_active_tab";
 
@@ -89,6 +90,12 @@ function SettingsContent() {
                 <span>Users</span>
               </Flex>
             </Tabs.Trigger>
+            <Tabs.Trigger value="agents">
+              <Flex align="center" gap="2">
+                <Headphones size={15} />
+                <span>Agents</span>
+              </Flex>
+            </Tabs.Trigger>
             <Tabs.Trigger value="roles">
               <Flex align="center" gap="2">
                 <ShieldCheck size={15} />
@@ -118,6 +125,9 @@ function SettingsContent() {
           <Box pt="4">
             <Tabs.Content value="users">
               <UsersTab />
+            </Tabs.Content>
+            <Tabs.Content value="agents">
+              <AgentsTab />
             </Tabs.Content>
             <Tabs.Content value="roles">
               <RolesTab />
