@@ -1,0 +1,124 @@
+"use server";
+
+import { getSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/access";
+import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/rbac/constants";
+import { workOrderService } from "./services/work-order.service";
+import type { HomeDepartment, HomePicItem } from "@/integrations/home/types";
+import type { EscalateTicketInput, WorkOrderDTO } from "./types";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+
+export interface ActionResponse<T = unknown> {
+  success: boolean;
+  message?: string;
+  data?: T;
+  errors?: Record<string, string[]>;
+}
+
+const escalateSchema = z.object({
+  ticketId: z.string().min(1, "Ticket ID tidak boleh kosong"),
+  department: z.enum(["PRODUKSI", "MARKETING", "AUDIT"]),
+  picId: z.string().min(1, "PIC wajib dipilih"),
+  picName: z.string().min(1, "Nama PIC tidak boleh kosong"),
+  picEmail: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export async function fetchDepartmentPicsAction(
+  department: HomeDepartment
+): Promise<ActionResponse<HomePicItem[]>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Silakan masuk kembali." };
+  }
+
+  try {
+    const pics = await workOrderService.getDepartmentPics(department);
+    return { success: true, data: pics };
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Gagal memuat daftar PIC dari HOME.",
+    };
+  }
+}
+
+export async function escalateTicketToHomeAction(
+  input: EscalateTicketInput
+): Promise<ActionResponse<WorkOrderDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Silakan masuk kembali." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.WORK_ORDERS_MANAGE);
+  if (!allowed) {
+    return {
+      success: false,
+      message: "Akses ditolak. Anda tidak memiliki izin untuk mengeskalasikan tiket ke HOME.",
+    };
+  }
+
+  const parsed = escalateSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "Data eskalasi tidak valid.",
+      errors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { id: true, name: true, email: true },
+    });
+
+    const result = await workOrderService.escalateTicket(parsed.data, {
+      id: session.userId,
+      name: user?.name || session.username,
+      email: user?.email || "",
+    });
+
+    if (result.success && result.workOrder) {
+      revalidatePath("/tickets");
+      return {
+        success: true,
+        message: result.message || `Eskalasi ke HOME berhasil (${result.homeWoId}).`,
+        data: result.workOrder,
+      };
+    }
+
+    return {
+      success: false,
+      message: result.message || "Gagal mengirimkan eskalasi ke HOME.",
+      data: result.workOrder,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Terjadi kesalahan saat memproses eskalasi.",
+    };
+  }
+}
+
+export async function getWorkOrderDetailsAction(
+  ticketId: string
+): Promise<ActionResponse<WorkOrderDTO | null>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized." };
+  }
+
+  try {
+    const data = await workOrderService.getWorkOrderByTicketId(ticketId);
+    return { success: true, data };
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Gagal memuat detail Work Order.",
+    };
+  }
+}

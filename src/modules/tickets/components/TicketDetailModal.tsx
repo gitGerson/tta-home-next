@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Flex,
   Box,
@@ -25,6 +25,8 @@ import {
   ExternalLink,
   Send,
   Loader2,
+  Building2,
+  CheckCircle2,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
@@ -33,6 +35,9 @@ import {
   updateTicketPriorityAction,
   addTicketNoteAction,
 } from "../actions";
+import { EscalateToHomeModal } from "@/modules/work-orders/components/EscalateToHomeModal";
+import { getWorkOrderDetailsAction } from "@/modules/work-orders/actions";
+import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketStatusType, TicketPriorityType } from "../types";
 
 interface TicketDetailModalProps {
@@ -97,6 +102,8 @@ export function TicketDetailModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] = useState<TicketStatusType | null>(null);
   const [pendingPriority, setPendingPriority] = useState<TicketPriorityType | null>(null);
+  const [isEscalateModalOpen, setIsEscalateModalOpen] = useState(false);
+  const [workOrder, setWorkOrder] = useState<WorkOrderDTO | null>(null);
 
   // Sync state with incoming prop
   const [prevTicket, setPrevTicket] = useState(ticket);
@@ -105,6 +112,33 @@ export function TicketDetailModal({
     setCurrentTicket(ticket);
     setErrorMessage(null);
   }
+
+  // Fetch Work Order detail if applicable
+  useEffect(() => {
+    if (!currentTicket?.id) {
+      setWorkOrder(null);
+      return;
+    }
+
+    let isMounted = true;
+    getWorkOrderDetailsAction(currentTicket.id)
+      .then((res) => {
+        if (isMounted) {
+          if (res.success && res.data) {
+            setWorkOrder(res.data);
+          } else {
+            setWorkOrder(null);
+          }
+        }
+      })
+      .catch(() => {
+        if (isMounted) setWorkOrder(null);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentTicket?.id, currentTicket?.status]);
 
   if (!currentTicket) return null;
 
@@ -255,13 +289,36 @@ export function TicketDetailModal({
                   color={nextFlow.buttonColor}
                   className="cursor-pointer font-medium text-xs ml-1 shadow-2xs"
                   disabled={isUpdatingStatus}
-                  onClick={() => setPendingStatus(nextFlow.nextStatus)}
+                  onClick={() => {
+                    if (nextFlow.nextStatus === "ESCALATED") {
+                      setIsEscalateModalOpen(true);
+                    } else {
+                      setPendingStatus(nextFlow.nextStatus);
+                    }
+                  }}
                 >
                   <ArrowRight size={12} className="mr-1" />
                   {nextFlow.label}
                 </Button>
               );
             })()}
+
+            {/* Manual Escalate Button if ticket not yet escalated or closed */}
+            {currentTicket.status !== "RESOLVED" &&
+              currentTicket.status !== "CLOSED" &&
+              currentTicket.status !== "ESCALATED" &&
+              currentTicket.status !== "IN_PROGRESS" && (
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="purple"
+                  className="cursor-pointer font-medium text-xs ml-1"
+                  onClick={() => setIsEscalateModalOpen(true)}
+                >
+                  <Building2 size={12} className="mr-1" />
+                  Escalate to HOME
+                </Button>
+              )}
           </Flex>
 
           <Flex align="center" gap="2">
@@ -376,6 +433,129 @@ export function TicketDetailModal({
             </Flex>
           </Box>
         </div>
+
+        {/* HOME Work Order Escalation Details */}
+        {workOrder && (
+          <Box className="p-3.5 bg-purple-50/60 border border-purple-200/90 rounded-lg space-y-3">
+            <Flex justify="between" align="center" wrap="wrap" gap="2">
+              <Flex align="center" gap="2">
+                <Building2 size={18} className="text-purple-700" />
+                <Box>
+                  <Flex align="center" gap="2">
+                    <Text size="2" weight="bold" className="text-purple-950 font-mono">
+                      {workOrder.homeWoId ? `HOME WO #${workOrder.homeWoId}` : "Eskalasi HOME"}
+                    </Text>
+                    <Badge
+                      size="1"
+                      variant="solid"
+                      color={
+                        workOrder.status === "RESOLVED"
+                          ? "green"
+                          : workOrder.status === "FAILED" || workOrder.status === "REJECTED"
+                          ? "red"
+                          : workOrder.status === "IN_PROGRESS"
+                          ? "amber"
+                          : "purple"
+                      }
+                    >
+                      {workOrder.status === "RESOLVED"
+                        ? "Selesai (Resolved)"
+                        : workOrder.status === "FAILED"
+                        ? "Gagal Kirim"
+                        : workOrder.status === "REJECTED"
+                        ? "Ditolak HOME"
+                        : workOrder.status === "IN_PROGRESS"
+                        ? "Investigasi Berjalan"
+                        : "Terkirim ke HOME"}
+                    </Badge>
+                  </Flex>
+                  <Text size="1" className="text-purple-800/80">
+                    Departemen Tujuan: <strong>{workOrder.department}</strong>
+                  </Text>
+                </Box>
+              </Flex>
+
+              {workOrder.status === "FAILED" && (
+                <Button
+                  size="1"
+                  color="purple"
+                  variant="surface"
+                  className="cursor-pointer text-xs"
+                  onClick={() => setIsEscalateModalOpen(true)}
+                >
+                  Coba Lagi Eskalasi (Retry)
+                </Button>
+              )}
+            </Flex>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <Box className="p-2 bg-white/80 border border-purple-100 rounded-md">
+                <Text size="1" className="text-purple-700 font-semibold block uppercase tracking-wider text-[10px]">
+                  Assigned HOME PIC
+                </Text>
+                <Text size="2" weight="medium" className="text-neutral-900">
+                  {workOrder.picName}
+                </Text>
+                {workOrder.picEmail && (
+                  <Text size="1" className="text-neutral-500 text-[11px]">
+                    {workOrder.picEmail}
+                  </Text>
+                )}
+              </Box>
+
+              <Box className="p-2 bg-white/80 border border-purple-100 rounded-md">
+                <Text size="1" className="text-purple-700 font-semibold block uppercase tracking-wider text-[10px]">
+                  Originating CRM Agent
+                </Text>
+                <Text size="2" weight="medium" className="text-neutral-900">
+                  {workOrder.escalatedByName}
+                </Text>
+                <Text size="1" className="text-neutral-500 text-[11px]">
+                  {new Date(workOrder.escalatedAt).toLocaleString("id-ID", {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </Text>
+              </Box>
+            </div>
+
+            {workOrder.notes && (
+              <Box className="p-2 bg-white/70 border border-purple-100 rounded-md text-xs">
+                <Text size="1" className="text-purple-700 font-semibold block uppercase tracking-wider text-[10px] mb-0.5">
+                  Catatan Eskalasi Agen
+                </Text>
+                <Text size="2" className="text-neutral-800 whitespace-pre-wrap">
+                  {workOrder.notes}
+                </Text>
+              </Box>
+            )}
+
+            {workOrder.resolutionNotes && (
+              <Box className="p-2 bg-emerald-50 border border-emerald-200 rounded-md text-xs">
+                <Flex align="center" gap="1.5" className="mb-0.5">
+                  <CheckCircle2 size={13} className="text-emerald-700" />
+                  <Text size="1" className="text-emerald-800 font-semibold uppercase tracking-wider text-[10px]">
+                    Hasil Investigasi / Resolusi HOME
+                  </Text>
+                </Flex>
+                <Text size="2" className="text-emerald-950 font-medium whitespace-pre-wrap">
+                  {workOrder.resolutionNotes}
+                </Text>
+              </Box>
+            )}
+
+            {workOrder.lastError && (
+              <Callout.Root color="red" size="1">
+                <Callout.Icon>
+                  <AlertCircle size={13} />
+                </Callout.Icon>
+                <Callout.Text>
+                  Gagal transmisi: {workOrder.lastError}
+                </Callout.Text>
+              </Callout.Root>
+            )}
+          </Box>
+        )}
 
         {/* Submitted Form Responses Breakdown */}
         <Box className="p-3.5 bg-neutral-50/70 border border-neutral-200 rounded-lg space-y-2.5">
@@ -583,6 +763,23 @@ export function TicketDetailModal({
           }
         }}
       />
+      {/* Escalate to HOME Modal */}
+      {currentTicket && (
+        <EscalateToHomeModal
+          open={isEscalateModalOpen}
+          onOpenChange={setIsEscalateModalOpen}
+          ticket={currentTicket}
+          onSuccess={(newWo) => {
+            setWorkOrder(newWo);
+            const updated = {
+              ...currentTicket,
+              status: "ESCALATED" as TicketStatusType,
+            };
+            setCurrentTicket(updated);
+            onTicketUpdated?.(updated);
+          }}
+        />
+      )}
     </AppDialog>
   );
 }

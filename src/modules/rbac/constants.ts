@@ -43,6 +43,10 @@ export const PERMISSIONS = {
   AGENTS_READ: "agents.read",
   AGENTS_MANAGE: "agents.manage",
   OFFICE_HOURS_MANAGE: "office_hours.manage",
+
+  // HOME Work Orders Integration
+  WORK_ORDERS_READ: "work_orders.read",
+  WORK_ORDERS_MANAGE: "work_orders.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -148,6 +152,16 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.OFFICE_HOURS_MANAGE,
     description: "Manage general office hours and outside hours auto-response settings",
+  },
+
+  // HOME Work Orders
+  {
+    name: PERMISSIONS.WORK_ORDERS_READ,
+    description: "View HOME work orders and escalation status",
+  },
+  {
+    name: PERMISSIONS.WORK_ORDERS_MANAGE,
+    description: "Escalate tickets and retry work orders to HOME system",
   },
 ];
 

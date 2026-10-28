@@ -155,6 +155,7 @@ model User {
   userRoles        UserRole[]
   assignedSessions ConversationSession[]
   assignedTickets  Ticket[]              @relation("TicketAssignee")
+  escalatedWorkOrders WorkOrder[]        @relation("WorkOrderEscalator")
   createdFlows     ChatbotFlow[]         @relation("FlowCreator")
   releasedSnapshots ChatbotFlowSnapshot[] @relation("SnapshotReleaser")
   createdAt        DateTime              @default(now()) @map("created_at")
@@ -366,12 +367,43 @@ model Ticket {
   assignedAgent   User?                @relation("TicketAssignee", fields: [assignedAgentId], references: [id], onDelete: SetNull)
   attachments     TicketAttachment[]
   activities      TicketActivity[]
+  workOrder       WorkOrder?
 
   @@index([customerId])
   @@index([sessionId])
   @@index([status, category])
   @@index([assignedAgentId])
   @@map("tickets")
+}
+
+model WorkOrder {
+  id              String        @id @default(cuid())
+  ticketId        String        @unique @map("ticket_id")
+  homeWoId        String?       @map("home_wo_id") @db.VarChar(120) // ID returned by HOME e.g. "WO-2026-1028-001"
+  department      String        @db.VarChar(50) // "PRODUKSI" | "MARKETING" | "AUDIT"
+  picId           String        @map("pic_id") @db.VarChar(100)
+  picName         String        @map("pic_name") @db.VarChar(150)
+  picEmail        String?       @map("pic_email") @db.VarChar(150)
+  status          String        @default("SUBMITTED") @db.VarChar(50) // "SUBMITTED" | "IN_PROGRESS" | "RESOLVED" | "REJECTED" | "FAILED"
+  notes           String?       @db.Text
+  resolutionNotes String?       @map("resolution_notes") @db.Text
+  escalatedById   Int           @map("escalated_by_id")
+  payload         Json?         // Snapshot of request sent to HOME
+  homeResponse    Json?         @map("home_response") // Raw response from HOME
+  retryCount      Int           @default(0) @map("retry_count")
+  lastError       String?       @map("last_error") @db.Text
+  escalatedAt     DateTime      @default(now()) @map("escalated_at")
+  syncedAt        DateTime?     @map("synced_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  ticket          Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  escalatedBy     User          @relation("WorkOrderEscalator", fields: [escalatedById], references: [id])
+
+  @@index([homeWoId])
+  @@index([status])
+  @@index([department])
+  @@map("work_orders")
 }
 
 model TicketAttachment {
