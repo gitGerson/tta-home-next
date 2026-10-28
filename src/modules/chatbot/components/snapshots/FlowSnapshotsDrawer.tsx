@@ -69,7 +69,7 @@ export function FlowSnapshotsDrawer({
         setErrorMessage(res.message || "Failed to rollback to selected snapshot.");
       }
     } catch {
-      setErrorMessage("Failed to rollback flow snapshot.");
+      setErrorMessage("Failed to rollback conversation snapshot.");
     } finally {
       setIsRollingBack(false);
     }
@@ -88,7 +88,7 @@ export function FlowSnapshotsDrawer({
             </div>
             <div>
               <div className="text-xs font-bold text-neutral-900 leading-tight">
-                Release Snapshots & History
+                Conversation Snapshots & History
               </div>
               <div className="text-[10px] text-neutral-500">
                 Immutable snapshots saved upon every release
@@ -125,7 +125,7 @@ export function FlowSnapshotsDrawer({
               <Clock size={28} className="mx-auto text-neutral-300" />
               <div className="text-xs font-semibold text-neutral-700">No releases yet</div>
               <div className="text-[11px] text-neutral-400">
-                When you click &quot;Release Flow&quot;, an immutable snapshot will be created here for instant rollback.
+                When you click &quot;Release Conversation&quot;, an immutable snapshot will be created here for instant rollback.
               </div>
             </div>
           ) : (
@@ -219,8 +219,8 @@ export function FlowSnapshotsDrawer({
             ? `Rollback to Version ${confirmRollbackSnapshot.version}?`
             : "Confirm Rollback"
         }
-        description={`This will restore the flow graph directly from Snapshot v${confirmRollbackSnapshot?.version} (${confirmRollbackSnapshot?.graphData?.nodes?.length || 0} nodes). Any current canvas state will be replaced.`}
-        confirmLabel="Yes, Rollback Flow"
+        description={`This will restore the conversation graph directly from Snapshot v${confirmRollbackSnapshot?.version} (${confirmRollbackSnapshot?.graphData?.nodes?.length || 0} nodes). Any current canvas state will be replaced.`}
+        confirmLabel="Yes, Rollback Conversation"
         cancelLabel="Cancel"
         color="amber"
         busy={isRollingBack}

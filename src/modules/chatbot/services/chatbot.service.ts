@@ -250,6 +250,58 @@ export const chatbotService = {
     return dto;
   },
 
+  async activate(id: string): Promise<ChatbotFlowDTO> {
+    const target = await chatbotRepository.findById(id);
+    if (!target) throw new Error("Conversation not found");
+
+    const graphData = target.graphData as unknown as FlowGraphData;
+    const validation = validateChatbotGraph(graphData);
+    if (!validation.isValid) {
+      const firstError = validation.errors[0]?.message || "Graph validation failed.";
+      throw new Error(`Cannot activate invalid conversation: ${firstError}`);
+    }
+
+    const updated = await chatbotRepository.activate(id);
+    const dto = mapFlowDTO(updated);
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: "chatbot:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: `chatbot:flow:${id}`,
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
+  },
+
+  async deactivate(id: string): Promise<ChatbotFlowDTO> {
+    const updated = await chatbotRepository.deactivate(id);
+    const dto = mapFlowDTO(updated);
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: "chatbot:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: `chatbot:flow:${id}`,
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
+  },
+
   async delete(id: string): Promise<{ id: string }> {
     const deleted = await chatbotRepository.delete(id);
 

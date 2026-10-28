@@ -225,6 +225,41 @@ export const chatbotRepository = {
     });
   },
 
+  async activate(id: string) {
+    return prisma.$transaction(async (tx) => {
+      await tx.chatbotFlow.updateMany({
+        where: { isActive: true },
+        data: { isActive: false },
+      });
+
+      return tx.chatbotFlow.update({
+        where: { id },
+        data: {
+          isActive: true,
+        },
+        include: {
+          createdBy: {
+            select: { id: true, name: true, username: true },
+          },
+        },
+      });
+    });
+  },
+
+  async deactivate(id: string) {
+    return prisma.chatbotFlow.update({
+      where: { id },
+      data: {
+        isActive: false,
+      },
+      include: {
+        createdBy: {
+          select: { id: true, name: true, username: true },
+        },
+      },
+    });
+  },
+
   async delete(id: string) {
     const existing = await prisma.chatbotFlow.findUnique({ where: { id } });
     if (existing?.isActive) {

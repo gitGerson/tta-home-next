@@ -46,10 +46,10 @@ export function ReleaseFlowModal({
           </div>
           <div>
             <div className="text-sm font-bold text-neutral-900 leading-tight">
-              Release Flow to Production
+              Release Conversation to Production
             </div>
             <div className="text-[11px] text-neutral-500">
-              Publish as active customer web-chat chatbot
+              Publish as active customer web-chat conversation
             </div>
           </div>
         </Flex>
@@ -67,7 +67,7 @@ export function ReleaseFlowModal({
             </Badge>
           </div>
           <p className="text-[11px] text-neutral-500">
-            Releasing will take an immutable snapshot for rollback and set this flow as the live chatbot for incoming WhatsApp/Web customers.
+            Releasing will take an immutable snapshot for rollback and set this conversation as the live chatbot for incoming WhatsApp/Web customers.
           </p>
         </div>
 

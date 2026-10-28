@@ -203,6 +203,60 @@ export async function publishChatbotFlowAction(
   }
 }
 
+export async function activateChatbotFlowAction(
+  id: string
+): Promise<ChatbotActionResponse<ChatbotFlowDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Invalid session. Please log in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CHATBOT_PUBLISH);
+  if (!allowed) {
+    return { success: false, message: "Access denied. Missing permission: chatbot.publish" };
+  }
+
+  try {
+    const activated = await chatbotService.activate(id);
+    revalidatePath("/chatbot");
+    return {
+      success: true,
+      data: activated,
+      message: "Conversation activated successfully as live chatbot.",
+    };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to activate conversation." };
+  }
+}
+
+export async function deactivateChatbotFlowAction(
+  id: string
+): Promise<ChatbotActionResponse<ChatbotFlowDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Invalid session. Please log in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CHATBOT_PUBLISH);
+  if (!allowed) {
+    return { success: false, message: "Access denied. Missing permission: chatbot.publish" };
+  }
+
+  try {
+    const deactivated = await chatbotService.deactivate(id);
+    revalidatePath("/chatbot");
+    return {
+      success: true,
+      data: deactivated,
+      message: "Conversation deactivated successfully.",
+    };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to deactivate conversation." };
+  }
+}
+
 export async function listChatbotFlowSnapshotsAction(
   flowId: string
 ): Promise<ChatbotActionResponse<ChatbotFlowSnapshotDTO[]>> {

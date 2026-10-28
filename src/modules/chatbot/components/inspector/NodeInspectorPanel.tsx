@@ -210,7 +210,7 @@ export function NodeInspectorPanel({
               <Lock size={14} className="shrink-0 text-neutral-500" />
               <div>
                 <span className="text-xs font-semibold text-neutral-800 block">Mode Pratinjau</span>
-                <span className="text-[10px] text-neutral-500 block">Klik tombol untuk mengedit flow</span>
+                <span className="text-[10px] text-neutral-500 block">Klik tombol untuk mengedit percakapan</span>
               </div>
             </div>
             {onEnableEditing && (
@@ -222,7 +222,7 @@ export function NodeInspectorPanel({
                 onClick={onEnableEditing}
               >
                 <Pencil size={11} className="mr-1" />
-                Edit Flow
+                Edit Conversation
               </Button>
             )}
           </div>

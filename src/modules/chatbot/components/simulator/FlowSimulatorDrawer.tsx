@@ -45,7 +45,7 @@ export function FlowSimulatorDrawer({
         {
           id: nextId("m_err"),
           sender: "SYSTEM",
-          text: "No Start node found in flow graph.",
+          text: "No Start node found in conversation graph.",
         },
       ]);
       return;
@@ -57,7 +57,7 @@ export function FlowSimulatorDrawer({
         {
           id: nextId("m_start_unconnected"),
           sender: "SYSTEM",
-          text: "Flow started. Start node is not connected to any step.",
+          text: "Conversation started. Start node is not connected to any step.",
         },
       ]);
       return;
@@ -192,7 +192,7 @@ export function FlowSimulatorDrawer({
             <Bot size={14} />
           </div>
           <div>
-            <div className="text-xs font-bold text-neutral-900">Flow Simulator</div>
+            <div className="text-xs font-bold text-neutral-900">Conversation Simulator</div>
             <div className="text-[10px] text-neutral-500">Interactive Preview</div>
           </div>
         </div>
@@ -284,7 +284,7 @@ export function FlowSimulatorDrawer({
       {/* Simulator Footer */}
       <div className="p-3 border-t border-neutral-200 bg-white text-center">
         <span className="text-[10px] text-neutral-400">
-          Click buttons or options above to traverse the flow graph.
+          Click buttons or options above to traverse the conversation graph.
         </span>
       </div>
     </div>

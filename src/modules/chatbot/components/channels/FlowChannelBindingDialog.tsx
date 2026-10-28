@@ -143,7 +143,7 @@ export function FlowChannelBindingDialog({
                 Bind WhatsApp Channels
               </div>
               <div className="text-[11px] text-neutral-500 truncate max-w-sm">
-                Assign flow to specific WhatsApp integration channels
+                Assign conversation to specific WhatsApp integration channels
               </div>
             </div>
           </Flex>
@@ -202,7 +202,7 @@ export function FlowChannelBindingDialog({
             </div>
             <p className="text-[11px] text-neutral-500 leading-relaxed">
               Select one or more whitelisted WhatsApp channels to bind exclusively with this conversational journey.
-              Each channel connects customers directly to this flow.
+              Each channel connects customers directly to this conversation.
             </p>
           </div>
 
@@ -297,7 +297,7 @@ export function FlowChannelBindingDialog({
 
                             {isBoundToThisFlow && !isBoundToAnotherFlow && (
                               <Badge size="1" color="jade" variant="soft" className="text-[10px]">
-                                Current Flow
+                                Current Conversation
                               </Badge>
                             )}
                           </div>
@@ -321,10 +321,10 @@ export function FlowChannelBindingDialog({
         open={isConfirmReassignOpen}
         onOpenChange={setIsConfirmReassignOpen}
         title="Confirm Channel Reassignment"
-        description={`The following WhatsApp channel(s) are currently bound to other flows:
+        description={`The following WhatsApp channel(s) are currently bound to other conversations:
 ${reassignConflicts.map((c) => `• ${c.alias} (${c.channelId}) → currently bound to "${c.boundToFlow?.flowName}"`).join("\n")}
 
-Reassigning will detach them from their previous flows and bind them exclusively to "${flowName}". Do you wish to proceed?`}
+Reassigning will detach them from their previous conversations and bind them exclusively to "${flowName}". Do you wish to proceed?`}
         confirmLabel="Reassign & Save"
         cancelLabel="Cancel"
         color="jade"

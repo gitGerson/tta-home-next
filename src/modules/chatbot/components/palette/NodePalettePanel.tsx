@@ -1,6 +1,6 @@
 "use client";
 
-import { Flex, Button, Badge } from "@radix-ui/themes";
+import { Flex, Button, Badge, IconButton, Tooltip } from "@radix-ui/themes";
 import { Plus, CheckCircle2, AlertTriangle, Workflow } from "lucide-react";
 import type { FlowStatusType, GraphValidationResult } from "../../types";
 
@@ -36,24 +36,27 @@ export function NodePalettePanel({
         <div className="flex items-center gap-1.5">
           <Workflow size={14} className="text-emerald-700" />
           <span className="text-xs font-bold text-neutral-800 uppercase tracking-wide">
-            Chatbot Flows
+            Conversations
           </span>
         </div>
-        <Button
-          size="1"
-          variant="soft"
-          color="jade"
-          className="cursor-pointer text-[11px] h-6 px-2"
-          onClick={onCreateFlow}
-        >
-          <Plus size={11} className="mr-1" /> New Flow
-        </Button>
+        <Tooltip content="New Conversation">
+          <IconButton
+            size="1"
+            variant="soft"
+            color="jade"
+            className="cursor-pointer"
+            onClick={onCreateFlow}
+            aria-label="New Conversation"
+          >
+            <Plus size={13} />
+          </IconButton>
+        </Tooltip>
       </div>
 
       {/* Flows list (takes main scrollable height) */}
       <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
         <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider px-1 mb-1">
-          Available Flows ({flows.length})
+          Available Conversations ({flows.length})
         </div>
 
         {flows.map((f) => {

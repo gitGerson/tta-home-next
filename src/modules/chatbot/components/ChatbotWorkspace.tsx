@@ -17,10 +17,12 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-import { Flex, Button, Badge, Separator } from "@radix-ui/themes";
+import { Flex, Button, Badge, Separator, IconButton, Tooltip } from "@radix-ui/themes";
 import {
   Send,
   Play,
+  Pause,
+  TestTubeDiagonal,
   CheckCircle2,
   AlertTriangle,
   History,
@@ -47,6 +49,7 @@ import { FlowSnapshotsDrawer } from "./snapshots/FlowSnapshotsDrawer";
 import { ReleaseFlowModal } from "./snapshots/ReleaseFlowModal";
 import { FlowChannelBindingDialog } from "./channels/FlowChannelBindingDialog";
 import { ReuseBotResponseDialog } from "./canvas/dialogs/ReuseBotResponseDialog";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { realtimeClient } from "@/realtime/client";
 import {
@@ -54,6 +57,8 @@ import {
   createChatbotFlowAction,
   updateChatbotFlowGraphAction,
   publishChatbotFlowAction,
+  activateChatbotFlowAction,
+  deactivateChatbotFlowAction,
 } from "../actions";
 import type {
   ChatbotFlowDTO,
@@ -83,6 +88,10 @@ export function ChatbotWorkspace() {
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [isDeactivateConfirmOpen, setIsDeactivateConfirmOpen] = useState(false);
+  const [isDeactivating, setIsDeactivating] = useState(false);
+  const [isActivateConfirmOpen, setIsActivateConfirmOpen] = useState(false);
+  const [isActivating, setIsActivating] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
   const [isWsConnected, setIsWsConnected] = useState(false);
@@ -149,7 +158,7 @@ export function ChatbotWorkspace() {
         setEdges(active.graphData.edges || []);
       }
     } catch {
-      showFeedback("Failed to load chatbot flows.", "error");
+      showFeedback("Failed to load conversations.", "error");
     }
   }, []);
 
@@ -272,7 +281,7 @@ export function ChatbotWorkspace() {
           setFlows((prev) =>
             prev.map((f) => (f.id === published.id ? published : f))
           );
-          showFeedback(`This flow was released as Version ${published.version - 1} with snapshot.`);
+          showFeedback(`This conversation was released as Version ${published.version - 1} with snapshot.`);
         }
       }
     );
@@ -309,7 +318,7 @@ export function ChatbotWorkspace() {
 
   // Create new flow
   const handleCreateFlow = async () => {
-    const name = `Custom Flow #${flows.length + 1}`;
+    const name = `Custom Conversation #${flows.length + 1}`;
     try {
       const res = await createChatbotFlowAction({ name });
       if (res.success && res.data) {
@@ -319,10 +328,10 @@ export function ChatbotWorkspace() {
         setEdges(res.data.graphData.edges || []);
         setSelectedNodeId(null);
         setIsEditing(true); // Newly created flow opens directly in Edit Mode
-        showFeedback(`Created new flow "${name}". Edit mode enabled.`);
+        showFeedback(`Created new conversation "${name}". Edit mode enabled.`);
       }
     } catch {
-      showFeedback("Failed to create flow.", "error");
+      showFeedback("Failed to create conversation.", "error");
     }
   };
 
@@ -615,15 +624,55 @@ export function ChatbotWorkspace() {
       const res = await publishChatbotFlowAction(activeFlow.id, notes);
       if (res.success && res.data) {
         await loadFlows();
-        showFeedback(res.message || `Flow released successfully as Version ${res.data.flow.version - 1}!`);
+        showFeedback(res.message || `Conversation released successfully as Version ${res.data.flow.version - 1}!`);
       } else {
-        showFeedback(res.message || "Failed to release flow.", "error");
+        showFeedback(res.message || "Failed to release conversation.", "error");
       }
     } catch (error) {
       const err = error as Error;
-      showFeedback(err.message || "Failed to release flow.", "error");
+      showFeedback(err.message || "Failed to release conversation.", "error");
     } finally {
       setIsReleasing(false);
+    }
+  };
+
+  const handleExecuteDeactivate = async () => {
+    if (!activeFlow) return;
+    setIsDeactivating(true);
+    try {
+      const res = await deactivateChatbotFlowAction(activeFlow.id);
+      if (res.success && res.data) {
+        await loadFlows();
+        setIsDeactivateConfirmOpen(false);
+        showFeedback("Conversation deactivated. Bot is now offline for incoming chats.");
+      } else {
+        showFeedback(res.message || "Failed to deactivate conversation.", "error");
+      }
+    } catch (error) {
+      const err = error as Error;
+      showFeedback(err.message || "Failed to deactivate conversation.", "error");
+    } finally {
+      setIsDeactivating(false);
+    }
+  };
+
+  const handleExecuteActivate = async () => {
+    if (!activeFlow) return;
+    setIsActivating(true);
+    try {
+      const res = await activateChatbotFlowAction(activeFlow.id);
+      if (res.success && res.data) {
+        await loadFlows();
+        setIsActivateConfirmOpen(false);
+        showFeedback("Conversation activated. Bot is now live for incoming chats.");
+      } else {
+        showFeedback(res.message || "Failed to activate conversation.", "error");
+      }
+    } catch (error) {
+      const err = error as Error;
+      showFeedback(err.message || "Failed to activate conversation.", "error");
+    } finally {
+      setIsActivating(false);
     }
   };
 
@@ -633,7 +682,7 @@ export function ChatbotWorkspace() {
     setFlows((prev) =>
       prev.map((f) => (f.id === restoredFlow.id ? restoredFlow : f))
     );
-    showFeedback("Successfully rolled back flow to snapshot.");
+    showFeedback("Successfully rolled back conversation to snapshot.");
   };
 
   const selectedNode = useMemo(() => {
@@ -666,17 +715,20 @@ export function ChatbotWorkspace() {
           {/* Left: Flow Title & Flow Properties */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="font-bold text-sm text-neutral-900 truncate max-w-[240px] lg:max-w-[320px]" title={activeFlow?.name}>
-              {activeFlow ? activeFlow.name : "Chatbot Visual Flow Builder"}
+              {activeFlow ? activeFlow.name : "Conversation Builder"}
             </span>
 
             {activeFlow && (
               <>
                 {/* Unified Status Badge with live WS dot */}
-                <Badge
-                  size="2"
-                  color={activeFlow.isActive ? "green" : activeFlow.status === "PUBLISHED" ? "blue" : "gray"}
-                  variant="surface"
-                  className="flex items-center gap-1.5 h-7 px-2 font-medium"
+                <div
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border shadow-2xs ${
+                    activeFlow.isActive
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : activeFlow.status === "PUBLISHED"
+                      ? "bg-blue-50 border-blue-200 text-blue-800"
+                      : "bg-white border-neutral-200 text-neutral-700"
+                  }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
@@ -694,42 +746,55 @@ export function ChatbotWorkspace() {
                       ? "Published"
                       : "Draft"}
                   </span>
-                </Badge>
+                </div>
 
                 <Separator orientation="vertical" className="h-4 bg-neutral-200" />
 
+                {/* Flow Version Badge */}
+                <div className="h-8 px-2.5 inline-flex items-center justify-center font-mono font-semibold text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs">
+                  v{activeFlow.version}
+                </div>
+
                 {/* History & Snapshots Button */}
-                <Button
-                  size="2"
-                  variant="surface"
-                  color="gray"
-                  className="cursor-pointer font-mono font-medium text-xs flex items-center gap-1.5 h-8 px-2.5 shadow-2xs hover:bg-neutral-100"
-                  onClick={() => setIsSnapshotsOpen(true)}
-                  title="View release snapshots and rollback"
-                >
-                  <History size={13} className="text-neutral-500" />
-                  <span>v{activeFlow.version}</span>
-                </Button>
+                <Tooltip content="Snapshots & History">
+                  <button
+                    type="button"
+                    onClick={() => setIsSnapshotsOpen(true)}
+                    className="h-8 w-8 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                    aria-label="Snapshots & History"
+                  >
+                    <History size={14} className="text-neutral-600" />
+                  </button>
+                </Tooltip>
 
                 {/* WhatsApp Channels Binding Button */}
-                <Button
-                  size="2"
-                  variant="surface"
-                  color={(activeFlow.channelIds?.length || 0) > 0 ? "jade" : "gray"}
-                  className="cursor-pointer font-medium text-xs flex items-center gap-1.5 h-8 px-2.5 shadow-2xs"
-                  onClick={() => setIsChannelModalOpen(true)}
-                  title="Bind WhatsApp Channels to this flow"
+                <Tooltip
+                  content={
+                    (activeFlow.channelIds?.length || 0) > 0
+                      ? `WhatsApp Channels: ${activeFlow.channelIds.length} bound`
+                      : "Bind WhatsApp Channels (Unbound)"
+                  }
                 >
-                  <MessageSquare
-                    size={13}
-                    className={(activeFlow.channelIds?.length || 0) > 0 ? "text-emerald-700" : "text-neutral-500"}
-                  />
-                  <span>
-                    {(activeFlow.channelIds?.length || 0) > 0
-                      ? `${activeFlow.channelIds.length} Channel(s)`
-                      : "Unbound"}
-                  </span>
-                </Button>
+                  <button
+                    type="button"
+                    onClick={() => setIsChannelModalOpen(true)}
+                    className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs ${
+                      (activeFlow.channelIds?.length || 0) > 0
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        : "border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700"
+                    }`}
+                    aria-label="WhatsApp Channels"
+                  >
+                    <MessageSquare
+                      size={14}
+                      className={
+                        (activeFlow.channelIds?.length || 0) > 0
+                          ? "text-emerald-700"
+                          : "text-neutral-500"
+                      }
+                    />
+                  </button>
+                </Tooltip>
               </>
             )}
           </div>
@@ -738,24 +803,24 @@ export function ChatbotWorkspace() {
           <div className="flex items-center gap-2">
             {/* View / Edit Mode Indicator */}
             {!isEditing ? (
-              <Badge
-                size="2"
-                color="gray"
-                variant="surface"
-                className="hidden md:flex items-center gap-1.5 h-8 px-2.5 font-medium text-neutral-600 bg-neutral-50 border-neutral-200"
+              <button
+                type="button"
+                onClick={handleEnterEditMode}
+                className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 cursor-pointer transition-colors shadow-2xs"
+                title="Click to enter Edit Mode"
               >
-                <Eye size={12} className="text-neutral-500" />
+                <Eye size={13} className="text-neutral-500" />
                 <span>View Mode</span>
-              </Badge>
+              </button>
             ) : (
               <>
-                <div className="hidden md:flex items-center gap-1.5 px-2.5 h-8 bg-amber-50/70 border border-amber-200/80 rounded-lg text-[11px] font-medium text-amber-900">
+                <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 shadow-2xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                   <span>Editing Mode</span>
                 </div>
 
                 {/* Auto-save Status Indicator (Only relevant in edit mode) */}
-                <div className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 bg-neutral-50 border border-neutral-200/80 rounded-lg text-[11px] font-medium text-neutral-600">
+                <div className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-600 shadow-2xs">
                   {saveStatus === "saving" ? (
                     <>
                       <Loader2 size={12} className="animate-spin text-neutral-500" />
@@ -777,68 +842,71 @@ export function ChatbotWorkspace() {
             )}
 
             {/* Validation badge */}
-            <div className="hidden sm:flex items-center text-xs">
+            <div className="hidden sm:inline-flex items-center">
               {validation.isValid ? (
-                <span className="inline-flex items-center gap-1 h-8 text-emerald-700 bg-emerald-50/80 border border-emerald-200/90 px-2.5 rounded-lg text-[11px] font-medium">
-                  <CheckCircle2 size={12} /> Graph Valid
-                </span>
+                <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-2xs">
+                  <CheckCircle2 size={13} className="text-emerald-600" />
+                  <span>Graph Valid</span>
+                </div>
               ) : (
-                <span className="inline-flex items-center gap-1 h-8 text-red-700 bg-red-50/80 border border-red-200/90 px-2.5 rounded-lg text-[11px] font-medium">
-                  <AlertTriangle size={12} /> {validation.errors.length} Issue(s)
-                </span>
+                <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-red-200 bg-red-50 text-red-800 shadow-2xs">
+                  <AlertTriangle size={13} className="text-red-600" />
+                  <span>{validation.errors.length} Issue(s)</span>
+                </div>
               )}
             </div>
 
             <Separator orientation="vertical" className="h-4 bg-neutral-200 hidden sm:block mx-1" />
 
             {/* Test Simulator Toggle */}
-            <Button
-              size="2"
-              variant="surface"
-              color="jade"
-              className="cursor-pointer font-medium text-xs flex items-center gap-1.5 h-8 px-3 shadow-2xs"
-              onClick={() => setIsSimulatorOpen(true)}
-            >
-              <Play size={13} className="fill-emerald-800 text-emerald-800" />
-              <span>Test Simulation</span>
-            </Button>
+            <Tooltip content="Test Simulation">
+              <button
+                type="button"
+                onClick={() => setIsSimulatorOpen(true)}
+                className="h-8 w-8 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                aria-label="Test Simulation"
+              >
+                <TestTubeDiagonal size={14} className="text-emerald-700" />
+              </button>
+            </Tooltip>
 
-            {/* Edit / Done Editing Toggle Button */}
-            {!isEditing ? (
-              <Button
-                size="2"
-                variant="solid"
-                color="jade"
-                className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={handleEnterEditMode}
-              >
-                <Pencil size={12} />
-                <span>Edit Flow</span>
-              </Button>
+            {/* Active / Pause Toggle Button */}
+            {activeFlow?.isActive ? (
+              <Tooltip content="Pause / Deactivate Conversation">
+                <button
+                  type="button"
+                  disabled={isDeactivating}
+                  onClick={() => setIsDeactivateConfirmOpen(true)}
+                  className="h-8 w-8 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                  aria-label="Pause Conversation"
+                >
+                  <Pause size={14} className="fill-amber-800 text-amber-800" />
+                </button>
+              </Tooltip>
             ) : (
-              <Button
-                size="2"
-                variant="surface"
-                color="jade"
-                className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs border border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                onClick={handleExitEditMode}
-              >
-                <Check size={13} className="text-emerald-700" />
-                <span>Done Editing</span>
-              </Button>
+              <Tooltip content="Activate Conversation (Set Live)">
+                <button
+                  type="button"
+                  disabled={isActivating || !validation.isValid}
+                  onClick={() => setIsActivateConfirmOpen(true)}
+                  className="h-8 w-8 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label="Activate Conversation"
+                >
+                  <Play size={14} className="fill-emerald-800 text-emerald-800" />
+                </button>
+              </Tooltip>
             )}
 
             {/* Release Flow to Production */}
-            <Button
-              size="2"
-              color="jade"
-              className="cursor-pointer font-semibold text-xs flex items-center gap-1.5 h-8 px-3.5 shadow-2xs"
+            <button
+              type="button"
               disabled={isReleasing || !validation.isValid}
               onClick={() => setIsReleaseModalOpen(true)}
+              className="cursor-pointer font-semibold text-xs inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-2xs transition-colors"
             >
               <Send size={13} />
-              <span>Release Flow</span>
-            </Button>
+              <span>Release</span>
+            </button>
           </div>
         </div>
 
@@ -879,26 +947,32 @@ export function ChatbotWorkspace() {
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
           <div className="flex-1 h-full relative bg-neutral-50">
-            {/* Top-Left Controls: Static + Add Node Button & View Notice */}
+            {/* Top-Left Controls: Static + Add Node Button, Done Editing & View Notice */}
             <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none">
               {isEditing ? (
-                <div className="relative" ref={staticMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsStaticAddOpen((prev) => !prev)}
-                    className={`flex items-center gap-1.5 h-8 px-3 rounded-xl font-semibold text-xs transition-all duration-150 shadow-sm cursor-pointer ${
-                      isStaticAddOpen
-                        ? "bg-emerald-700 text-white ring-2 ring-emerald-500/40"
-                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                    }`}
-                    title="Add Node to Canvas"
-                  >
-                    <Plus size={14} className={`stroke-[2.5] transition-transform duration-150 ${isStaticAddOpen ? "rotate-45" : ""}`} />
-                    <span>Add Node</span>
-                  </button>
+                <div className="flex items-center gap-1.5 p-1 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs">
+                  {/* Static + Add Node Button */}
+                  <div className="relative" ref={staticMenuRef}>
+                    <Tooltip content="Add Step to Canvas">
+                      <button
+                        type="button"
+                        onClick={() => setIsStaticAddOpen((prev) => !prev)}
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center font-semibold text-xs transition-all duration-150 cursor-pointer ${
+                          isStaticAddOpen
+                            ? "bg-emerald-700 text-white ring-2 ring-emerald-500/40"
+                            : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
+                        }`}
+                        aria-label="Add Node"
+                      >
+                        <Plus
+                          size={16}
+                          className={`stroke-[2.5] transition-transform duration-150 ${isStaticAddOpen ? "rotate-45" : ""}`}
+                        />
+                      </button>
+                    </Tooltip>
 
-                  {/* Add Node Dropdown Popover */}
-                  {isStaticAddOpen && (
+                    {/* Add Node Dropdown Popover */}
+                    {isStaticAddOpen && (
                     <div
                       className="absolute top-full mt-2 left-0 w-56 bg-white rounded-xl shadow-xl border border-neutral-200/90 p-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100"
                       onClick={(e) => e.stopPropagation()}
@@ -1010,7 +1084,20 @@ export function ChatbotWorkspace() {
                     </div>
                   )}
                 </div>
-              ) : (
+
+                {/* Done Editing Button beside Add Node */}
+                <Tooltip content="Done Editing (Exit Edit Mode)">
+                  <button
+                    type="button"
+                    onClick={handleExitEditMode}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-150 cursor-pointer bg-white hover:bg-emerald-50 text-emerald-700 border border-neutral-200 hover:border-emerald-300 shadow-2xs"
+                    aria-label="Done Editing"
+                  >
+                    <Check size={16} className="stroke-[2.5]" />
+                  </button>
+                </Tooltip>
+              </div>
+            ) : (
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs text-xs text-neutral-600">
                   <Eye size={13} className="text-neutral-500" />
                   <span className="font-medium">Mode Pratinjau (Read-Only)</span>
@@ -1135,6 +1222,32 @@ export function ChatbotWorkspace() {
               }}
             />
           )}
+
+          {/* Deactivate Confirmation Dialog */}
+          <ConfirmDialog
+            open={isDeactivateConfirmOpen}
+            onOpenChange={setIsDeactivateConfirmOpen}
+            title="Deactivate Conversation?"
+            description={`This will deactivate "${activeFlow?.name}". Incoming WhatsApp/Web customer chats will no longer be handled by this automated bot journey until re-released.`}
+            confirmLabel="Yes, Deactivate"
+            cancelLabel="Cancel"
+            color="amber"
+            busy={isDeactivating}
+            onConfirm={handleExecuteDeactivate}
+          />
+
+          {/* Activate Confirmation Dialog */}
+          <ConfirmDialog
+            open={isActivateConfirmOpen}
+            onOpenChange={setIsActivateConfirmOpen}
+            title="Activate Conversation?"
+            description={`This will set "${activeFlow?.name}" as the active live chatbot for incoming customer chats.`}
+            confirmLabel="Yes, Activate"
+            cancelLabel="Cancel"
+            color="jade"
+            busy={isActivating}
+            onConfirm={handleExecuteActivate}
+          />
         </div>
       </div>
     </ChatbotFlowContext.Provider>

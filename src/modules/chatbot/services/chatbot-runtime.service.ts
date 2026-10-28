@@ -39,16 +39,13 @@ export const chatbotRuntimeService = {
     const flows: ChatbotFlow[] = await prisma.chatbotFlow.findMany({
       where: {
         status: "PUBLISHED",
+        isActive: true,
       },
-      orderBy: [{ isActive: "desc" }, { version: "desc" }],
+      orderBy: [{ version: "desc" }],
     });
 
     if (flows.length === 0) {
-      // Fallback for development if no flow is marked PUBLISHED yet
-      const draftFlow = await prisma.chatbotFlow.findFirst({
-        orderBy: [{ isActive: "desc" }, { updatedAt: "desc" }],
-      });
-      return draftFlow;
+      return null;
     }
 
     if (channelId) {
@@ -59,8 +56,8 @@ export const chatbotRuntimeService = {
       if (boundFlow) return boundFlow;
     }
 
-    // Default to the active live flow or first published flow
-    return flows.find((f: ChatbotFlow) => f.isActive) || flows[0];
+    // Default to the first active live flow
+    return flows[0] || null;
   },
 
   /**
