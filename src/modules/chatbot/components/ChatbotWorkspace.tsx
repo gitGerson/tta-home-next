@@ -344,40 +344,6 @@ export function ChatbotWorkspace() {
     [edges]
   );
 
-  // Add node from Palette
-  const handleAddNode = (type: FlowNodeType) => {
-    const newId = `node_${type}_${Date.now()}`;
-    const newNode: CustomFlowNode = {
-      id: newId,
-      type,
-      position: {
-        x: 350 + Math.random() * 80,
-        y: 200 + Math.random() * 80,
-      },
-      data: {
-        title:
-          type === "text"
-            ? "Text Message"
-            : type === "button"
-            ? "Button Prompt"
-            : type === "list"
-            ? "List Menu"
-            : "Form Prompt",
-        text: "",
-        buttons: type === "button" ? [{ id: `btn_${Date.now()}`, label: "Choice 1" }] : undefined,
-        listItems: type === "list" ? [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }] : undefined,
-        action: "NONE",
-      },
-    };
-
-    setNodes((prev) => {
-      const updated = [...prev, newNode];
-      queueAutoSave(updated, edgesRef.current);
-      return updated;
-    });
-    setSelectedNodeId(newId);
-  };
-
   // Quick-Add connected child node directly from any node's + button
   const handleAddConnectedChildNode = useCallback(
     (
@@ -673,7 +639,6 @@ export function ChatbotWorkspace() {
               activeFlowId={activeFlowId}
               onSelectFlow={handleSelectFlow}
               onCreateFlow={handleCreateFlow}
-              onAddNode={handleAddNode}
               validation={validation}
               onSelectNodeById={(id) => setSelectedNodeId(id)}
             />
