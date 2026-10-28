@@ -23,7 +23,6 @@ import {
   Play,
   CheckCircle2,
   AlertTriangle,
-  RefreshCw,
   History,
   Loader2,
   MessageSquare,
@@ -52,6 +51,8 @@ import type {
   GraphValidationResult,
 } from "../types";
 
+const CLIENT_TAB_ID = typeof window !== "undefined" ? Math.random().toString(36).substring(2, 9) : "tab";
+
 export function ChatbotWorkspace() {
   const [flows, setFlows] = useState<ChatbotFlowDTO[]>([]);
   const [activeFlowId, setActiveFlowId] = useState<string>("");
@@ -59,7 +60,6 @@ export function ChatbotWorkspace() {
   const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
@@ -69,7 +69,9 @@ export function ChatbotWorkspace() {
   const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
   const [isWsConnected, setIsWsConnected] = useState(false);
-  const [remoteUpdateAvailable, setRemoteUpdateAvailable] = useState<ChatbotFlowDTO | null>(null);
+
+  const clientIdRef = useRef<string>(CLIENT_TAB_ID);
+  const lastLocalOperationIdRef = useRef<string | null>(null);
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -90,7 +92,6 @@ export function ChatbotWorkspace() {
 
   // Load initial flows
   const loadFlows = useCallback(async () => {
-    setIsLoading(true);
     try {
       const res = await listChatbotFlowsAction();
       if (res.success && res.data && res.data.length > 0) {
@@ -102,8 +103,6 @@ export function ChatbotWorkspace() {
       }
     } catch {
       showFeedback("Failed to load chatbot flows.", "error");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
@@ -116,10 +115,13 @@ export function ChatbotWorkspace() {
     async (currentNodes: CustomFlowNode[], currentEdges: Edge[]) => {
       if (!activeFlowId) return;
       setSaveStatus("saving");
+      const operationId = `${clientIdRef.current}-${Date.now()}`;
+      lastLocalOperationIdRef.current = operationId;
       try {
         const res = await updateChatbotFlowGraphAction({
           id: activeFlowId,
           graphData: { nodes: currentNodes, edges: currentEdges },
+          operationId,
         });
         if (res.success && res.data) {
           setSaveStatus("saved");
@@ -197,8 +199,26 @@ export function ChatbotWorkspace() {
       `chatbot:flow:${activeFlowId}`,
       (event) => {
         if (event.type === "chatbot.flow.updated") {
+          // If this update was triggered by our own client mutation, skip to avoid jitter
+          if (event.operationId && event.operationId === lastLocalOperationIdRef.current) {
+            return;
+          }
+
           const updated = event.payload;
-          setRemoteUpdateAvailable(updated);
+          const remoteNodes = (updated.graphData?.nodes || []) as CustomFlowNode[];
+          const remoteEdges = (updated.graphData?.edges || []) as Edge[];
+
+          // Direct sync: update nodes and edges immediately without user needing to click
+          setNodes(remoteNodes);
+          setEdges(remoteEdges);
+          nodesRef.current = remoteNodes;
+          edgesRef.current = remoteEdges;
+
+          setFlows((prev) =>
+            prev.map((f) => (f.id === updated.id ? updated : f))
+          );
+          setSaveStatus("saved");
+          showFeedback("Directly synchronized graph changes from collaborator.");
         } else if (event.type === "chatbot.flow.published") {
           const published = event.payload;
           setFlows((prev) =>
@@ -231,7 +251,6 @@ export function ChatbotWorkspace() {
     setNodes(target.graphData.nodes || []);
     setEdges(target.graphData.edges || []);
     setSelectedNodeId(null);
-    setRemoteUpdateAvailable(null);
     setSaveStatus("saved");
   };
 
@@ -601,41 +620,6 @@ export function ChatbotWorkspace() {
             </Button>
           </Flex>
         </div>
-
-        {/* Remote Collaborator Update Banner */}
-        {remoteUpdateAvailable && (
-          <div className="bg-emerald-700 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md z-30 animate-in fade-in slide-in-from-top-2 duration-150">
-            <div className="flex items-center gap-2">
-              <RefreshCw size={14} className="animate-spin text-emerald-200" />
-              <span>
-                A collaborator updated this flow graph (saved at{" "}
-                {new Date(remoteUpdateAvailable.updatedAt).toLocaleTimeString("id-ID")}).
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="px-2.5 py-1 bg-white text-emerald-900 rounded-md font-bold text-xs hover:bg-emerald-50 cursor-pointer shadow-xs transition-colors"
-                onClick={() => {
-                  setNodes(remoteUpdateAvailable.graphData.nodes || []);
-                  setEdges(remoteUpdateAvailable.graphData.edges || []);
-                  setRemoteUpdateAvailable(null);
-                  showFeedback("Synced latest graph updates from collaborator.");
-                }}
-              >
-                Sync Remote Changes
-              </button>
-              <button
-                type="button"
-                onClick={() => setRemoteUpdateAvailable(null)}
-                className="text-emerald-200 hover:text-white cursor-pointer px-1 text-sm font-bold"
-                title="Dismiss"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Feedback banner */}
         {feedback && (

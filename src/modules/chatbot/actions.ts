@@ -139,6 +139,7 @@ export async function updateChatbotFlowGraphAction(input: {
   graphData: FlowGraphData;
   name?: string;
   description?: string | null;
+  operationId?: string;
 }): Promise<ChatbotActionResponse<ChatbotFlowDTO>> {
   const session = await getSession();
   if (!session) {
@@ -151,11 +152,15 @@ export async function updateChatbotFlowGraphAction(input: {
   }
 
   try {
-    const updated = await chatbotService.updateGraph(input.id, {
-      graphData: input.graphData,
-      name: input.name,
-      description: input.description,
-    });
+    const updated = await chatbotService.updateGraph(
+      input.id,
+      {
+        graphData: input.graphData,
+        name: input.name,
+        description: input.description,
+      },
+      input.operationId
+    );
     revalidatePath("/chatbot");
     return { success: true, data: updated, message: "Draft saved." };
   } catch (error) {

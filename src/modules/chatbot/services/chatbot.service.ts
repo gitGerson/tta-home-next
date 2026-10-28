@@ -132,7 +132,8 @@ export const chatbotService = {
       graphData: FlowGraphData;
       name?: string;
       description?: string | null;
-    }
+    },
+    operationId?: string
   ): Promise<ChatbotFlowDTO> {
     const updated = await chatbotRepository.updateGraph(id, data);
     const dto = mapFlowDTO(updated);
@@ -141,6 +142,7 @@ export const chatbotService = {
       type: "chatbot.flow.updated",
       scope: "chatbot:list",
       entityId: dto.id,
+      operationId,
       payload: dto,
     });
 
@@ -148,6 +150,7 @@ export const chatbotService = {
       type: "chatbot.flow.updated",
       scope: `chatbot:flow:${id}`,
       entityId: dto.id,
+      operationId,
       payload: dto,
     });
 
