@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { chatbotService } from "./services/chatbot.service";
 import type { ChatbotFlowDTO, ChatbotFlowSnapshotDTO, FlowGraphData, GraphValidationResult } from "./types";
+import type { WhitelistedChannelItem } from "@/modules/webhook/types";
 
 export interface ChatbotActionResponse<T = unknown> {
   success: boolean;
@@ -84,6 +85,52 @@ export async function createChatbotFlowAction(input: {
   } catch (error) {
     const err = error as Error;
     return { success: false, message: err.message || "Failed to create flow." };
+  }
+}
+
+export async function updateChatbotFlowChannelsAction(input: {
+  flowId: string;
+  channelIds: string[];
+}): Promise<ChatbotActionResponse<ChatbotFlowDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Invalid session. Please log in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CHATBOT_MANAGE);
+  if (!allowed) {
+    return { success: false, message: "Access denied. Missing permission: chatbot.manage" };
+  }
+
+  try {
+    const updated = await chatbotService.updateChannels(input.flowId, input.channelIds);
+    revalidatePath("/chatbot");
+    return { success: true, data: updated, message: "Flow channel binding updated." };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to update flow channels." };
+  }
+}
+
+export async function getChatbotWhitelistedChannelsAction(): Promise<
+  ChatbotActionResponse<WhitelistedChannelItem[]>
+> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Invalid session. Please log in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CHATBOT_READ);
+  if (!allowed) {
+    return { success: false, message: "Access denied. Missing permission: chatbot.read" };
+  }
+
+  try {
+    const channels = await chatbotService.getWhitelistedChannels();
+    return { success: true, data: channels };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to load channels." };
   }
 }
 

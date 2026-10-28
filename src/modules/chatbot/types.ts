@@ -54,6 +54,7 @@ export interface ChatbotFlowDTO {
   status: FlowStatusType;
   version: number;
   isActive: boolean;
+  channelIds: string[];
   graphData: FlowGraphData;
   publishedAt: string | null;
   createdById: number | null;
@@ -73,6 +74,7 @@ export interface ChatbotFlowSnapshotDTO {
   flowId: string;
   version: number;
   name: string;
+  channelIds: string[];
   graphData: FlowGraphData;
   notes?: string | null;
   releasedById?: number | null;

@@ -3,6 +3,8 @@ import { chatbotRepository } from "../repositories/chatbot.repository";
 import { validateChatbotGraph } from "./graph-validator";
 import type { ChatbotFlowDTO, ChatbotFlowSnapshotDTO, FlowGraphData, GraphValidationResult } from "../types";
 import { publishRealtimeEvent } from "@/realtime/publisher";
+import { webhookService } from "@/modules/webhook/services/webhook.service";
+import type { WhitelistedChannelItem } from "@/modules/webhook/types";
 
 type ChatbotFlowWithCreator = Prisma.ChatbotFlowGetPayload<{
   include: {
@@ -28,6 +30,7 @@ function mapFlowDTO(flow: ChatbotFlowWithCreator): ChatbotFlowDTO {
     status: flow.status,
     version: flow.version,
     isActive: flow.isActive,
+    channelIds: Array.isArray(flow.channelIds) ? (flow.channelIds as string[]) : [],
     graphData: flow.graphData as unknown as FlowGraphData,
     publishedAt: flow.publishedAt ? flow.publishedAt.toISOString() : null,
     createdById: flow.createdById,
@@ -43,6 +46,7 @@ function mapSnapshotDTO(snapshot: ChatbotSnapshotWithCreator): ChatbotFlowSnapsh
     flowId: snapshot.flowId,
     version: snapshot.version,
     name: snapshot.name,
+    channelIds: Array.isArray(snapshot.channelIds) ? (snapshot.channelIds as string[]) : [],
     graphData: snapshot.graphData as unknown as FlowGraphData,
     notes: snapshot.notes,
     releasedById: snapshot.releasedById,
@@ -94,6 +98,32 @@ export const chatbotService = {
     });
 
     return dto;
+  },
+
+  async updateChannels(id: string, channelIds: string[]): Promise<ChatbotFlowDTO> {
+    const updated = await chatbotRepository.updateChannels(id, channelIds);
+    const dto = mapFlowDTO(updated);
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: "chatbot:list",
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    void publishRealtimeEvent({
+      type: "chatbot.flow.updated",
+      scope: `chatbot:flow:${id}`,
+      entityId: dto.id,
+      payload: dto,
+    });
+
+    return dto;
+  },
+
+  async getWhitelistedChannels(): Promise<WhitelistedChannelItem[]> {
+    const settings = await webhookService.getWebhookSettings();
+    return settings.whitelistedChannels || [];
   },
 
   async updateGraph(

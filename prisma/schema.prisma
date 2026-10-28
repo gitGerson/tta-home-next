@@ -424,6 +424,7 @@ model ChatbotFlow {
   status      FlowStatus            @default(DRAFT)
   version     Int                   @default(1)
   isActive    Boolean               @default(false) @map("is_active")
+  channelIds  Json?                 @map("channel_ids")
   graphData   Json                  @map("graph_data")
   publishedAt DateTime?             @map("published_at")
   createdById Int?                  @map("created_by_id")
@@ -444,6 +445,7 @@ model ChatbotFlowSnapshot {
   flowId       String      @map("flow_id")
   version      Int
   name         String      @db.VarChar(191)
+  channelIds   Json?       @map("channel_ids")
   graphData    Json        @map("graph_data")
   notes        String?     @db.VarChar(500)
   releasedById Int?        @map("released_by_id")

@@ -43,6 +43,7 @@ export const chatbotRepository = {
     name: string;
     description?: string | null;
     createdById?: number | null;
+    channelIds?: string[];
     graphData?: FlowGraphData;
   }) {
     return prisma.chatbotFlow.create({
@@ -52,8 +53,23 @@ export const chatbotRepository = {
         status: "DRAFT",
         version: 1,
         isActive: false,
+        channelIds: data.channelIds || [],
         graphData: (data.graphData || DEFAULT_STARTER_GRAPH) as unknown as object,
         createdById: data.createdById,
+      },
+      include: {
+        createdBy: {
+          select: { id: true, name: true, username: true },
+        },
+      },
+    });
+  },
+
+  async updateChannels(id: string, channelIds: string[]) {
+    return prisma.chatbotFlow.update({
+      where: { id },
+      data: {
+        channelIds,
       },
       include: {
         createdBy: {
@@ -106,6 +122,7 @@ export const chatbotRepository = {
           flowId: target.id,
           version: releaseVersion,
           name: target.name,
+          channelIds: target.channelIds || [],
           graphData: target.graphData as any,
           notes: notes || `Release version ${releaseVersion}`,
           releasedById: releasedById || target.createdById,
@@ -143,6 +160,7 @@ export const chatbotRepository = {
         where: { id: flowId },
         data: {
           graphData: snapshot.graphData as any,
+          channelIds: snapshot.channelIds || [],
         },
         include: {
           createdBy: {

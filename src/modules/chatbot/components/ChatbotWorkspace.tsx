@@ -26,6 +26,7 @@ import {
   RefreshCw,
   History,
   Loader2,
+  MessageSquare,
 } from "lucide-react";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
@@ -35,6 +36,7 @@ import { NodeInspectorPanel } from "./inspector/NodeInspectorPanel";
 import { FlowSimulatorDrawer } from "./simulator/FlowSimulatorDrawer";
 import { FlowSnapshotsDrawer } from "./snapshots/FlowSnapshotsDrawer";
 import { ReleaseFlowModal } from "./snapshots/ReleaseFlowModal";
+import { FlowChannelBindingDialog } from "./channels/FlowChannelBindingDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { realtimeClient } from "@/realtime/client";
 import {
@@ -62,6 +64,7 @@ export function ChatbotWorkspace() {
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -514,6 +517,26 @@ export function ChatbotWorkspace() {
                   <History size={12} className="text-neutral-500" />
                   <span>v{activeFlow.version}</span>
                 </Button>
+
+                {/* WhatsApp Channels Binding Button */}
+                <Button
+                  size="1"
+                  variant="surface"
+                  color={(activeFlow.channelIds?.length || 0) > 0 ? "jade" : "gray"}
+                  className="cursor-pointer font-semibold text-xs flex items-center gap-1 shadow-2xs"
+                  onClick={() => setIsChannelModalOpen(true)}
+                  title="Bind WhatsApp Channels to this flow"
+                >
+                  <MessageSquare
+                    size={12}
+                    className={(activeFlow.channelIds?.length || 0) > 0 ? "text-emerald-700" : "text-neutral-500"}
+                  />
+                  <span>
+                    {(activeFlow.channelIds?.length || 0) > 0
+                      ? `${activeFlow.channelIds.length} Channel(s)`
+                      : "Unbound"}
+                  </span>
+                </Button>
               </Flex>
             )}
 
@@ -713,6 +736,23 @@ export function ChatbotWorkspace() {
               validation={validation}
               isReleasing={isReleasing}
               onConfirmRelease={handleConfirmRelease}
+            />
+          )}
+
+          {/* WhatsApp Channel Binding Dialog */}
+          {activeFlow && (
+            <FlowChannelBindingDialog
+              open={isChannelModalOpen}
+              onOpenChange={setIsChannelModalOpen}
+              flowId={activeFlow.id}
+              flowName={activeFlow.name}
+              boundChannelIds={activeFlow.channelIds || []}
+              onChannelsUpdated={(newIds) => {
+                setFlows((prev) =>
+                  prev.map((f) => (f.id === activeFlow.id ? { ...f, channelIds: newIds } : f))
+                );
+                showFeedback("WhatsApp channel binding updated.");
+              }}
             />
           )}
         </div>
