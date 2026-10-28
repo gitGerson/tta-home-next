@@ -30,6 +30,7 @@ const navItems: NavItem[] = [
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const pathname = usePathname();
 
   const easeCurve = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -219,7 +220,11 @@ export function Sidebar() {
               content={item.title}
               side="right"
               sideOffset={10}
-              open={collapsed ? undefined : false}
+              open={collapsed && hoveredNav === item.href}
+              onOpenChange={(isOpen) => {
+                if (!collapsed) return;
+                setHoveredNav(isOpen ? item.href : null);
+              }}
             >
               <Link
                 href={item.href}
@@ -309,7 +314,11 @@ export function Sidebar() {
             content="Sign Out"
             side="right"
             sideOffset={10}
-            open={collapsed ? undefined : false}
+            open={collapsed && hoveredNav === "logout"}
+            onOpenChange={(isOpen) => {
+              if (!collapsed) return;
+              setHoveredNav(isOpen ? "logout" : null);
+            }}
           >
             <button
               type="submit"
