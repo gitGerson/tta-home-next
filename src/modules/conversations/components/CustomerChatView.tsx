@@ -207,11 +207,17 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     }
   };
 
-  const handleSendMessage = async (attachment?: AttachmentItem) => {
-    const text = inputText.trim();
+  const handleSendMessage = async (
+    attachment?: AttachmentItem,
+    customText?: string,
+    customMetadata?: Record<string, unknown>
+  ) => {
+    const text = (customText !== undefined ? customText : inputText).trim();
     if ((!text && !attachment) || isSending) return;
 
     const tempId = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const metadata = customMetadata || (attachment ? { attachments: [attachment] } : null);
+
     const optimisticMsg: MessageDTO = {
       id: tempId,
       tempId,
@@ -220,14 +226,16 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       senderId: customer.id,
       content: text,
       mediaUrl: attachment?.url || null,
-      metadata: attachment ? { attachments: [attachment] } : null,
+      metadata,
       readAt: null,
       createdAt: new Date().toISOString(),
       pending: true,
     };
 
     setMessages((prev) => [...prev, optimisticMsg]);
-    setInputText("");
+    if (customText === undefined) {
+      setInputText("");
+    }
     setTimeout(() => scrollToBottom(true), 30);
     setIsSending(true);
 
@@ -236,7 +244,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         token,
         content: text,
         mediaUrl: attachment?.url || null,
-        metadata: attachment ? { attachments: [attachment] } : null,
+        metadata,
         tempId,
       });
 
@@ -264,6 +272,18 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleSelectOption = (
+    label: string,
+    choice: { flowId: string; sourceNodeId: string; handleId: string }
+  ) => {
+    void handleSendMessage(undefined, label, {
+      flowId: choice.flowId,
+      sourceNodeId: choice.sourceNodeId,
+      handleId: choice.handleId,
+      selectedButtonId: choice.handleId,
+    });
   };
 
   const handleFileUpload = async (file: File) => {
@@ -629,6 +649,61 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                       ) : (
                         <p className={`whitespace-pre-wrap ${isMe ? "text-white" : ""}`}>{msg.content}</p>
                       )}
+                    </div>
+                  )}
+
+                  {/* Interactive Button Options */}
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.buttons) && (
+                    <div className="mt-2.5 flex flex-col gap-1.5 w-full">
+                      {((msg.metadata as Record<string, unknown>).buttons as Array<{ id: string; label: string }>).map((btn) => (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          disabled={isSending}
+                          onClick={() =>
+                            handleSelectOption(btn.label, {
+                              flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
+                              sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
+                              handleId: btn.id,
+                            })
+                          }
+                          className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                        >
+                          <span className="truncate pr-2">{btn.label}</span>
+                          <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                            →
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Interactive List Menu Items */}
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.listItems) && (
+                    <div className="mt-2.5 flex flex-col gap-1.5 w-full">
+                      {((msg.metadata as Record<string, unknown>).listItems as Array<{ id: string; label: string }>).map((item, idx) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={isSending}
+                          onClick={() =>
+                            handleSelectOption(item.label, {
+                              flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
+                              sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
+                              handleId: item.id,
+                            })
+                          }
+                          className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                        >
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">{idx + 1}.</span>
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                            →
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   )}
 

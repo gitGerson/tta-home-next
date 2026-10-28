@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
+import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
 import type {
   ConversationSessionDTO,
@@ -87,6 +88,13 @@ export const conversationService = {
         senderType: "SYSTEM",
         content: "Customer initiated a new conversation session via WhatsApp.",
       });
+
+      // Start chatbot interaction with the associated WhatsApp channel ID
+      void chatbotRuntimeService.startSessionChatbot(
+        created.id,
+        data.channelIntegrationId || customer.channelIntegrationId
+      );
+
       session = await conversationRepository.getActiveSession(room.id);
     } else if (
       data.qontakRoomId &&
@@ -405,7 +413,21 @@ export const conversationService = {
 
     const rawList =
       (room as { allMessages?: unknown[] }).allMessages || [];
-    const messages = (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO);
+    let messages = (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO);
+
+    // If session has no dialogue yet (only SYSTEM message or empty), trigger initial chatbot response
+    const hasDialogue = messages.some(
+      (m) => m.senderType === "BOT" || m.senderType === "CUSTOMER" || m.senderType === "AGENT"
+    );
+    if (!hasDialogue && latestSession.status !== "RESOLVED" && latestSession.status !== "CLOSED") {
+      const botMsg = await chatbotRuntimeService.startSessionChatbot(
+        latestSession.id,
+        room.customerIdentity.channelIntegrationId
+      );
+      if (botMsg) {
+        messages = [...messages, botMsg];
+      }
+    }
     return {
       room: {
         id: room.id,
@@ -487,6 +509,15 @@ export const conversationService = {
       entityId: session.id,
       payload: { sessionId: session.id },
     });
+
+    // Progress chatbot flow if session is in BOT mode or customer selected an option/button
+    if (session.status === "BOT" || params.metadata?.sourceNodeId || params.metadata?.handleId) {
+      void chatbotRuntimeService.handleCustomerChoice(session.id, {
+        flowId: params.metadata?.flowId as string | undefined,
+        sourceNodeId: params.metadata?.sourceNodeId as string | undefined,
+        handleId: (params.metadata?.handleId || params.metadata?.selectedButtonId) as string | undefined,
+      });
+    }
 
     return dto;
   },

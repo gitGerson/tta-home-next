@@ -142,7 +142,7 @@ export const conversationRepository = {
     return prisma.conversationSession.findFirst({
       where: {
         roomId,
-        status: { in: ["QUEUED", "ACTIVE"] },
+        status: { in: ["BOT", "QUEUED", "ACTIVE"] },
       },
       include: {
         assignedAgent: {
