@@ -29,6 +29,23 @@ function mapMessageDTO(raw: {
   };
 }
 
+function resolveTargetNode(node: CustomFlowNode, allNodes?: CustomFlowNode[]): CustomFlowNode {
+  if (!allNodes) return node;
+  let current = node;
+  const visited = new Set<string>([node.id]);
+
+  while (current.type === "reuse" && current.data.reuseTargetNodeId) {
+    const next = allNodes.find((n) => n.id === current.data.reuseTargetNodeId);
+    if (!next || visited.has(next.id)) {
+      break;
+    }
+    visited.add(next.id);
+    current = next;
+  }
+
+  return current;
+}
+
 export const chatbotRuntimeService = {
   /**
    * Find the published/active chatbot flow associated with a given WhatsApp channelIntegrationId.
@@ -98,7 +115,7 @@ export const chatbotRuntimeService = {
     const firstNode = nodes.find((n) => n.id === initialEdge.target);
     if (!firstNode) return null;
 
-    return this.executeNode(sessionId, flow.id, firstNode, nodes);
+    return this.executeNode(sessionId, flow.id, firstNode, nodes, edges);
   },
 
   /**
@@ -108,16 +125,12 @@ export const chatbotRuntimeService = {
     sessionId: string,
     flowId: string,
     node: CustomFlowNode,
-    allNodes?: CustomFlowNode[]
-  ) {
+    allNodes?: CustomFlowNode[],
+    allEdges?: Edge[],
+    hopCount: number = 0
+  ): Promise<MessageDTO> {
     // If the node is a "reuse" node, seamlessly jump to the referenced bot response
-    let targetNode = node;
-    if (targetNode.type === "reuse" && targetNode.data.reuseTargetNodeId && allNodes) {
-      const resolved = allNodes.find((n) => n.id === targetNode.data.reuseTargetNodeId);
-      if (resolved && resolved.id !== targetNode.id) {
-        targetNode = resolved;
-      }
-    }
+    const targetNode = resolveTargetNode(node, allNodes);
 
     const nodeData = targetNode.data;
     const isAssign = nodeData.action === "ASSIGN";
@@ -125,11 +138,11 @@ export const chatbotRuntimeService = {
 
     let messageContent = nodeData.text?.trim() || "";
     if (!messageContent) {
-      if (node.type === "button") {
+      if (targetNode.type === "button") {
         messageContent = "Silakan pilih salah satu opsi di bawah ini:";
-      } else if (node.type === "list") {
+      } else if (targetNode.type === "list") {
         messageContent = "Silakan pilih dari menu berikut:";
-      } else if (node.type === "form") {
+      } else if (targetNode.type === "form") {
         messageContent = "Silakan lengkapi formulir berikut:";
       } else {
         messageContent = "Halo! Selamat datang di Tong Tji Customer Care. Ada yang bisa kami bantu?";
@@ -138,22 +151,22 @@ export const chatbotRuntimeService = {
 
     const metadata: Record<string, unknown> = {
       flowId,
-      nodeId: node.id,
-      nodeType: node.type,
+      nodeId: targetNode.id,
+      nodeType: targetNode.type,
       action: nodeData.action,
       specialization: nodeData.specialization,
       senderName: "Tong Tji Bot",
     };
 
-    if (node.type === "button" && nodeData.buttons && nodeData.buttons.length > 0) {
+    if (targetNode.type === "button" && nodeData.buttons && nodeData.buttons.length > 0) {
       metadata.buttons = nodeData.buttons;
     }
 
-    if (node.type === "list" && nodeData.listItems && nodeData.listItems.length > 0) {
+    if (targetNode.type === "list" && nodeData.listItems && nodeData.listItems.length > 0) {
       metadata.listItems = nodeData.listItems;
     }
 
-    if (node.type === "form" && nodeData.formTemplateId) {
+    if (targetNode.type === "form" && nodeData.formTemplateId) {
       metadata.formTemplateId = nodeData.formTemplateId;
       metadata.formTitle = nodeData.formTemplateTitle || "Formulir Pengaduan";
     }
@@ -163,7 +176,7 @@ export const chatbotRuntimeService = {
       where: { id: sessionId },
       data: {
         flowId,
-        currentFlowNodeId: node.id,
+        currentFlowNodeId: targetNode.id,
         status: isAssign ? "QUEUED" : isResolve ? "RESOLVED" : "BOT",
         serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
         resolvedAt: isResolve ? new Date() : undefined,
@@ -199,10 +212,26 @@ export const chatbotRuntimeService = {
       payload: {
         sessionId,
         status: isAssign ? "QUEUED" : isResolve ? "RESOLVED" : "BOT",
-        serviceCategory: isAssign ? nodeData.specialization : undefined,
+        serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
         latestMessage: dto,
       },
     });
+
+    // 4. Auto-advance if this is a non-interactive node (e.g. text) connected to a subsequent node
+    const isInteractive =
+      (targetNode.type === "button" && Array.isArray(nodeData.buttons) && nodeData.buttons.length > 0) ||
+      (targetNode.type === "list" && Array.isArray(nodeData.listItems) && nodeData.listItems.length > 0) ||
+      targetNode.type === "form";
+
+    if (!isAssign && !isResolve && !isInteractive && allEdges && allNodes && hopCount < 10) {
+      const nextEdge = allEdges.find((e) => e.source === targetNode.id);
+      if (nextEdge) {
+        const nextNode = allNodes.find((n) => n.id === nextEdge.target);
+        if (nextNode) {
+          return this.executeNode(sessionId, flowId, nextNode, allNodes, allEdges, hopCount + 1);
+        }
+      }
+    }
 
     return dto;
   },
@@ -252,6 +281,6 @@ export const chatbotRuntimeService = {
     const nextNode = nodes.find((n) => n.id === nextEdge.target);
     if (!nextNode) return null;
 
-    return this.executeNode(sessionId, flow.id, nextNode, nodes);
+    return this.executeNode(sessionId, flow.id, nextNode, nodes, edges);
   },
 };

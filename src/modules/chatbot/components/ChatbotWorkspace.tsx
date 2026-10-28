@@ -803,15 +803,10 @@ export function ChatbotWorkspace() {
           <div className="flex items-center gap-2">
             {/* View / Edit Mode Indicator */}
             {!isEditing ? (
-              <button
-                type="button"
-                onClick={handleEnterEditMode}
-                className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 cursor-pointer transition-colors shadow-2xs"
-                title="Click to enter Edit Mode"
-              >
+              <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs select-none">
                 <Eye size={13} className="text-neutral-500" />
                 <span>View Mode</span>
-              </button>
+              </div>
             ) : (
               <>
                 <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 shadow-2xs">
