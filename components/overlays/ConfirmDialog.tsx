@@ -9,7 +9,7 @@ export interface ConfirmDialogProps {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  color?: "jade" | "red" | "amber";
+  color?: "jade" | "red" | "amber" | "blue" | "purple" | "gray";
   busy?: boolean;
   onConfirm: () => void;
 }

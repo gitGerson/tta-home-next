@@ -36,6 +36,7 @@ import {
   updateTicketPriorityAction,
 } from "../actions";
 import { TicketDetailModal } from "./TicketDetailModal";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import type {
   TicketDTO,
   TicketStatusType,
@@ -214,13 +215,53 @@ export function TicketsWorkspace() {
     }
   };
 
+  const [confirmStatusChange, setConfirmStatusChange] = useState<{
+    ticketId: string;
+    ticketNumber: string;
+    fromStatus: TicketStatusType;
+    toStatus: TicketStatusType;
+  } | null>(null);
+
+  const [confirmPriorityChange, setConfirmPriorityChange] = useState<{
+    ticketId: string;
+    ticketNumber: string;
+    fromPriority: TicketPriorityType;
+    toPriority: TicketPriorityType;
+  } | null>(null);
+
+  const [isConfirmingAction, setIsConfirmingAction] = useState(false);
+
+  const executeConfirmedStatusChange = async () => {
+    if (!confirmStatusChange) return;
+    setIsConfirmingAction(true);
+    const { ticketId, toStatus } = confirmStatusChange;
+    try {
+      await handleUpdateStatusInline(ticketId, toStatus);
+    } finally {
+      setIsConfirmingAction(false);
+      setConfirmStatusChange(null);
+    }
+  };
+
+  const executeConfirmedPriorityChange = async () => {
+    if (!confirmPriorityChange) return;
+    setIsConfirmingAction(true);
+    const { ticketId, toPriority } = confirmPriorityChange;
+    try {
+      await handleUpdatePriorityInline(ticketId, toPriority);
+    } finally {
+      setIsConfirmingAction(false);
+      setConfirmPriorityChange(null);
+    }
+  };
+
   return (
     <Box p={{ initial: "4", sm: "6" }} className="w-full space-y-5">
       {/* Workspace Header */}
       <Flex justify="between" align="start" className="flex-col sm:flex-row gap-3">
         <Box>
-          <Flex align="center" gap="2.5">
-            <Ticket size={24} className="text-emerald-600" />
+          <Flex align="center" gap="3" className="gap-3">
+            <Ticket size={24} className="text-emerald-600 shrink-0" />
             <Heading as="h1" size="5" weight="bold" className="text-neutral-900">
               Customer Support Tickets
             </Heading>
@@ -519,26 +560,37 @@ export function TicketsWorkspace() {
                     <Select.Root
                       size="1"
                       value={t.priority}
-                      onValueChange={(val) =>
-                        void handleUpdatePriorityInline(t.id, val as TicketPriorityType)
-                      }
+                      onValueChange={(val) => {
+                        const newPriority = val as TicketPriorityType;
+                        if (newPriority !== t.priority) {
+                          setConfirmPriorityChange({
+                            ticketId: t.id,
+                            ticketNumber: t.ticketNumber,
+                            fromPriority: t.priority,
+                            toPriority: newPriority,
+                          });
+                        }
+                      }}
                     >
                       <Select.Trigger
-                        className={`min-w-[90px] cursor-pointer text-[11px] font-semibold transition-colors ${
+                        variant="soft"
+                        radius="full"
+                        color={
                           t.priority === "URGENT"
-                            ? "text-red-700 bg-red-50 border-red-200 hover:bg-red-100"
+                            ? "red"
                             : t.priority === "HIGH"
-                            ? "text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100"
+                            ? "amber"
                             : t.priority === "MEDIUM"
-                            ? "text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100"
-                            : "text-neutral-700 bg-neutral-100 border-neutral-200 hover:bg-neutral-200"
-                        }`}
+                            ? "blue"
+                            : "gray"
+                        }
+                        className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
                       />
                       <Select.Content>
-                        <Select.Item value="LOW">Low</Select.Item>
-                        <Select.Item value="MEDIUM">Medium</Select.Item>
-                        <Select.Item value="HIGH">High</Select.Item>
-                        <Select.Item value="URGENT">Urgent</Select.Item>
+                        <Select.Item value="LOW">LOW</Select.Item>
+                        <Select.Item value="MEDIUM">MEDIUM</Select.Item>
+                        <Select.Item value="HIGH">HIGH</Select.Item>
+                        <Select.Item value="URGENT">URGENT</Select.Item>
                       </Select.Content>
                     </Select.Root>
                   </Table.Cell>
@@ -547,29 +599,40 @@ export function TicketsWorkspace() {
                     <Select.Root
                       size="1"
                       value={t.status}
-                      onValueChange={(val) =>
-                        void handleUpdateStatusInline(t.id, val as TicketStatusType)
-                      }
+                      onValueChange={(val) => {
+                        const newStatus = val as TicketStatusType;
+                        if (newStatus !== t.status) {
+                          setConfirmStatusChange({
+                            ticketId: t.id,
+                            ticketNumber: t.ticketNumber,
+                            fromStatus: t.status,
+                            toStatus: newStatus,
+                          });
+                        }
+                      }}
                     >
                       <Select.Trigger
-                        className={`min-w-[115px] cursor-pointer text-[11px] font-semibold transition-colors ${
+                        variant="soft"
+                        radius="full"
+                        color={
                           t.status === "NEW"
-                            ? "text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100"
+                            ? "blue"
                             : t.status === "IN_PROGRESS"
-                            ? "text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100"
+                            ? "amber"
                             : t.status === "ESCALATED"
-                            ? "text-purple-700 bg-purple-50 border-purple-200 hover:bg-purple-100"
+                            ? "purple"
                             : t.status === "RESOLVED"
-                            ? "text-green-700 bg-green-50 border-green-200 hover:bg-green-100"
-                            : "text-neutral-700 bg-neutral-100 border-neutral-200 hover:bg-neutral-200"
-                        }`}
+                            ? "green"
+                            : "gray"
+                        }
+                        className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
                       />
                       <Select.Content>
-                        <Select.Item value="NEW">New</Select.Item>
-                        <Select.Item value="IN_PROGRESS">In Progress</Select.Item>
-                        <Select.Item value="ESCALATED">Escalated</Select.Item>
-                        <Select.Item value="RESOLVED">Resolved</Select.Item>
-                        <Select.Item value="CLOSED">Closed</Select.Item>
+                        <Select.Item value="NEW">NEW</Select.Item>
+                        <Select.Item value="IN_PROGRESS">IN PROGRESS</Select.Item>
+                        <Select.Item value="ESCALATED">ESCALATED</Select.Item>
+                        <Select.Item value="RESOLVED">RESOLVED</Select.Item>
+                        <Select.Item value="CLOSED">CLOSED</Select.Item>
                       </Select.Content>
                     </Select.Root>
                   </Table.Cell>
@@ -655,6 +718,48 @@ export function TicketsWorkspace() {
           );
           fetchMetrics();
         }}
+      />
+
+      {/* Inline Status Change Confirmation */}
+      <ConfirmDialog
+        open={Boolean(confirmStatusChange)}
+        onOpenChange={(open) => !open && setConfirmStatusChange(null)}
+        title="Confirm Status Change"
+        description={`Are you sure you want to change the status of ticket "${confirmStatusChange?.ticketNumber}" from ${confirmStatusChange?.fromStatus.replace("_", " ")} to ${confirmStatusChange?.toStatus.replace("_", " ")}?`}
+        confirmLabel="Update Status"
+        cancelLabel="Cancel"
+        color={
+          confirmStatusChange?.toStatus === "RESOLVED"
+            ? "jade"
+            : confirmStatusChange?.toStatus === "ESCALATED"
+            ? "purple"
+            : confirmStatusChange?.toStatus === "IN_PROGRESS"
+            ? "amber"
+            : confirmStatusChange?.toStatus === "CLOSED"
+            ? "gray"
+            : "blue"
+        }
+        busy={isConfirmingAction}
+        onConfirm={executeConfirmedStatusChange}
+      />
+
+      {/* Inline Priority Change Confirmation */}
+      <ConfirmDialog
+        open={Boolean(confirmPriorityChange)}
+        onOpenChange={(open) => !open && setConfirmPriorityChange(null)}
+        title="Confirm Priority Change"
+        description={`Are you sure you want to change the priority of ticket "${confirmPriorityChange?.ticketNumber}" from ${confirmPriorityChange?.fromPriority} to ${confirmPriorityChange?.toPriority}?`}
+        confirmLabel="Update Priority"
+        cancelLabel="Cancel"
+        color={
+          confirmPriorityChange?.toPriority === "URGENT"
+            ? "red"
+            : confirmPriorityChange?.toPriority === "HIGH"
+            ? "amber"
+            : "blue"
+        }
+        busy={isConfirmingAction}
+        onConfirm={executeConfirmedPriorityChange}
       />
     </Box>
   );

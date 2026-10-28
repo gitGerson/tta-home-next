@@ -27,6 +27,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import {
   updateTicketStatusAction,
   updateTicketPriorityAction,
@@ -63,6 +64,8 @@ export function TicketDetailModal({
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<TicketStatusType | null>(null);
+  const [pendingPriority, setPendingPriority] = useState<TicketPriorityType | null>(null);
 
   // Sync state with incoming prop
   const [prevTicket, setPrevTicket] = useState(ticket);
@@ -148,9 +151,9 @@ export function TicketDetailModal({
       open={open}
       onOpenChange={onOpenChange}
       title={
-        <Flex align="center" gap="2.5">
-          <Ticket size={20} className="text-emerald-600" />
-          <span className="font-mono">{currentTicket.ticketNumber}</span>
+        <Flex align="center" gap="3" className="gap-3">
+          <Ticket size={20} className="text-emerald-600 shrink-0" />
+          <span className="font-mono font-bold tracking-tight">{currentTicket.ticketNumber}</span>
           <Badge
             size="2"
             color={STATUS_CONFIG[currentTicket.status].color}
@@ -204,18 +207,26 @@ export function TicketDetailModal({
             <Select.Root
               size="1"
               value={currentTicket.status}
-              onValueChange={(val) =>
-                handleStatusChange(val as TicketStatusType)
-              }
+              onValueChange={(val) => {
+                const next = val as TicketStatusType;
+                if (next !== currentTicket.status) {
+                  setPendingStatus(next);
+                }
+              }}
               disabled={isUpdatingStatus}
             >
-              <Select.Trigger />
+              <Select.Trigger
+                variant="soft"
+                radius="full"
+                color={STATUS_CONFIG[currentTicket.status].color}
+                className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
+              />
               <Select.Content>
-                <Select.Item value="NEW">New</Select.Item>
-                <Select.Item value="IN_PROGRESS">In Progress</Select.Item>
-                <Select.Item value="ESCALATED">Escalated to HOME</Select.Item>
-                <Select.Item value="RESOLVED">Resolved</Select.Item>
-                <Select.Item value="CLOSED">Closed</Select.Item>
+                <Select.Item value="NEW">NEW</Select.Item>
+                <Select.Item value="IN_PROGRESS">IN PROGRESS</Select.Item>
+                <Select.Item value="ESCALATED">ESCALATED</Select.Item>
+                <Select.Item value="RESOLVED">RESOLVED</Select.Item>
+                <Select.Item value="CLOSED">CLOSED</Select.Item>
               </Select.Content>
             </Select.Root>
           </Flex>
@@ -227,16 +238,32 @@ export function TicketDetailModal({
             <Select.Root
               size="1"
               value={currentTicket.priority}
-              onValueChange={(val) =>
-                handlePriorityChange(val as TicketPriorityType)
-              }
+              onValueChange={(val) => {
+                const next = val as TicketPriorityType;
+                if (next !== currentTicket.priority) {
+                  setPendingPriority(next);
+                }
+              }}
             >
-              <Select.Trigger />
+              <Select.Trigger
+                variant="soft"
+                radius="full"
+                color={
+                  currentTicket.priority === "URGENT"
+                    ? "red"
+                    : currentTicket.priority === "HIGH"
+                    ? "amber"
+                    : currentTicket.priority === "MEDIUM"
+                    ? "blue"
+                    : "gray"
+                }
+                className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
+              />
               <Select.Content>
-                <Select.Item value="LOW">Low</Select.Item>
-                <Select.Item value="MEDIUM">Medium</Select.Item>
-                <Select.Item value="HIGH">High</Select.Item>
-                <Select.Item value="URGENT">Urgent</Select.Item>
+                <Select.Item value="LOW">LOW</Select.Item>
+                <Select.Item value="MEDIUM">MEDIUM</Select.Item>
+                <Select.Item value="HIGH">HIGH</Select.Item>
+                <Select.Item value="URGENT">URGENT</Select.Item>
               </Select.Content>
             </Select.Root>
           </Flex>
@@ -468,6 +495,61 @@ export function TicketDetailModal({
           </form>
         </Box>
       </Box>
+
+      {/* Confirm Status Change Modal */}
+      <ConfirmDialog
+        open={Boolean(pendingStatus)}
+        onOpenChange={(open) => !open && setPendingStatus(null)}
+        title="Confirm Status Change"
+        description={`Are you sure you want to change the status of ticket "${currentTicket.ticketNumber}" to ${
+          pendingStatus ? STATUS_CONFIG[pendingStatus].label : ""
+        }?`}
+        confirmLabel="Update Status"
+        cancelLabel="Cancel"
+        color={
+          pendingStatus === "RESOLVED"
+            ? "jade"
+            : pendingStatus === "ESCALATED"
+            ? "purple"
+            : pendingStatus === "IN_PROGRESS"
+            ? "amber"
+            : pendingStatus === "CLOSED"
+            ? "gray"
+            : "blue"
+        }
+        busy={isUpdatingStatus}
+        onConfirm={async () => {
+          if (pendingStatus) {
+            const next = pendingStatus;
+            setPendingStatus(null);
+            await handleStatusChange(next);
+          }
+        }}
+      />
+
+      {/* Confirm Priority Change Modal */}
+      <ConfirmDialog
+        open={Boolean(pendingPriority)}
+        onOpenChange={(open) => !open && setPendingPriority(null)}
+        title="Confirm Priority Change"
+        description={`Are you sure you want to change the priority of ticket "${currentTicket.ticketNumber}" to ${pendingPriority}?`}
+        confirmLabel="Update Priority"
+        cancelLabel="Cancel"
+        color={
+          pendingPriority === "URGENT"
+            ? "red"
+            : pendingPriority === "HIGH"
+            ? "amber"
+            : "blue"
+        }
+        onConfirm={async () => {
+          if (pendingPriority) {
+            const next = pendingPriority;
+            setPendingPriority(null);
+            await handlePriorityChange(next);
+          }
+        }}
+      />
     </AppDialog>
   );
 }
