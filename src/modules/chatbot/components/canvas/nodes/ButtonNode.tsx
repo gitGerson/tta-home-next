@@ -59,20 +59,24 @@ export const ButtonNode = memo(function ButtonNode({
                 {idx + 1}. {btn.label}
               </span>
 
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={btn.id}
-                className="!w-3 !h-3 !bg-blue-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
-              />
+              {!isResolve && (
+                <>
+                  <Handle
+                    type="source"
+                    position={Position.Right}
+                    id={btn.id}
+                    className="!w-3 !h-3 !bg-blue-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
+                  />
 
-              <NodeQuickAddPopover
-                sourceNodeId={id}
-                sourceHandle={btn.id}
-                placement="right"
-                indexOffset={idx}
-                compact
-              />
+                  <NodeQuickAddPopover
+                    sourceNodeId={id}
+                    sourceHandle={btn.id}
+                    placement="right"
+                    indexOffset={idx}
+                    compact
+                  />
+                </>
+              )}
             </div>
           ))}
           {buttons.length === 0 && (

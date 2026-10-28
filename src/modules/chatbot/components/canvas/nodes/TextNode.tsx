@@ -61,16 +61,20 @@ export const TextNode = memo(function TextNode({
         )}
       </div>
 
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        className="!w-3.5 !h-3.5 !bg-emerald-600 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
-      />
+      {!isResolve && (
+        <>
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            className="!w-3.5 !h-3.5 !bg-emerald-600 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
+          />
 
-      <NodeQuickAddPopover
-        sourceNodeId={id}
-        placement="bottom"
-      />
+          <NodeQuickAddPopover
+            sourceNodeId={id}
+            placement="bottom"
+          />
+        </>
+      )}
     </div>
   );
 });

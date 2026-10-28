@@ -60,20 +60,24 @@ export const ListNode = memo(function ListNode({
                 <span>{item.label}</span>
               </div>
 
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={item.id}
-                className="!w-3 !h-3 !bg-purple-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
-              />
+              {!isResolve && (
+                <>
+                  <Handle
+                    type="source"
+                    position={Position.Right}
+                    id={item.id}
+                    className="!w-3 !h-3 !bg-purple-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
+                  />
 
-              <NodeQuickAddPopover
-                sourceNodeId={id}
-                sourceHandle={item.id}
-                placement="right"
-                indexOffset={idx}
-                compact
-              />
+                  <NodeQuickAddPopover
+                    sourceNodeId={id}
+                    sourceHandle={item.id}
+                    placement="right"
+                    indexOffset={idx}
+                    compact
+                  />
+                </>
+              )}
             </div>
           ))}
           {items.length === 0 && (

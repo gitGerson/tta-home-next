@@ -298,12 +298,19 @@ export function ChatbotWorkspace() {
 
   const isValidConnection = useCallback((connection: Connection | Edge) => {
     // Cannot connect a node to itself
-    return connection.source !== connection.target;
+    if (connection.source === connection.target) return false;
+    // Cannot connect from a node that has RESOLVE action (terminal node)
+    const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
+    if (sourceNode?.data.action === "RESOLVE") return false;
+    return true;
   }, []);
 
   const onConnect: OnConnect = useCallback(
     (connection: Connection) => {
       if (connection.source === connection.target) return;
+
+      const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
+      if (sourceNode?.data.action === "RESOLVE") return;
 
       setEdges((eds) => {
         // Enforce: At most one outgoing connection per source handle (no one-to-many without buttons/list)
@@ -412,6 +419,13 @@ export function ChatbotWorkspace() {
 
   // Inspector node data updates
   const handleUpdateNodeData = (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => {
+    let nextEdges = edgesRef.current;
+    if (updates.action === "RESOLVE") {
+      // Remove any outgoing edges from this node because Resolve is a terminal node
+      nextEdges = nextEdges.filter((e) => e.source !== nodeId);
+      setEdges(nextEdges);
+    }
+
     setNodes((nds) => {
       const updated = nds.map((node) => {
         if (node.id === nodeId) {
@@ -422,7 +436,7 @@ export function ChatbotWorkspace() {
         }
         return node;
       });
-      queueAutoSave(updated, edgesRef.current);
+      queueAutoSave(updated, nextEdges);
       return updated;
     });
   };
