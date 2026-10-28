@@ -1,7 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { chatbotRepository } from "../repositories/chatbot.repository";
 import { validateChatbotGraph } from "./graph-validator";
-import type { ChatbotFlowDTO, ChatbotFlowSnapshotDTO, FlowGraphData, GraphValidationResult } from "../types";
+import type {
+  ChatbotFlowDTO,
+  ChatbotFlowSnapshotDTO,
+  FlowGraphData,
+  GraphValidationResult,
+  ChannelWithBindingItem,
+} from "../types";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { webhookService } from "@/modules/webhook/services/webhook.service";
 import type { WhitelistedChannelItem } from "@/modules/webhook/types";
@@ -101,8 +107,8 @@ export const chatbotService = {
   },
 
   async updateChannels(id: string, channelIds: string[]): Promise<ChatbotFlowDTO> {
-    const updated = await chatbotRepository.updateChannels(id, channelIds);
-    const dto = mapFlowDTO(updated);
+    const { updatedTarget, affectedOtherFlows } = await chatbotRepository.updateChannels(id, channelIds);
+    const dto = mapFlowDTO(updatedTarget);
 
     void publishRealtimeEvent({
       type: "chatbot.flow.updated",
@@ -118,12 +124,37 @@ export const chatbotService = {
       payload: dto,
     });
 
+    // Notify any flows that had channels reassigned away
+    for (const affected of affectedOtherFlows) {
+      void publishRealtimeEvent({
+        type: "chatbot.flow.updated",
+        scope: "chatbot:list",
+        entityId: affected.id,
+        payload: { id: affected.id, channelIds: affected.channelIds },
+      });
+      void publishRealtimeEvent({
+        type: "chatbot.flow.updated",
+        scope: `chatbot:flow:${affected.id}`,
+        entityId: affected.id,
+        payload: { id: affected.id, channelIds: affected.channelIds },
+      });
+    }
+
     return dto;
   },
 
-  async getWhitelistedChannels(): Promise<WhitelistedChannelItem[]> {
-    const settings = await webhookService.getWebhookSettings();
-    return settings.whitelistedChannels || [];
+  async getWhitelistedChannels(): Promise<ChannelWithBindingItem[]> {
+    const [settings, bindingsMap] = await Promise.all([
+      webhookService.getWebhookSettings(),
+      chatbotRepository.getAllFlowChannelBindings(),
+    ]);
+
+    const channels = settings.whitelistedChannels || [];
+    return channels.map((c) => ({
+      channelId: c.channelId,
+      alias: c.alias,
+      boundToFlow: bindingsMap[c.channelId] || null,
+    }));
   },
 
   async updateGraph(

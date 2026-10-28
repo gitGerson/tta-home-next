@@ -5,7 +5,13 @@ import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { chatbotService } from "./services/chatbot.service";
-import type { ChatbotFlowDTO, ChatbotFlowSnapshotDTO, FlowGraphData, GraphValidationResult } from "./types";
+import type {
+  ChatbotFlowDTO,
+  ChatbotFlowSnapshotDTO,
+  FlowGraphData,
+  GraphValidationResult,
+  ChannelWithBindingItem,
+} from "./types";
 import type { WhitelistedChannelItem } from "@/modules/webhook/types";
 
 export interface ChatbotActionResponse<T = unknown> {
@@ -113,7 +119,7 @@ export async function updateChatbotFlowChannelsAction(input: {
 }
 
 export async function getChatbotWhitelistedChannelsAction(): Promise<
-  ChatbotActionResponse<WhitelistedChannelItem[]>
+  ChatbotActionResponse<ChannelWithBindingItem[]>
 > {
   const session = await getSession();
   if (!session) {

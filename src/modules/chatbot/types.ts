@@ -1,4 +1,12 @@
 import type { Node, Edge, Viewport } from "@xyflow/react";
+import type { WhitelistedChannelItem } from "@/modules/webhook/types";
+
+export interface ChannelWithBindingItem extends WhitelistedChannelItem {
+  boundToFlow?: {
+    flowId: string;
+    flowName: string;
+  } | null;
+}
 
 export type FlowNodeType =
   | "start"

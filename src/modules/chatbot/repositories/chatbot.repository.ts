@@ -65,17 +65,59 @@ export const chatbotRepository = {
     });
   },
 
+  async getAllFlowChannelBindings(): Promise<
+    Record<string, { flowId: string; flowName: string }>
+  > {
+    const flows = await prisma.chatbotFlow.findMany({
+      select: { id: true, name: true, channelIds: true },
+    });
+    const map: Record<string, { flowId: string; flowName: string }> = {};
+    for (const f of flows) {
+      const ids = (f.channelIds as string[] | null) || [];
+      for (const cid of ids) {
+        map[cid] = { flowId: f.id, flowName: f.name };
+      }
+    }
+    return map;
+  },
+
   async updateChannels(id: string, channelIds: string[]) {
-    return prisma.chatbotFlow.update({
-      where: { id },
-      data: {
-        channelIds,
-      },
-      include: {
-        createdBy: {
-          select: { id: true, name: true, username: true },
+    return prisma.$transaction(async (tx) => {
+      // 1. Find all other flows that may currently hold any of these channelIds
+      const otherFlows = await tx.chatbotFlow.findMany({
+        where: { id: { not: id } },
+        select: { id: true, name: true, channelIds: true },
+      });
+
+      const affectedOtherFlows: { id: string; channelIds: string[] }[] = [];
+      for (const flow of otherFlows) {
+        const existingIds = (flow.channelIds as string[] | null) || [];
+        const hasOverlap = existingIds.some((cid) => channelIds.includes(cid));
+        if (hasOverlap) {
+          const stripped = existingIds.filter((cid) => !channelIds.includes(cid));
+          await tx.chatbotFlow.update({
+            where: { id: flow.id },
+            data: { channelIds: stripped },
+          });
+          affectedOtherFlows.push({ id: flow.id, channelIds: stripped });
+        }
+      }
+
+      // 2. Update target flow with the new channelIds exclusively
+      const updatedTarget = await tx.chatbotFlow.update({
+        where: { id },
+        data: { channelIds },
+        include: {
+          createdBy: {
+            select: { id: true, name: true, username: true },
+          },
         },
-      },
+      });
+
+      return {
+        updatedTarget,
+        affectedOtherFlows,
+      };
     });
   },
 
