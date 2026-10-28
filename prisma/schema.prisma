@@ -23,6 +23,7 @@ model CustomerIdentity {
   updatedAt             DateTime           @updatedAt @map("updated_at")
 
   room                  ConversationRoom?
+  tickets               Ticket[]
 
   @@unique([channelIntegrationId, accountUniqId])
   @@index([phoneNumber])
@@ -68,6 +69,7 @@ model ConversationSession {
   updatedAt          DateTime          @updatedAt @map("updated_at")
 
   messages           Message[]
+  tickets            Ticket[]
 
   @@index([roomId])
   @@index([status])
@@ -145,6 +147,7 @@ model User {
   domain           String?
   userRoles        UserRole[]
   assignedSessions ConversationSession[]
+  assignedTickets  Ticket[]              @relation("TicketAssignee")
   createdAt        DateTime              @default(now()) @map("created_at")
   updatedAt        DateTime              @updatedAt @map("updated_at")
 
@@ -289,6 +292,110 @@ model CannedResponse {
 
   @@index([category, isActive])
   @@map("canned_responses")
+}
+
+// -----------------------------------------------------------------------------
+// Forms & Custom Form Templates (MVP-03)
+// -----------------------------------------------------------------------------
+
+model FormTemplate {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(64) // e.g. "complaint_product", "complaint_culinary"
+  title       String   @db.VarChar(160)
+  description String?  @db.Text
+  category    String   @default("GENERAL") @db.VarChar(32) // "GENERAL" | "PRODUK" | "KULINER"
+  fields      Json     // Array of FormFieldDefinition objects
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tickets     Ticket[]
+
+  @@index([category, isActive])
+  @@map("form_templates")
+}
+
+// -----------------------------------------------------------------------------
+// Tickets & Customer Complaints (MVP-03)
+// -----------------------------------------------------------------------------
+
+enum TicketStatus {
+  NEW
+  IN_PROGRESS
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Ticket {
+  id              String         @id @default(cuid())
+  ticketNumber    String         @unique @map("ticket_number") @db.VarChar(32) // TKT-YYYYMMDD-XXXX
+  customerId      String         @map("customer_id")
+  sessionId       String?        @map("session_id")
+  formTemplateId  String?        @map("form_template_id")
+  category        String         @default("GENERAL") @db.VarChar(32) // "PRODUK" | "KULINER" | "GENERAL"
+  title           String         @db.VarChar(200)
+  status          TicketStatus   @default(NEW)
+  priority        TicketPriority @default(MEDIUM)
+  formData        Json           @map("form_data") // Submitted key-value answers
+  assignedAgentId Int?           @map("assigned_agent_id")
+  resolvedAt      DateTime?      @map("resolved_at")
+  closedAt        DateTime?      @map("closed_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  customer        CustomerIdentity     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  session         ConversationSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  formTemplate    FormTemplate?        @relation(fields: [formTemplateId], references: [id], onDelete: SetNull)
+  assignedAgent   User?                @relation("TicketAssignee", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  attachments     TicketAttachment[]
+  activities      TicketActivity[]
+
+  @@index([customerId])
+  @@index([sessionId])
+  @@index([status, category])
+  @@index([assignedAgentId])
+  @@map("tickets")
+}
+
+model TicketAttachment {
+  id        String   @id @default(cuid())
+  ticketId  String   @map("ticket_id")
+  fileName  String   @map("file_name") @db.VarChar(255)
+  fileSize  Int      @map("file_size")
+  mimeType  String   @map("mime_type") @db.VarChar(128)
+  s3Key     String   @map("s3_key") @db.VarChar(512)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("ticket_attachments")
+}
+
+model TicketActivity {
+  id         String        @id @default(cuid())
+  ticketId   String        @map("ticket_id")
+  actorType  String        @map("actor_type") @db.VarChar(20) // "AGENT" | "CUSTOMER" | "SYSTEM"
+  actorId    String?       @map("actor_id")
+  actorName  String        @map("actor_name") @db.VarChar(100)
+  action     String        @db.VarChar(64) // "CREATED", "STATUS_CHANGE", "ASSIGNED", "NOTE"
+  fromStatus TicketStatus? @map("from_status")
+  toStatus   TicketStatus? @map("to_status")
+  notes      String?       @db.Text
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  ticket     Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("ticket_activities")
 }
 
 

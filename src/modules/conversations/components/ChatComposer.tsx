@@ -28,6 +28,7 @@ import {
 import { listActiveCannedResponsesAction } from "@/modules/canned-responses/actions";
 import type { CannedResponseDTO } from "@/modules/canned-responses/types";
 import { realtimeClient } from "@/realtime/client";
+import { SendFormModal } from "@/modules/forms/components/SendFormModal";
 
 export interface ChatAttachmentDTO {
   url: string;
@@ -50,6 +51,7 @@ export interface ChatComposerProps {
     content: string;
     mediaUrl?: string | null;
     attachments?: ChatAttachmentDTO[];
+    metadata?: Record<string, unknown> | null;
   }) => Promise<void>;
   mentionCandidates?: MentionUserDTO[];
   disabled?: boolean;
@@ -135,6 +137,9 @@ export function ChatComposer({
   const [cannedResponses, setCannedResponses] = useState<CannedResponseDTO[]>([]);
   const [cannedQuery, setCannedQuery] = useState<string | null>(null);
   const [cannedIndex, setCannedIndex] = useState(0);
+
+  // Send Form modal state
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -840,6 +845,17 @@ export function ChatComposer({
               }}
             />
 
+            {/* Send Form Request Button */}
+            <button
+              type="button"
+              onClick={() => setIsFormModalOpen(true)}
+              className="p-1.5 hover:bg-emerald-50 hover:text-emerald-700 text-gray-500 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs"
+              title="Send customer intake form"
+            >
+              <FileText className="w-4 h-4 text-emerald-600" />
+              <span className="hidden sm:inline font-medium text-[11px] text-emerald-800">Send Form</span>
+            </button>
+
             <span className="text-[11px] text-gray-400 hidden sm:inline ml-1 select-none">
               Select text for format menu • Max. 10 MB
             </span>
@@ -869,6 +885,24 @@ export function ChatComposer({
         <span className="font-semibold text-gray-500">Enter</span> to send •{" "}
         <span className="font-semibold text-gray-500">Shift+Enter</span> for new line
       </p>
+
+      {/* Send Form Modal */}
+      <SendFormModal
+        open={isFormModalOpen}
+        onOpenChange={setIsFormModalOpen}
+        onSendForm={async (template, customMessage) => {
+          await onSendMessage({
+            content: customMessage || `Mohon kesediaan untuk melengkapi formulir "${template.title}" berikut:`,
+            metadata: {
+              type: "FORM_REQUEST",
+              formTemplateId: template.id,
+              formCode: template.code,
+              formTitle: template.title,
+              formCategory: template.category,
+            },
+          });
+        }}
+      />
     </div>
   );
 }

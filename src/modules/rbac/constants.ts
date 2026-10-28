@@ -24,6 +24,15 @@ export const PERMISSIONS = {
   // Canned Responses
   CANNED_RESPONSES_READ: "canned_responses.read",
   CANNED_RESPONSES_MANAGE: "canned_responses.manage",
+
+  // Forms Management
+  FORMS_READ: "forms.read",
+  FORMS_MANAGE: "forms.manage",
+
+  // Tickets & Customer Complaints
+  TICKETS_READ: "tickets.read",
+  TICKETS_MANAGE: "tickets.manage",
+  TICKETS_ASSIGN: "tickets.assign",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -77,6 +86,30 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.CANNED_RESPONSES_MANAGE,
     description: "Create, edit, toggle, and delete canned response templates",
+  },
+
+  // Forms
+  {
+    name: PERMISSIONS.FORMS_READ,
+    description: "View form templates and dynamic field configurations",
+  },
+  {
+    name: PERMISSIONS.FORMS_MANAGE,
+    description: "Create, design, modify, toggle, and delete form templates",
+  },
+
+  // Tickets
+  {
+    name: PERMISSIONS.TICKETS_READ,
+    description: "View customer complaint tickets, responses, and attachments",
+  },
+  {
+    name: PERMISSIONS.TICKETS_MANAGE,
+    description: "Update ticket status, add internal notes, and manage lifecycle",
+  },
+  {
+    name: PERMISSIONS.TICKETS_ASSIGN,
+    description: "Assign responsible agents to tickets",
   },
 ];
 

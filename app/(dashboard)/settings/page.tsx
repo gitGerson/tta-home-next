@@ -3,13 +3,14 @@
 import { Suspense, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
-import { Settings as SettingsIcon, Users, ShieldCheck, Webhook, MessageSquareText } from "lucide-react";
+import { Settings as SettingsIcon, Users, ShieldCheck, Webhook, MessageSquareText, FileText } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
 import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
 import { CannedResponsesTab } from "@/modules/canned-responses/components/CannedResponsesTab";
+import { FormTemplatesTab } from "@/modules/forms/components/FormTemplatesTab";
 
-const VALID_TABS = ["users", "roles", "webhook", "canned-responses"] as const;
+const VALID_TABS = ["users", "roles", "webhook", "canned-responses", "forms"] as const;
 type SettingsTab = (typeof VALID_TABS)[number];
 const STORAGE_KEY = "tta_settings_active_tab";
 
@@ -106,6 +107,12 @@ function SettingsContent() {
                 <span>Template Responses</span>
               </Flex>
             </Tabs.Trigger>
+            <Tabs.Trigger value="forms">
+              <Flex align="center" gap="2">
+                <FileText size={15} />
+                <span>Form Templates</span>
+              </Flex>
+            </Tabs.Trigger>
           </Tabs.List>
 
           <Box pt="4">
@@ -120,6 +127,9 @@ function SettingsContent() {
             </Tabs.Content>
             <Tabs.Content value="canned-responses">
               <CannedResponsesTab />
+            </Tabs.Content>
+            <Tabs.Content value="forms">
+              <FormTemplatesTab />
             </Tabs.Content>
           </Box>
         </Tabs.Root>

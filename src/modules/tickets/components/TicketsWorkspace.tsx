@@ -1,0 +1,618 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import {
+  Box,
+  Flex,
+  Text,
+  Heading,
+  TextField,
+  Button,
+  Table,
+  Badge,
+  Callout,
+  Select,
+  IconButton,
+  Tooltip,
+} from "@radix-ui/themes";
+import {
+  Ticket,
+  Search,
+  RotateCw,
+  Eye,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Layers,
+  Inbox,
+  Clock,
+  ArrowUpRight,
+  CheckCheck,
+  Archive,
+} from "lucide-react";
+import {
+  listTicketsAction,
+  getTicketMetricsAction,
+} from "../actions";
+import { TicketDetailModal } from "./TicketDetailModal";
+import type {
+  TicketDTO,
+  TicketStatusType,
+  TicketPriorityType,
+  TicketMetricsDTO,
+} from "../types";
+import { realtimeClient } from "@/realtime/client";
+
+const STATUS_TABS: { label: string; value: TicketStatusType | "ALL" }[] = [
+  { label: "All Tickets", value: "ALL" },
+  { label: "New", value: "NEW" },
+  { label: "In Progress", value: "IN_PROGRESS" },
+  { label: "Escalated", value: "ESCALATED" },
+  { label: "Resolved", value: "RESOLVED" },
+  { label: "Closed", value: "CLOSED" },
+];
+
+export function TicketsWorkspace() {
+  const [tickets, setTickets] = useState<TicketDTO[]>([]);
+  const [metrics, setMetrics] = useState<TicketMetricsDTO>({
+    total: 0,
+    newCount: 0,
+    inProgressCount: 0,
+    escalatedCount: 0,
+    resolvedCount: 0,
+    closedCount: 0,
+  });
+
+  const [statusFilter, setStatusFilter] = useState<TicketStatusType | "ALL">("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState<TicketPriorityType | "ALL">("ALL");
+  const [search, setSearch] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isWsConnected, setIsWsConnected] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // Detail Modal state
+  const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  const showFeedback = (text: string, type: "success" | "error" = "success") => {
+    setFeedback({ text, type });
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const fetchMetrics = useCallback(async () => {
+    try {
+      const res = await getTicketMetricsAction();
+      if (res.success && res.data) {
+        setMetrics(res.data);
+      }
+    } catch {
+      // silently ignore metric polling error
+    }
+  }, []);
+
+  const fetchTickets = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await listTicketsAction({
+        search: search.trim() || undefined,
+        status: statusFilter,
+        category: categoryFilter === "ALL" ? undefined : categoryFilter,
+        priority: priorityFilter === "ALL" ? undefined : priorityFilter,
+        page,
+        limit: 15,
+      });
+
+      if (res.success && res.data) {
+        setTickets(res.data.data);
+        setTotalPages(res.data.totalPages);
+        setTotalCount(res.data.total);
+      } else {
+        showFeedback(res.message || "Failed to load tickets.", "error");
+      }
+    } catch {
+      showFeedback("Failed to load tickets.", "error");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [search, statusFilter, categoryFilter, priorityFilter, page]);
+
+  useEffect(() => {
+    fetchTickets();
+    fetchMetrics();
+  }, [fetchTickets, fetchMetrics]);
+
+  // Real-time synchronization
+  useEffect(() => {
+    const unsub = realtimeClient.subscribe("tickets:list", (event) => {
+      if (event.type === "ticket.created") {
+        const newTicket = event.payload as TicketDTO;
+        setTickets((prev) => {
+          if (prev.some((t) => t.id === newTicket.id)) return prev;
+          return [newTicket, ...prev];
+        });
+        setTotalCount((c) => c + 1);
+        fetchMetrics();
+      } else if (event.type === "ticket.updated") {
+        const updated = event.payload as TicketDTO;
+        setTickets((prev) =>
+          prev.map((t) => (t.id === updated.id ? updated : t))
+        );
+        fetchMetrics();
+      }
+    });
+
+    const checkWs = () => setIsWsConnected(realtimeClient.isConnected());
+    checkWs();
+    const interval = setInterval(checkWs, 2500);
+
+    return () => {
+      unsub();
+      clearInterval(interval);
+    };
+  }, [fetchMetrics]);
+
+  return (
+    <Box p={{ initial: "4", sm: "6" }} className="w-full space-y-5">
+      {/* Workspace Header */}
+      <Flex justify="between" align="start" className="flex-col sm:flex-row gap-3">
+        <Box>
+          <Flex align="center" gap="2.5">
+            <Ticket size={24} className="text-emerald-600" />
+            <Heading as="h1" size="5" weight="bold" className="text-neutral-900">
+              Customer Support Tickets
+            </Heading>
+            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft">
+              {isWsConnected ? "Live" : "Connecting..."}
+            </Badge>
+          </Flex>
+          <Text size="2" color="gray" className="mt-1">
+            Track, assign, and resolve customer complaints, product defects, and restaurant inquiries.
+          </Text>
+        </Box>
+
+        <IconButton
+          variant="soft"
+          color="gray"
+          size="2"
+          onClick={() => {
+            fetchTickets();
+            fetchMetrics();
+          }}
+          disabled={isLoading}
+          title="Refresh Tickets"
+        >
+          <RotateCw size={15} className={isLoading ? "animate-spin" : ""} />
+        </IconButton>
+      </Flex>
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <MetricCard
+          label="Total Tickets"
+          count={metrics.total}
+          icon={Layers}
+          color="gray"
+          active={statusFilter === "ALL"}
+          onClick={() => {
+            setStatusFilter("ALL");
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="New"
+          count={metrics.newCount}
+          icon={Inbox}
+          color="blue"
+          active={statusFilter === "NEW"}
+          onClick={() => {
+            setStatusFilter("NEW");
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="In Progress"
+          count={metrics.inProgressCount}
+          icon={Clock}
+          color="amber"
+          active={statusFilter === "IN_PROGRESS"}
+          onClick={() => {
+            setStatusFilter("IN_PROGRESS");
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="Escalated"
+          count={metrics.escalatedCount}
+          icon={ArrowUpRight}
+          color="purple"
+          active={statusFilter === "ESCALATED"}
+          onClick={() => {
+            setStatusFilter("ESCALATED");
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="Resolved"
+          count={metrics.resolvedCount}
+          icon={CheckCheck}
+          color="green"
+          active={statusFilter === "RESOLVED"}
+          onClick={() => {
+            setStatusFilter("RESOLVED");
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="Closed"
+          count={metrics.closedCount}
+          icon={Archive}
+          color="gray"
+          active={statusFilter === "CLOSED"}
+          onClick={() => {
+            setStatusFilter("CLOSED");
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {/* Feedback banner */}
+      {feedback && (
+        <Callout.Root
+          color={feedback.type === "success" ? "green" : "red"}
+          size="1"
+        >
+          <Callout.Icon>
+            {feedback.type === "success" ? (
+              <CheckCircle2 size={16} />
+            ) : (
+              <AlertCircle size={16} />
+            )}
+          </Callout.Icon>
+          <Callout.Text>{feedback.text}</Callout.Text>
+        </Callout.Root>
+      )}
+
+      {/* Filter & Search Bar */}
+      <Flex gap="3" align="center" wrap="wrap" className="bg-neutral-50/70 p-3 rounded-xl border border-neutral-200/80">
+        <Box className="flex-1 min-w-[240px]">
+          <TextField.Root
+            placeholder="Search by ticket #, customer, phone, or title..."
+            size="2"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          >
+            <TextField.Slot>
+              <Search size={15} className="text-neutral-400" />
+            </TextField.Slot>
+          </TextField.Root>
+        </Box>
+
+        <Box className="w-40">
+          <Select.Root
+            value={statusFilter}
+            onValueChange={(val) => {
+              setStatusFilter(val as TicketStatusType | "ALL");
+              setPage(1);
+            }}
+          >
+            <Select.Trigger placeholder="Status" size="2" className="w-full" />
+            <Select.Content>
+              {STATUS_TABS.map((tab) => (
+                <Select.Item key={tab.value} value={tab.value}>
+                  {tab.label}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select.Root>
+        </Box>
+
+        <Box className="w-36">
+          <Select.Root
+            value={categoryFilter}
+            onValueChange={(val) => {
+              setCategoryFilter(val);
+              setPage(1);
+            }}
+          >
+            <Select.Trigger placeholder="Category" size="2" className="w-full" />
+            <Select.Content>
+              <Select.Item value="ALL">All Categories</Select.Item>
+              <Select.Item value="GENERAL">General</Select.Item>
+              <Select.Item value="PRODUK">Produk</Select.Item>
+              <Select.Item value="KULINER">Kuliner</Select.Item>
+            </Select.Content>
+          </Select.Root>
+        </Box>
+
+        <Box className="w-36">
+          <Select.Root
+            value={priorityFilter}
+            onValueChange={(val) => {
+              setPriorityFilter(val as TicketPriorityType | "ALL");
+              setPage(1);
+            }}
+          >
+            <Select.Trigger placeholder="Priority" size="2" className="w-full" />
+            <Select.Content>
+              <Select.Item value="ALL">All Priorities</Select.Item>
+              <Select.Item value="LOW">Low</Select.Item>
+              <Select.Item value="MEDIUM">Medium</Select.Item>
+              <Select.Item value="HIGH">High</Select.Item>
+              <Select.Item value="URGENT">Urgent</Select.Item>
+            </Select.Content>
+          </Select.Root>
+        </Box>
+      </Flex>
+
+      {/* Tickets Table */}
+      <Box className="border border-neutral-200 rounded-xl overflow-hidden bg-white shadow-xs">
+        <Table.Root variant="surface">
+          <Table.Header>
+            <Table.Row className="bg-neutral-50/80">
+              <Table.ColumnHeaderCell className="w-40">Ticket #</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-48">Customer</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>Issue / Form</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-28 text-center">Category</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-28 text-center">Priority</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-32 text-center">Status</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-36">Assigned To</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-24 text-right">Action</Table.ColumnHeaderCell>
+            </Table.Row>
+          </Table.Header>
+
+          <Table.Body>
+            {isLoading && tickets.length === 0 ? (
+              <Table.Row>
+                <Table.Cell colSpan={8} className="h-44 text-center">
+                  <Flex align="center" justify="center" direction="column" gap="2">
+                    <Loader2 size={24} className="animate-spin text-emerald-600" />
+                    <Text size="2" className="text-neutral-500">
+                      Loading tickets...
+                    </Text>
+                  </Flex>
+                </Table.Cell>
+              </Table.Row>
+            ) : tickets.length === 0 ? (
+              <Table.Row>
+                <Table.Cell colSpan={8} className="h-44 text-center">
+                  <Flex align="center" justify="center" direction="column" gap="2">
+                    <Ticket size={28} className="text-neutral-300" />
+                    <Text size="2" weight="medium" className="text-neutral-700">
+                      No tickets found
+                    </Text>
+                    <Text size="1" className="text-neutral-500 max-w-sm">
+                      {search || statusFilter !== "ALL" || categoryFilter !== "ALL"
+                        ? "Try clearing or adjusting filters to find relevant tickets."
+                        : "Customer complaints and intake forms will appear here once submitted."}
+                    </Text>
+                  </Flex>
+                </Table.Cell>
+              </Table.Row>
+            ) : (
+              tickets.map((t) => (
+                <Table.Row
+                  key={t.id}
+                  className="hover:bg-neutral-50/60 transition-colors cursor-pointer"
+                  onClick={() => {
+                    setSelectedTicket(t);
+                    setIsDetailOpen(true);
+                  }}
+                >
+                  <Table.Cell>
+                    <span className="font-mono text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
+                      {t.ticketNumber}
+                    </span>
+                  </Table.Cell>
+
+                  <Table.Cell>
+                    <Flex direction="column">
+                      <span className="text-xs font-semibold text-neutral-900">
+                        {t.customerName}
+                      </span>
+                      {t.customerPhone && (
+                        <span className="text-[11px] text-neutral-400">
+                          {t.customerPhone}
+                        </span>
+                      )}
+                    </Flex>
+                  </Table.Cell>
+
+                  <Table.Cell>
+                    <Flex direction="column" gap="0.5">
+                      <span className="text-xs font-medium text-neutral-800 line-clamp-1">
+                        {t.title}
+                      </span>
+                      {t.formTemplateTitle && (
+                        <span className="text-[11px] text-neutral-500 line-clamp-1">
+                          via {t.formTemplateTitle}
+                        </span>
+                      )}
+                    </Flex>
+                  </Table.Cell>
+
+                  <Table.Cell className="text-center">
+                    <Badge
+                      size="1"
+                      color={
+                        t.category === "PRODUK"
+                          ? "indigo"
+                          : t.category === "KULINER"
+                          ? "orange"
+                          : "gray"
+                      }
+                      variant="soft"
+                    >
+                      {t.category}
+                    </Badge>
+                  </Table.Cell>
+
+                  <Table.Cell className="text-center">
+                    <Badge
+                      size="1"
+                      color={
+                        t.priority === "URGENT"
+                          ? "red"
+                          : t.priority === "HIGH"
+                          ? "amber"
+                          : t.priority === "MEDIUM"
+                          ? "blue"
+                          : "gray"
+                      }
+                      variant="surface"
+                    >
+                      {t.priority}
+                    </Badge>
+                  </Table.Cell>
+
+                  <Table.Cell className="text-center">
+                    <Badge
+                      size="1"
+                      color={
+                        t.status === "NEW"
+                          ? "blue"
+                          : t.status === "IN_PROGRESS"
+                          ? "amber"
+                          : t.status === "ESCALATED"
+                          ? "purple"
+                          : t.status === "RESOLVED"
+                          ? "green"
+                          : "gray"
+                      }
+                      variant="soft"
+                    >
+                      {t.status.replace("_", " ")}
+                    </Badge>
+                  </Table.Cell>
+
+                  <Table.Cell>
+                    <span className="text-xs text-neutral-700">
+                      {t.assignedAgentName || (
+                        <span className="text-neutral-400 italic">Unassigned</span>
+                      )}
+                    </span>
+                  </Table.Cell>
+
+                  <Table.Cell className="text-right">
+                    <Button
+                      size="1"
+                      variant="soft"
+                      color="gray"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTicket(t);
+                        setIsDetailOpen(true);
+                      }}
+                    >
+                      <Eye size={13} className="mr-1" />
+                      View
+                    </Button>
+                  </Table.Cell>
+                </Table.Row>
+              ))
+            )}
+          </Table.Body>
+        </Table.Root>
+
+        {/* Pagination & Count footer */}
+        {totalCount > 0 && (
+          <Flex
+            justify="between"
+            align="center"
+            className="p-3 bg-neutral-50/50 border-t border-neutral-200 text-xs text-neutral-500"
+          >
+            <span>
+              Showing {tickets.length} of {totalCount} tickets
+            </span>
+
+            {totalPages > 1 && (
+              <Flex gap="1">
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <span className="px-2 py-1 text-neutral-700 font-medium">
+                  {page} / {totalPages}
+                </span>
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </Flex>
+            )}
+          </Flex>
+        )}
+      </Box>
+
+      {/* Ticket Details & Audit Modal */}
+      <TicketDetailModal
+        open={isDetailOpen}
+        onOpenChange={setIsDetailOpen}
+        ticket={selectedTicket}
+        onTicketUpdated={(updated) => {
+          setSelectedTicket(updated);
+          setTickets((prev) =>
+            prev.map((t) => (t.id === updated.id ? updated : t))
+          );
+          fetchMetrics();
+        }}
+      />
+    </Box>
+  );
+}
+
+function MetricCard({
+  label,
+  count,
+  icon: Icon,
+  color,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  icon: typeof Ticket;
+  color: "gray" | "blue" | "amber" | "purple" | "green";
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+        active
+          ? "bg-white border-emerald-500 ring-2 ring-emerald-500/20 shadow-xs"
+          : "bg-white border-neutral-200/80 hover:border-neutral-300"
+      }`}
+    >
+      <Flex justify="between" align="center" className="mb-1">
+        <span className="text-[11px] font-medium text-neutral-500">{label}</span>
+        <Icon size={14} className="text-neutral-400" />
+      </Flex>
+      <div className="text-xl font-bold tabular-nums text-neutral-900">
+        {count}
+      </div>
+    </button>
+  );
+}

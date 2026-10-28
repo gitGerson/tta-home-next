@@ -26,7 +26,8 @@ export const sendAgentMessageSchema = z
     (data) =>
       data.content.trim().length > 0 ||
       Boolean(data.mediaUrl) ||
-      Boolean((data.metadata as Record<string, unknown> | null | undefined)?.attachments),
+      Boolean((data.metadata as Record<string, unknown> | null | undefined)?.attachments) ||
+      Boolean((data.metadata as Record<string, unknown> | null | undefined)?.formTemplateId),
     { message: "Message content or attachment is required" }
   );
 

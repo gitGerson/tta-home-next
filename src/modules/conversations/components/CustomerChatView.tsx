@@ -22,6 +22,7 @@ import {
   Download,
   ExternalLink,
 } from "lucide-react";
+import { CustomerFormFillModal } from "@/modules/forms/components/CustomerFormFillModal";
 
 interface AttachmentItem {
   url: string;
@@ -111,6 +112,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     fileName: string;
     maskedUrl: string;
   } | null>(null);
+  const [activeFormModal, setActiveFormModal] = useState<string | null>(null);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -630,6 +632,37 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                     </div>
                   )}
 
+                  {/* Form Request Intake Card */}
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.formTemplateId) && (
+                    <div className="mt-2.5 p-3 rounded-xl bg-emerald-50/95 text-gray-900 border border-emerald-200 shadow-2xs space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-xs text-gray-900 leading-tight">
+                            {String((msg.metadata as Record<string, unknown>).formTitle || "Formulir Pengaduan")}
+                          </p>
+                          <span className="text-[10px] text-emerald-800 font-medium">
+                            Formulir Resmi Tong Tji
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveFormModal(
+                            String((msg.metadata as Record<string, unknown>).formTemplateId)
+                          )
+                        }
+                        className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Isi Formulir Sekarang</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* File/Document Attachments */}
                   {fileAttachments.length > 0 && (
                     <div
@@ -888,6 +921,19 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
             </div>
           </div>
         </div>
+      )}
+
+      {/* Customer Form Intake Modal */}
+      {activeFormModal && (
+        <CustomerFormFillModal
+          open={Boolean(activeFormModal)}
+          onOpenChange={(open) => !open && setActiveFormModal(null)}
+          templateId={activeFormModal}
+          sessionToken={token}
+          onSuccess={() => {
+            setTimeout(() => scrollToBottom(true), 150);
+          }}
+        />
       )}
     </div>
   );

@@ -348,6 +348,30 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               </div>
             )}
 
+            {/* Form Request Intake Card */}
+            {Boolean((message.metadata as Record<string, unknown> | null)?.formTemplateId) && (
+              <div className="mt-2.5 p-3 rounded-xl bg-white text-gray-900 border border-emerald-200 shadow-2xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-xs text-gray-900 leading-tight">
+                        {String((message.metadata as Record<string, unknown>).formTitle || "Customer Intake Form")}
+                      </p>
+                      <span className="text-[10px] text-gray-400 font-mono">
+                        #{String((message.metadata as Record<string, unknown>).formCode || "form")}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Form Sent
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Embedded Files inside Mixed Bubble */}
             {fileAttachments.length > 0 && (
               <div className={`flex flex-col gap-2 ${hasText ? "mt-2.5 pt-2 border-t border-white/20" : ""}`}>

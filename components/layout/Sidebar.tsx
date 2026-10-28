@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Home,
   MessageSquare,
+  Ticket,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -23,6 +24,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home },
   { title: "Live Chat", href: "/live-chat", icon: MessageSquare },
+  { title: "Tickets", href: "/tickets", icon: Ticket },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 

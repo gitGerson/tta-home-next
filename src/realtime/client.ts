@@ -169,6 +169,14 @@ class RealtimeClient {
     }, delay);
   }
 
+  public getState(): ConnectionState {
+    return this.state;
+  }
+
+  public isConnected(): boolean {
+    return this.state === "CONNECTED";
+  }
+
   public disconnect(): void {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);

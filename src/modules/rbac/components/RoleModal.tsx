@@ -39,6 +39,8 @@ const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "webhook", label: "Webhook Integration", prefix: "webhook." },
   { key: "conversations", label: "Live Chat & Conversations", prefix: "conversations." },
   { key: "canned_responses", label: "Template Responses", prefix: "canned_responses." },
+  { key: "forms", label: "Form Templates", prefix: "forms." },
+  { key: "tickets", label: "Tickets Management", prefix: "tickets." },
 ];
 
 export function RoleModal({

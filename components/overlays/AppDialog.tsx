@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 export interface AppDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: ReactNode;
   description?: string;
   children: ReactNode;
   footer?: ReactNode | null;

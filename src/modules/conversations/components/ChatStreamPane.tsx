@@ -185,9 +185,16 @@ export function ChatStreamPane({
       mimeType?: string;
       isImage?: boolean;
     }>;
+    metadata?: Record<string, unknown> | null;
   }) => {
     const active = sessionDetail || selectedSession;
     if (!active) return;
+
+    const mergedMetadata = {
+      ...(payload.metadata || {}),
+      ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+    };
+    const finalMetadata = Object.keys(mergedMetadata).length > 0 ? mergedMetadata : null;
 
     const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const optimisticMsg: MessageDTO = {
@@ -199,7 +206,7 @@ export function ChatStreamPane({
       senderName: "You",
       content: payload.content,
       mediaUrl: payload.mediaUrl || payload.attachments?.[0]?.url || null,
-      metadata: payload.attachments?.length ? { attachments: payload.attachments } : null,
+      metadata: finalMetadata,
       readAt: null,
       createdAt: new Date().toISOString(),
       pending: true,
@@ -212,7 +219,7 @@ export function ChatStreamPane({
       sessionId: active.id,
       content: payload.content,
       mediaUrl: payload.mediaUrl,
-      metadata: payload.attachments?.length ? { attachments: payload.attachments } : null,
+      metadata: finalMetadata,
       tempId,
     });
 

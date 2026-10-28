@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Box,
   Flex,
@@ -27,11 +27,16 @@ import {
   Check,
   FileText,
   Layers,
-  Building2,
   UserCheck,
+  Ticket as TicketIcon,
+  Loader2,
 } from "lucide-react";
 import type { ConversationSessionDTO, SessionStatusType } from "../types";
 import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
+import { getTicketsByCustomerIdAction } from "@/modules/tickets/actions";
+import type { TicketDTO } from "@/modules/tickets/types";
+import { TicketDetailModal } from "@/modules/tickets/components/TicketDetailModal";
+import { realtimeClient } from "@/realtime/client";
 
 interface CustomerContextDrawerProps {
   session: ConversationSessionDTO | null;
@@ -63,6 +68,53 @@ export function CustomerContextDrawer({
 }: CustomerContextDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"summary" | "tickets">("summary");
+  const [tickets, setTickets] = useState<TicketDTO[]>([]);
+  const [isLoadingTickets, setIsLoadingTickets] = useState(false);
+  const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
+  const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
+
+  const customerId = session?.customer?.id;
+
+  useEffect(() => {
+    if (!customerId) return;
+    let ignore = false;
+    const timer = setTimeout(() => {
+      setIsLoadingTickets(true);
+      getTicketsByCustomerIdAction(customerId)
+        .then((res) => {
+          if (!ignore && res.success && res.data) {
+            setTickets(res.data);
+          }
+        })
+        .finally(() => {
+          if (!ignore) setIsLoadingTickets(false);
+        });
+    }, 0);
+
+    const unsubscribe = realtimeClient.subscribe<TicketDTO>(
+      `customer:${customerId}:tickets`,
+      (event) => {
+        if (event.type === "ticket.created") {
+          const newTicket = event.payload;
+          setTickets((prev) => {
+            if (prev.some((t) => t.id === newTicket.id)) return prev;
+            return [newTicket, ...prev];
+          });
+        } else if (event.type === "ticket.updated") {
+          const updated = event.payload;
+          setTickets((prev) =>
+            prev.map((t) => (t.id === updated.id ? updated : t))
+          );
+        }
+      }
+    );
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [customerId]);
 
   if (!session) return null;
 
@@ -447,40 +499,116 @@ export function CustomerContextDrawer({
           </Tabs.Content>
 
           <Tabs.Content value="tickets">
-            <Box p="4">
-              <Flex
-                direction="column"
-                align="center"
-                justify="center"
-                py="6"
-                gap="3"
-                style={{
-                  backgroundColor: "var(--gray-2)",
-                  borderRadius: "8px",
-                  border: "1px dashed var(--gray-a4)",
-                  textAlign: "center",
-                }}
-              >
-                <Box
-                  p="3"
+            <Box p="4" className="space-y-3">
+              {isLoadingTickets && tickets.length === 0 ? (
+                <Flex align="center" justify="center" py="8" gap="2">
+                  <Loader2 size={18} className="animate-spin text-emerald-600" />
+                  <Text size="1" color="gray">
+                    Loading customer tickets...
+                  </Text>
+                </Flex>
+              ) : tickets.length === 0 ? (
+                <Flex
+                  direction="column"
+                  align="center"
+                  justify="center"
+                  py="6"
+                  gap="3"
                   style={{
-                    borderRadius: "9999px",
-                    backgroundColor: "var(--jade-a2)",
+                    backgroundColor: "var(--gray-2)",
+                    borderRadius: "8px",
+                    border: "1px dashed var(--gray-a4)",
+                    textAlign: "center",
                   }}
                 >
-                  <Building2 size={24} style={{ color: "var(--jade-11)" }} />
-                </Box>
-                <Text size="2" weight="medium">
-                  No Active Tickets
-                </Text>
-                <Text size="1" color="gray" style={{ maxWidth: "240px", lineHeight: "1.4" }}>
-                  Customer complaints and dynamic form submissions will appear here upon completion (MVP-03).
-                </Text>
-              </Flex>
+                  <Box
+                    p="3"
+                    style={{
+                      borderRadius: "9999px",
+                      backgroundColor: "var(--jade-a2)",
+                    }}
+                  >
+                    <TicketIcon size={24} style={{ color: "var(--jade-11)" }} />
+                  </Box>
+                  <Text size="2" weight="medium">
+                    No Tickets Filed
+                  </Text>
+                  <Text size="1" color="gray" style={{ maxWidth: "240px", lineHeight: "1.4" }}>
+                    Forms submitted by this customer will appear here with full status and evidence.
+                  </Text>
+                </Flex>
+              ) : (
+                <div className="space-y-2.5">
+                  <Flex justify="between" align="center" className="text-xs text-neutral-500 mb-1">
+                    <span>Tickets ({tickets.length})</span>
+                    <Badge size="1" color="green" variant="soft">Live</Badge>
+                  </Flex>
+                  {tickets.map((t) => (
+                    <div
+                      key={t.id}
+                      onClick={() => {
+                        setSelectedTicket(t);
+                        setIsTicketModalOpen(true);
+                      }}
+                      className="p-3 bg-neutral-50 hover:bg-neutral-100/90 border border-neutral-200/90 rounded-xl transition-all cursor-pointer shadow-2xs space-y-1.5"
+                    >
+                      <Flex justify="between" align="center">
+                        <span className="font-mono text-[11px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60">
+                          {t.ticketNumber}
+                        </span>
+                        <Badge
+                          size="1"
+                          color={
+                            t.status === "NEW"
+                              ? "blue"
+                              : t.status === "IN_PROGRESS"
+                              ? "amber"
+                              : t.status === "ESCALATED"
+                              ? "purple"
+                              : t.status === "RESOLVED"
+                              ? "green"
+                              : "gray"
+                          }
+                          variant="soft"
+                        >
+                          {t.status.replace("_", " ")}
+                        </Badge>
+                      </Flex>
+
+                      <p className="font-semibold text-xs text-neutral-900 line-clamp-1">
+                        {t.title}
+                      </p>
+
+                      <Flex justify="between" align="center" className="text-[11px] text-neutral-400">
+                        <span>{t.category}</span>
+                        <span>
+                          {new Date(t.createdAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </span>
+                      </Flex>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Box>
           </Tabs.Content>
         </ScrollArea>
       </Tabs.Root>
+
+      {/* Ticket Detail Modal */}
+      <TicketDetailModal
+        open={isTicketModalOpen}
+        onOpenChange={setIsTicketModalOpen}
+        ticket={selectedTicket}
+        onTicketUpdated={(updated) => {
+          setSelectedTicket(updated);
+          setTickets((prev) =>
+            prev.map((t) => (t.id === updated.id ? updated : t))
+          );
+        }}
+      />
     </Flex>
   );
 }
