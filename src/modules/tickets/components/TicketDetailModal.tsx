@@ -53,6 +53,37 @@ const STATUS_CONFIG: Record<
   CLOSED: { label: "Closed", color: "gray" },
 };
 
+const SEQUENTIAL_STATUS_FLOW: Record<
+  TicketStatusType,
+  {
+    nextStatus: TicketStatusType;
+    label: string;
+    buttonColor: "amber" | "purple" | "green" | "gray";
+  } | null
+> = {
+  NEW: {
+    nextStatus: "IN_PROGRESS",
+    label: "In Progress",
+    buttonColor: "amber",
+  },
+  IN_PROGRESS: {
+    nextStatus: "ESCALATED",
+    label: "Escalate to HOME",
+    buttonColor: "purple",
+  },
+  ESCALATED: {
+    nextStatus: "RESOLVED",
+    label: "Resolve",
+    buttonColor: "green",
+  },
+  RESOLVED: {
+    nextStatus: "CLOSED",
+    label: "Close Ticket",
+    buttonColor: "gray",
+  },
+  CLOSED: null,
+};
+
 export function TicketDetailModal({
   open,
   onOpenChange,
@@ -204,31 +235,32 @@ export function TicketDetailModal({
             <label className="text-xs font-semibold text-neutral-600">
               Status:
             </label>
-            <Select.Root
-              size="1"
-              value={currentTicket.status}
-              onValueChange={(val) => {
-                const next = val as TicketStatusType;
-                if (next !== currentTicket.status) {
-                  setPendingStatus(next);
-                }
-              }}
-              disabled={isUpdatingStatus}
+            <Badge
+              size="2"
+              variant="soft"
+              color={STATUS_CONFIG[currentTicket.status].color}
+              className="font-bold uppercase tracking-wider px-2"
             >
-              <Select.Trigger
-                variant="soft"
-                radius="full"
-                color={STATUS_CONFIG[currentTicket.status].color}
-                className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
-              />
-              <Select.Content>
-                <Select.Item value="NEW">NEW</Select.Item>
-                <Select.Item value="IN_PROGRESS">IN PROGRESS</Select.Item>
-                <Select.Item value="ESCALATED">ESCALATED</Select.Item>
-                <Select.Item value="RESOLVED">RESOLVED</Select.Item>
-                <Select.Item value="CLOSED">CLOSED</Select.Item>
-              </Select.Content>
-            </Select.Root>
+              {STATUS_CONFIG[currentTicket.status].label}
+            </Badge>
+
+            {(() => {
+              const nextFlow = SEQUENTIAL_STATUS_FLOW[currentTicket.status];
+              if (!nextFlow) return null;
+              return (
+                <Button
+                  size="1"
+                  variant="surface"
+                  color={nextFlow.buttonColor}
+                  className="cursor-pointer font-medium text-xs ml-1 shadow-2xs"
+                  disabled={isUpdatingStatus}
+                  onClick={() => setPendingStatus(nextFlow.nextStatus)}
+                >
+                  <ArrowRight size={12} className="mr-1" />
+                  {nextFlow.label}
+                </Button>
+              );
+            })()}
           </Flex>
 
           <Flex align="center" gap="2">

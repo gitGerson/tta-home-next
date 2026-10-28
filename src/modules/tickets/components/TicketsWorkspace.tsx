@@ -54,6 +54,42 @@ const STATUS_TABS: { label: string; value: TicketStatusType | "ALL" }[] = [
   { label: "Closed", value: "CLOSED" },
 ];
 
+const SEQUENTIAL_STATUS_FLOW: Record<
+  TicketStatusType,
+  {
+    nextStatus: TicketStatusType;
+    label: string;
+    buttonColor: "amber" | "purple" | "green" | "gray";
+    icon: typeof Clock;
+  } | null
+> = {
+  NEW: {
+    nextStatus: "IN_PROGRESS",
+    label: "In Progress",
+    buttonColor: "amber",
+    icon: Clock,
+  },
+  IN_PROGRESS: {
+    nextStatus: "ESCALATED",
+    label: "Escalate",
+    buttonColor: "purple",
+    icon: ArrowUpRight,
+  },
+  ESCALATED: {
+    nextStatus: "RESOLVED",
+    label: "Resolve",
+    buttonColor: "green",
+    icon: CheckCheck,
+  },
+  RESOLVED: {
+    nextStatus: "CLOSED",
+    label: "Close Ticket",
+    buttonColor: "gray",
+    icon: Archive,
+  },
+  CLOSED: null,
+};
+
 export function TicketsWorkspace() {
   const [tickets, setTickets] = useState<TicketDTO[]>([]);
   const [metrics, setMetrics] = useState<TicketMetricsDTO>({
@@ -462,11 +498,11 @@ export function TicketsWorkspace() {
               <Table.ColumnHeaderCell className="w-44 whitespace-nowrap">Ticket #</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell className="w-44">Customer</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Issue / Form</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-24 text-center">Category</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-32 text-center">Priority</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-36 text-center">Status</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell className="w-32">Assigned To</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-20 text-right">Action</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-24 text-center">Category</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-28 text-center">Priority</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-28 text-center">Status</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-48 text-right">Action</Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
 
@@ -540,6 +576,14 @@ export function TicketsWorkspace() {
                     </Flex>
                   </Table.Cell>
 
+                  <Table.Cell>
+                    <span className="text-xs text-neutral-700">
+                      {t.assignedAgentName || (
+                        <span className="text-neutral-400 italic">Unassigned</span>
+                      )}
+                    </span>
+                  </Table.Cell>
+
                   <Table.Cell className="text-center">
                     <Badge
                       size="1"
@@ -595,70 +639,68 @@ export function TicketsWorkspace() {
                     </Select.Root>
                   </Table.Cell>
 
-                  <Table.Cell className="text-center" onClick={(e) => e.stopPropagation()}>
-                    <Select.Root
-                      size="1"
-                      value={t.status}
-                      onValueChange={(val) => {
-                        const newStatus = val as TicketStatusType;
-                        if (newStatus !== t.status) {
-                          setConfirmStatusChange({
-                            ticketId: t.id,
-                            ticketNumber: t.ticketNumber,
-                            fromStatus: t.status,
-                            toStatus: newStatus,
-                          });
-                        }
-                      }}
-                    >
-                      <Select.Trigger
-                        variant="soft"
-                        radius="full"
-                        color={
-                          t.status === "NEW"
-                            ? "blue"
-                            : t.status === "IN_PROGRESS"
-                            ? "amber"
-                            : t.status === "ESCALATED"
-                            ? "purple"
-                            : t.status === "RESOLVED"
-                            ? "green"
-                            : "gray"
-                        }
-                        className="cursor-pointer font-bold uppercase text-[10px] tracking-wider px-2"
-                      />
-                      <Select.Content>
-                        <Select.Item value="NEW">NEW</Select.Item>
-                        <Select.Item value="IN_PROGRESS">IN PROGRESS</Select.Item>
-                        <Select.Item value="ESCALATED">ESCALATED</Select.Item>
-                        <Select.Item value="RESOLVED">RESOLVED</Select.Item>
-                        <Select.Item value="CLOSED">CLOSED</Select.Item>
-                      </Select.Content>
-                    </Select.Root>
-                  </Table.Cell>
-
-                  <Table.Cell>
-                    <span className="text-xs text-neutral-700">
-                      {t.assignedAgentName || (
-                        <span className="text-neutral-400 italic">Unassigned</span>
-                      )}
-                    </span>
-                  </Table.Cell>
-
-                  <Table.Cell className="text-right">
-                    <Button
+                  <Table.Cell className="text-center">
+                    <Badge
                       size="1"
                       variant="soft"
-                      color="gray"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedTicket(t);
-                        setIsDetailOpen(true);
-                      }}
+                      color={
+                        t.status === "NEW"
+                          ? "blue"
+                          : t.status === "IN_PROGRESS"
+                          ? "amber"
+                          : t.status === "ESCALATED"
+                          ? "purple"
+                          : t.status === "RESOLVED"
+                          ? "green"
+                          : "gray"
+                      }
+                      className="font-bold uppercase text-[10px] tracking-wider px-2"
                     >
-                      <Eye size={13} className="mr-1" />
-                      View
-                    </Button>
+                      {t.status.replace("_", " ")}
+                    </Badge>
+                  </Table.Cell>
+
+                  <Table.Cell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <Flex gap="2" justify="end" align="center">
+                      {(() => {
+                        const nextFlow = SEQUENTIAL_STATUS_FLOW[t.status];
+                        if (!nextFlow) return null;
+                        const FlowIcon = nextFlow.icon;
+                        return (
+                          <Button
+                            size="1"
+                            variant="surface"
+                            color={nextFlow.buttonColor}
+                            className="cursor-pointer font-medium text-xs whitespace-nowrap shadow-2xs"
+                            onClick={() => {
+                              setConfirmStatusChange({
+                                ticketId: t.id,
+                                ticketNumber: t.ticketNumber,
+                                fromStatus: t.status,
+                                toStatus: nextFlow.nextStatus,
+                              });
+                            }}
+                          >
+                            <FlowIcon size={12} className="mr-1" />
+                            {nextFlow.label}
+                          </Button>
+                        );
+                      })()}
+
+                      <Button
+                        size="1"
+                        variant="soft"
+                        color="gray"
+                        className="cursor-pointer"
+                        onClick={() => {
+                          setSelectedTicket(t);
+                          setIsDetailOpen(true);
+                        }}
+                      >
+                        <Eye size={13} className="mr-1" />
+                        View
+                      </Button>
+                    </Flex>
                   </Table.Cell>
                 </Table.Row>
               ))
