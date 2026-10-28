@@ -6,6 +6,9 @@ import type { FlowGraphData, CustomFlowNode } from "../types";
 import type { Edge } from "@xyflow/react";
 import { officeHoursService } from "@/modules/office-hours/services/office-hours.service";
 import { assignmentService } from "@/modules/assignments/services/assignment.service";
+import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
+import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
+import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 
 function mapMessageDTO(raw: {
   id: string;
@@ -249,7 +252,66 @@ export const chatbotRuntimeService = {
       },
     });
 
-    // 4. Auto-advance if this is a non-interactive node (e.g. text) connected to a subsequent node
+    // 4. If this node is terminal RESOLVE, hit Qontak Resolve Room API asynchronously
+    if (isResolve) {
+      void (async () => {
+        try {
+          const sessionWithRoom = await prisma.conversationSession.findUnique({
+            where: { id: sessionId },
+            select: {
+              qontakRoomId: true,
+              roomId: true,
+              room: {
+                select: {
+                  customerIdentity: {
+                    select: {
+                      channelIntegrationId: true,
+                      accountUniqId: true,
+                      name: true,
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+          const targetQontakRoomId =
+            sessionWithRoom?.qontakRoomId ||
+            (sessionWithRoom?.roomId
+              ? await conversationRepository.findLatestQontakRoomId(sessionWithRoom.roomId)
+              : null);
+
+          if (targetQontakRoomId) {
+            const res = await resolveQontakRoom(targetQontakRoomId);
+            if (res.success) {
+              console.info(`[Qontak] Chatbot auto-resolved room ${targetQontakRoomId} successfully.`);
+            } else {
+              console.warn(
+                `[Qontak] Chatbot auto-resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}`
+              );
+            }
+
+            try {
+              await webhookRepository.createWebhookEvent({
+                event: "crm_resolve_qontak_room",
+                roomId: targetQontakRoomId,
+                channelId: sessionWithRoom?.room?.customerIdentity?.channelIntegrationId || "unknown",
+                senderNumber: sessionWithRoom?.room?.customerIdentity?.accountUniqId,
+                senderName: sessionWithRoom?.room?.customerIdentity?.name,
+                status: res.success ? "accepted" : "failed",
+                detail: `Triggered by Chatbot Flow (Auto-Resolve): ${res.message || (res.success ? "Resolved in Qontak" : "Failed")}`,
+              });
+            } catch {
+              // Ignore audit log error
+            }
+          }
+        } catch (err) {
+          console.error(`[Qontak] Error in chatbot auto-resolve room for session ${sessionId}:`, err);
+        }
+      })();
+    }
+
+    // 5. Auto-advance if this is a non-interactive node (e.g. text) connected to a subsequent node
     const isInteractive =
       (targetNode.type === "button" && Array.isArray(nodeData.buttons) && nodeData.buttons.length > 0) ||
       (targetNode.type === "list" && Array.isArray(nodeData.listItems) && nodeData.listItems.length > 0) ||
