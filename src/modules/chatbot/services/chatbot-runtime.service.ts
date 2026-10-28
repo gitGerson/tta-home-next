@@ -101,14 +101,28 @@ export const chatbotRuntimeService = {
     const firstNode = nodes.find((n) => n.id === initialEdge.target);
     if (!firstNode) return null;
 
-    return this.executeNode(sessionId, flow.id, firstNode);
+    return this.executeNode(sessionId, flow.id, firstNode, nodes);
   },
 
   /**
    * Execute a specific flow node and post its response message to the session.
    */
-  async executeNode(sessionId: string, flowId: string, node: CustomFlowNode) {
-    const nodeData = node.data;
+  async executeNode(
+    sessionId: string,
+    flowId: string,
+    node: CustomFlowNode,
+    allNodes?: CustomFlowNode[]
+  ) {
+    // If the node is a "reuse" node, seamlessly jump to the referenced bot response
+    let targetNode = node;
+    if (targetNode.type === "reuse" && targetNode.data.reuseTargetNodeId && allNodes) {
+      const resolved = allNodes.find((n) => n.id === targetNode.data.reuseTargetNodeId);
+      if (resolved && resolved.id !== targetNode.id) {
+        targetNode = resolved;
+      }
+    }
+
+    const nodeData = targetNode.data;
     const isAssign = nodeData.action === "ASSIGN";
     const isResolve = nodeData.action === "RESOLVE";
 
@@ -241,6 +255,6 @@ export const chatbotRuntimeService = {
     const nextNode = nodes.find((n) => n.id === nextEdge.target);
     if (!nextNode) return null;
 
-    return this.executeNode(sessionId, flow.id, nextNode);
+    return this.executeNode(sessionId, flow.id, nextNode, nodes);
   },
 };

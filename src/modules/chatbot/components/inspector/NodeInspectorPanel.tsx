@@ -18,6 +18,7 @@ import {
   Tag,
   Lock,
   Pencil,
+  Repeat,
 } from "lucide-react";
 import type {
   CustomFlowNode,
@@ -35,6 +36,7 @@ interface NodeInspectorPanelProps {
   formTemplates?: Array<{ id: string; title: string }>;
   isEditing?: boolean;
   onEnableEditing?: () => void;
+  availableBotResponses?: Array<{ id: string; title: string; type: string; snippet?: string }>;
 }
 
 const NODE_META: Record<
@@ -76,6 +78,13 @@ const NODE_META: Record<
     colorText: "text-amber-700",
     colorBorder: "border-amber-200/80",
   },
+  reuse: {
+    label: "Reuse Bot Response",
+    icon: Repeat,
+    colorBg: "bg-blue-50",
+    colorText: "text-blue-700",
+    colorBorder: "border-blue-200/80",
+  },
 };
 
 export function NodeInspectorPanel({
@@ -86,6 +95,7 @@ export function NodeInspectorPanel({
   formTemplates = [],
   isEditing = false,
   onEnableEditing,
+  availableBotResponses = [],
 }: NodeInspectorPanelProps) {
   if (!selectedNode) {
     return (
@@ -103,6 +113,7 @@ export function NodeInspectorPanel({
 
   const { id, type, data } = selectedNode;
   const isStart = type === "start";
+  const isReuse = type === "reuse";
   const meta = NODE_META[type] || NODE_META.text;
   const IconComponent = meta.icon;
 
@@ -233,8 +244,70 @@ export function NodeInspectorPanel({
           />
         </div>
 
+        {/* Section: Reuse Bot Response (type === "reuse") */}
+        {isReuse && (
+          <div className="space-y-3.5 pt-1 border-t border-neutral-100">
+            {/* Info Banner */}
+            <div className="flex items-start gap-2.5 p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs text-blue-900 leading-relaxed">
+              <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                <Info size={12} className="stroke-[2.5]" />
+              </div>
+              <span className="text-[11px] font-medium text-blue-950">
+                Using an existing bot response will also add its following flow to your conversation.
+              </span>
+            </div>
+
+            {/* Target Select */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-neutral-800 flex items-center gap-1">
+                <span>Select bot response</span>
+                <span className="text-red-500 font-bold">*</span>
+              </label>
+
+              <Select.Root
+                size="2"
+                disabled={!isEditing}
+                value={data.reuseTargetNodeId || "NONE"}
+                onValueChange={(val) => {
+                  const target = availableBotResponses?.find((n) => n.id === val);
+                  onUpdateNodeData(id, {
+                    reuseTargetNodeId: val === "NONE" ? null : val,
+                    reuseTargetTitle: target ? target.title : null,
+                    title: target ? `Reuse: ${target.title}` : "Reuse Bot Response",
+                  });
+                }}
+              >
+                <Select.Trigger
+                  className="w-full !rounded-lg text-xs"
+                  placeholder="Select a bot response..."
+                />
+                <Select.Content position="popper" className="max-h-60">
+                  <Select.Item value="NONE">-- Select Bot Response --</Select.Item>
+                  {(availableBotResponses || [])
+                    .filter((n) => n.id !== id)
+                    .map((n) => (
+                      <Select.Item key={n.id} value={n.id} className="text-xs py-1.5 cursor-pointer">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-mono">
+                            {n.type}
+                          </span>
+                          <span className="font-semibold text-neutral-800">{n.title}</span>
+                          {n.snippet && (
+                            <span className="text-neutral-400 text-[10px] truncate max-w-[160px]">
+                              - &ldquo;{n.snippet.slice(0, 25)}&hellip;&rdquo;
+                            </span>
+                          )}
+                        </div>
+                      </Select.Item>
+                    ))}
+                </Select.Content>
+              </Select.Root>
+            </div>
+          </div>
+        )}
+
         {/* Section 2: Message Copy */}
-        {!isStart && (
+        {!isStart && !isReuse && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-semibold text-neutral-700">
@@ -277,7 +350,7 @@ export function NodeInspectorPanel({
         )}
 
         {/* Section 3: Media Attachment URL */}
-        {!isStart && (
+        {!isStart && !isReuse && (
           <div className="space-y-1.5">
             <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
               <ImageIcon size={12} className="text-neutral-400" />
@@ -433,7 +506,7 @@ export function NodeInspectorPanel({
         )}
 
         {/* Section 5: Terminal Action (Assign / Resolve / None) */}
-        {!isStart && (
+        {!isStart && !isReuse && (
           <div className="space-y-2 pt-3 border-t border-neutral-100">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-semibold text-neutral-800">

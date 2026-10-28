@@ -43,6 +43,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   action?: FlowNodeAction;
   specialization?: FlowSpecialization;
   reuseTargetNodeId?: string | null;
+  reuseTargetTitle?: string | null;
 }
 
 export type CustomFlowNode = Node<FlowNodeData, FlowNodeType>;

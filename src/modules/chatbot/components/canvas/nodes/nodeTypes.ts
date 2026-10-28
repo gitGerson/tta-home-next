@@ -4,6 +4,7 @@ import { TextNode } from "./TextNode";
 import { ButtonNode } from "./ButtonNode";
 import { ListNode } from "./ListNode";
 import { FormNode } from "./FormNode";
+import { ReuseNode } from "./ReuseNode";
 
 export const nodeTypes: NodeTypes = {
   start: StartNode,
@@ -11,5 +12,6 @@ export const nodeTypes: NodeTypes = {
   button: ButtonNode,
   list: ListNode,
   form: FormNode,
+  reuse: ReuseNode,
 };
 

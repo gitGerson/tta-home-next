@@ -138,23 +138,37 @@ export function FlowSimulatorDrawer({
       return;
     }
 
+    let targetNode = nextNode;
+    const reuseLogs: SimMessage[] = [];
+    if (targetNode.type === "reuse" && targetNode.data.reuseTargetNodeId) {
+      const resolved = nodes.find((n) => n.id === targetNode.data.reuseTargetNodeId);
+      if (resolved) {
+        targetNode = resolved;
+        reuseLogs.push({
+          id: nextId("sys_reuse"),
+          sender: "SYSTEM",
+          text: `⤷ Jumped to reused bot response: "${targetNode.data.title || targetNode.id}"`,
+        });
+      }
+    }
+
     const nextBotMsg: SimMessage = {
-      id: nextId(`m_${nextNode.id}`),
+      id: nextId(`m_${targetNode.id}`),
       sender: "BOT",
-      text: nextNode.data.text || `[${nextNode.data.title}]`,
-      buttons: nextNode.data.buttons,
-      listItems: nextNode.data.listItems,
+      text: targetNode.data.text || `[${targetNode.data.title}]`,
+      buttons: targetNode.data.buttons,
+      listItems: targetNode.data.listItems,
     };
 
     const actionMsgs: SimMessage[] = [];
-    if (nextNode.data.action === "ASSIGN") {
+    if (targetNode.data.action === "ASSIGN") {
       actionMsgs.push({
         id: nextId("act_assign"),
         sender: "SYSTEM",
-        text: `🎯 Handover Action Triggered: Routing to Live Agent (${nextNode.data.specialization || "Default"} specialization queue).`,
+        text: `🎯 Handover Action Triggered: Routing to Live Agent (${targetNode.data.specialization || "Default"} specialization queue).`,
         isAction: true,
       });
-    } else if (nextNode.data.action === "RESOLVE") {
+    } else if (targetNode.data.action === "RESOLVE") {
       actionMsgs.push({
         id: nextId("act_resolve"),
         sender: "SYSTEM",
@@ -163,8 +177,8 @@ export function FlowSimulatorDrawer({
       });
     }
 
-    setMessages((prev) => [...prev, userMsg, nextBotMsg, ...actionMsgs]);
-    setCurrentNodeId(nextNode.id);
+    setMessages((prev) => [...prev, userMsg, ...reuseLogs, nextBotMsg, ...actionMsgs]);
+    setCurrentNodeId(targetNode.id);
   };
 
   if (!open) return null;

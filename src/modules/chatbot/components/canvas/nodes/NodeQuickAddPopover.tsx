@@ -8,8 +8,10 @@ import {
   ListOrdered,
   FileText,
   X,
+  Repeat,
 } from "lucide-react";
 import { useChatbotFlow } from "../ChatbotFlowContext";
+import { ReuseBotResponseDialog } from "../dialogs/ReuseBotResponseDialog";
 import type { FlowNodeType } from "../../../types";
 
 interface NodeQuickAddPopoverProps {
@@ -28,16 +30,9 @@ export function NodeQuickAddPopover({
   compact = false,
 }: NodeQuickAddPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const { addConnectedChildNode, isHandleConnected, isEditing } = useChatbotFlow();
+  const [isReuseModalOpen, setIsReuseModalOpen] = useState(false);
+  const { addConnectedChildNode, isHandleConnected, isEditing, availableBotResponses } = useChatbotFlow();
   const popoverRef = useRef<HTMLDivElement>(null);
-
-  // If this handle/node is already linked to a destination or not in edit mode, do not show + button
-  const isLinked = isHandleConnected(sourceNodeId, sourceHandle);
-
-  // Never show + button if already linked or not currently in edit mode
-  if (isLinked || !isEditing) {
-    return null;
-  }
 
   // Close on outside click
   useEffect(() => {
@@ -68,8 +63,38 @@ export function NodeQuickAddPopover({
     setIsOpen(false);
   };
 
-  // Never show + button if already linked
-  if (isLinked) {
+  const handleConfirmReuse = (targetNodeId: string) => {
+    const target = availableBotResponses?.find((n) => n.id === targetNodeId);
+    const targetTitle = target?.title || targetNodeId;
+    addConnectedChildNode(
+      sourceNodeId,
+      sourceHandle,
+      "reuse",
+      placement,
+      indexOffset,
+      {
+        reuseTargetNodeId: targetNodeId,
+        reuseTargetTitle: targetTitle,
+        title: `Reuse: ${targetTitle}`,
+      }
+    );
+  };
+
+  // If this handle/node is already linked to a destination or not in edit mode, do not show + button
+  const isLinked = isHandleConnected(sourceNodeId, sourceHandle);
+
+  // Never show + button if already linked or not currently in edit mode
+  if (isLinked || !isEditing) {
+    if (isReuseModalOpen) {
+      return (
+        <ReuseBotResponseDialog
+          open={isReuseModalOpen}
+          onOpenChange={setIsReuseModalOpen}
+          availableNodes={availableBotResponses || []}
+          onConfirm={handleConfirmReuse}
+        />
+      );
+    }
     return null;
   }
 
@@ -192,9 +217,35 @@ export function NodeQuickAddPopover({
                 <div className="text-[10px] text-neutral-400 leading-tight">Trigger intake/complaint</div>
               </div>
             </button>
+
+            {/* Reuse Bot Response */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setIsReuseModalOpen(true);
+              }}
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-blue-50 hover:text-blue-900 transition-colors cursor-pointer group"
+            >
+              <div className="w-6 h-6 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                <Repeat size={13} />
+              </div>
+              <div className="min-w-0">
+                <div className="leading-tight font-semibold">Reuse Bot Response</div>
+                <div className="text-[10px] text-neutral-400 leading-tight">Jump to existing response</div>
+              </div>
+            </button>
           </div>
         </div>
       )}
+
+      {/* Reuse Bot Response Modal Dialog */}
+      <ReuseBotResponseDialog
+        open={isReuseModalOpen}
+        onOpenChange={setIsReuseModalOpen}
+        availableNodes={availableBotResponses || []}
+        onConfirm={handleConfirmReuse}
+      />
     </div>
   );
 }

@@ -29,6 +29,13 @@ import {
   Pencil,
   Eye,
   Check,
+  Plus,
+  X,
+  MessageSquareText,
+  MousePointerClick,
+  ListFilter,
+  FileText,
+  Repeat,
 } from "lucide-react";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
@@ -39,6 +46,7 @@ import { FlowSimulatorDrawer } from "./simulator/FlowSimulatorDrawer";
 import { FlowSnapshotsDrawer } from "./snapshots/FlowSnapshotsDrawer";
 import { ReleaseFlowModal } from "./snapshots/ReleaseFlowModal";
 import { FlowChannelBindingDialog } from "./channels/FlowChannelBindingDialog";
+import { ReuseBotResponseDialog } from "./canvas/dialogs/ReuseBotResponseDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { realtimeClient } from "@/realtime/client";
 import {
@@ -64,6 +72,10 @@ export function ChatbotWorkspace() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const isEditingRef = useRef(isEditing);
+
+  const [isStaticAddOpen, setIsStaticAddOpen] = useState(false);
+  const [isStaticReuseOpen, setIsStaticReuseOpen] = useState(false);
+  const staticMenuRef = useRef<HTMLDivElement>(null);
 
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
@@ -93,6 +105,17 @@ export function ChatbotWorkspace() {
   useEffect(() => {
     isEditingRef.current = isEditing;
   }, [isEditing]);
+
+  useEffect(() => {
+    if (!isStaticAddOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (staticMenuRef.current && !staticMenuRef.current.contains(e.target as Node)) {
+        setIsStaticAddOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isStaticAddOpen]);
 
   const showFeedback = (text: string, type: "success" | "error" = "success") => {
     setFeedback({ text, type });
@@ -330,9 +353,15 @@ export function ChatbotWorkspace() {
   const isValidConnection = useCallback((connection: Connection | Edge) => {
     // Cannot connect a node to itself
     if (connection.source === connection.target) return false;
-    // Cannot connect from a terminal node (RESOLVE or ASSIGN)
+    // Cannot connect from a terminal node (RESOLVE, ASSIGN, or REUSE)
     const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
-    if (sourceNode?.data.action === "RESOLVE" || sourceNode?.data.action === "ASSIGN") return false;
+    if (
+      sourceNode?.type === "reuse" ||
+      sourceNode?.data.action === "RESOLVE" ||
+      sourceNode?.data.action === "ASSIGN"
+    ) {
+      return false;
+    }
     return true;
   }, []);
 
@@ -341,7 +370,13 @@ export function ChatbotWorkspace() {
       if (connection.source === connection.target) return;
 
       const sourceNode = nodesRef.current.find((n) => n.id === connection.source);
-      if (sourceNode?.data.action === "RESOLVE" || sourceNode?.data.action === "ASSIGN") return;
+      if (
+        sourceNode?.type === "reuse" ||
+        sourceNode?.data.action === "RESOLVE" ||
+        sourceNode?.data.action === "ASSIGN"
+      ) {
+        return;
+      }
 
       setEdges((eds) => {
         // Enforce: At most one outgoing connection per source handle (no one-to-many without buttons/list)
@@ -382,6 +417,61 @@ export function ChatbotWorkspace() {
     [edges]
   );
 
+  // Add a standalone node onto canvas from static + button
+  const handleAddNode = useCallback(
+    (type: FlowNodeType, initialData?: Partial<CustomFlowNode["data"]>) => {
+      if (!isEditingRef.current) return;
+
+      const newId = `node_${type}_${Date.now()}`;
+      const existingCount = nodesRef.current.length;
+      const posX = 160 + ((existingCount % 4) * 60) + Math.random() * 20;
+      const posY = 140 + ((existingCount % 4) * 40) + Math.random() * 20;
+
+      const defaultTitle =
+        type === "text"
+          ? "Text Message"
+          : type === "button"
+          ? "Button Prompt"
+          : type === "list"
+          ? "List Menu"
+          : type === "form"
+          ? "Form Prompt"
+          : "Reuse Bot Response";
+
+      const newNode: CustomFlowNode = {
+        id: newId,
+        type,
+        position: { x: posX, y: posY },
+        data: {
+          title: initialData?.title || defaultTitle,
+          text: initialData?.text || "",
+          buttons:
+            type === "button"
+              ? initialData?.buttons || [{ id: `btn_${Date.now()}`, label: "Choice 1" }]
+              : undefined,
+          listItems:
+            type === "list"
+              ? initialData?.listItems || [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }]
+              : undefined,
+          formTemplateId: initialData?.formTemplateId,
+          formTemplateTitle: initialData?.formTemplateTitle,
+          action: initialData?.action || "NONE",
+          specialization: initialData?.specialization,
+          reuseTargetNodeId: initialData?.reuseTargetNodeId || null,
+          reuseTargetTitle: initialData?.reuseTargetTitle || null,
+        },
+      };
+
+      setNodes((prev) => {
+        const updated = [...prev, newNode];
+        queueAutoSave(updated, edgesRef.current);
+        return updated;
+      });
+      setSelectedNodeId(newId);
+    },
+    [queueAutoSave]
+  );
+
   // Quick-Add connected child node directly from any node's + button
   const handleAddConnectedChildNode = useCallback(
     (
@@ -389,7 +479,8 @@ export function ChatbotWorkspace() {
       sourceHandle: string | undefined,
       type: FlowNodeType,
       placement: "bottom" | "right" = "bottom",
-      indexOffset = 0
+      indexOffset = 0,
+      initialData?: Partial<CustomFlowNode["data"]>
     ) => {
       if (!isEditingRef.current) return;
 
@@ -407,23 +498,38 @@ export function ChatbotWorkspace() {
             ? parentNode.position.y + (indexOffset * 80)
             : parentNode.position.y + 220;
 
+        const defaultTitle =
+          type === "text"
+            ? "Text Message"
+            : type === "button"
+            ? "Button Prompt"
+            : type === "list"
+            ? "List Menu"
+            : type === "form"
+            ? "Form Prompt"
+            : "Reuse Bot Response";
+
         const newNode: CustomFlowNode = {
           id: newId,
           type,
           position: { x: posX, y: posY },
           data: {
-            title:
-              type === "text"
-                ? "Text Message"
-                : type === "button"
-                ? "Button Prompt"
-                : type === "list"
-                ? "List Menu"
-                : "Form Prompt",
-            text: "",
-            buttons: type === "button" ? [{ id: `btn_${Date.now()}`, label: "Choice 1" }] : undefined,
-            listItems: type === "list" ? [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }] : undefined,
-            action: "NONE",
+            title: initialData?.title || defaultTitle,
+            text: initialData?.text || "",
+            buttons:
+              type === "button"
+                ? initialData?.buttons || [{ id: `btn_${Date.now()}`, label: "Choice 1" }]
+                : undefined,
+            listItems:
+              type === "list"
+                ? initialData?.listItems || [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }]
+                : undefined,
+            formTemplateId: initialData?.formTemplateId,
+            formTemplateTitle: initialData?.formTemplateTitle,
+            action: initialData?.action || "NONE",
+            specialization: initialData?.specialization,
+            reuseTargetNodeId: initialData?.reuseTargetNodeId || null,
+            reuseTargetTitle: initialData?.reuseTargetTitle || null,
           },
         };
 
@@ -534,12 +640,24 @@ export function ChatbotWorkspace() {
     return nodes.find((n) => n.id === selectedNodeId) || null;
   }, [nodes, selectedNodeId]);
 
+  const availableBotResponseNodes = useMemo(() => {
+    return nodes
+      .filter((n) => n.type !== "start" && n.type !== "reuse")
+      .map((n) => ({
+        id: n.id,
+        title: n.data.title || `Node ${n.id}`,
+        type: n.type,
+        snippet: n.data.text || (n.type === "form" ? n.data.formTemplateTitle || "Form" : ""),
+      }));
+  }, [nodes]);
+
   return (
     <ChatbotFlowContext.Provider
       value={{
         addConnectedChildNode: handleAddConnectedChildNode,
         isHandleConnected,
         isEditing,
+        availableBotResponses: availableBotResponseNodes,
       }}
     >
       <div className="w-full h-[calc(100vh-64px)] flex flex-col overflow-hidden bg-neutral-100">
@@ -761,22 +879,169 @@ export function ChatbotWorkspace() {
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
           <div className="flex-1 h-full relative bg-neutral-50">
-            {/* View Mode Subtle Notice Pill */}
-            {!isEditing && (
-              <div className="absolute top-4 left-4 z-10 flex items-center gap-2 px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs text-xs text-neutral-600 select-none">
-                <Eye size={13} className="text-neutral-500" />
-                <span className="font-medium">Mode Pratinjau (Read-Only)</span>
-                <span className="text-neutral-300">•</span>
-                <button
-                  type="button"
-                  onClick={handleEnterEditMode}
-                  className="text-emerald-700 font-semibold hover:underline cursor-pointer flex items-center gap-1"
-                >
-                  <Pencil size={11} />
-                  Aktifkan Mode Edit
-                </button>
-              </div>
-            )}
+            {/* Top-Left Controls: Static + Add Node Button & View Notice */}
+            <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none">
+              {isEditing ? (
+                <div className="relative" ref={staticMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsStaticAddOpen((prev) => !prev)}
+                    className={`flex items-center gap-1.5 h-8 px-3 rounded-xl font-semibold text-xs transition-all duration-150 shadow-sm cursor-pointer ${
+                      isStaticAddOpen
+                        ? "bg-emerald-700 text-white ring-2 ring-emerald-500/40"
+                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    }`}
+                    title="Add Node to Canvas"
+                  >
+                    <Plus size={14} className={`stroke-[2.5] transition-transform duration-150 ${isStaticAddOpen ? "rotate-45" : ""}`} />
+                    <span>Add Node</span>
+                  </button>
+
+                  {/* Add Node Dropdown Popover */}
+                  {isStaticAddOpen && (
+                    <div
+                      className="absolute top-full mt-2 left-0 w-56 bg-white rounded-xl shadow-xl border border-neutral-200/90 p-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between px-2.5 py-1 mb-1 border-b border-neutral-100">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                          Add Step to Canvas
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsStaticAddOpen(false)}
+                          className="text-neutral-400 hover:text-neutral-600 p-0.5 rounded cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        {/* Text Message */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddNode("text");
+                            setIsStaticAddOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-emerald-50 hover:text-emerald-900 transition-colors cursor-pointer group"
+                        >
+                          <div className="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                            <MessageSquareText size={13} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="leading-tight font-semibold">Text Message</div>
+                            <div className="text-[10px] text-neutral-400 leading-tight">Bot message & media</div>
+                          </div>
+                        </button>
+
+                        {/* Buttons */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddNode("button");
+                            setIsStaticAddOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-blue-50 hover:text-blue-900 transition-colors cursor-pointer group"
+                        >
+                          <div className="w-6 h-6 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                            <MousePointerClick size={13} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="leading-tight font-semibold">Buttons</div>
+                            <div className="text-[10px] text-neutral-400 leading-tight">Up to 3 quick choices</div>
+                          </div>
+                        </button>
+
+                        {/* List Menu */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddNode("list");
+                            setIsStaticAddOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-purple-50 hover:text-purple-900 transition-colors cursor-pointer group"
+                        >
+                          <div className="w-6 h-6 rounded-md bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 group-hover:bg-purple-600 group-hover:text-white transition-colors">
+                            <ListFilter size={13} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="leading-tight font-semibold">List Menu</div>
+                            <div className="text-[10px] text-neutral-400 leading-tight">1–10 selectable options</div>
+                          </div>
+                        </button>
+
+                        {/* Form */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddNode("form");
+                            setIsStaticAddOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-amber-50 hover:text-amber-900 transition-colors cursor-pointer group"
+                        >
+                          <div className="w-6 h-6 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 group-hover:bg-amber-600 group-hover:text-white transition-colors">
+                            <FileText size={13} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="leading-tight font-semibold">Form Link</div>
+                            <div className="text-[10px] text-neutral-400 leading-tight">Trigger intake/complaint</div>
+                          </div>
+                        </button>
+
+                        {/* Reuse Bot Response */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsStaticAddOpen(false);
+                            setIsStaticReuseOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left text-xs font-medium text-neutral-800 hover:bg-blue-50 hover:text-blue-900 transition-colors cursor-pointer group"
+                        >
+                          <div className="w-6 h-6 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                            <Repeat size={13} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="leading-tight font-semibold">Reuse Bot Response</div>
+                            <div className="text-[10px] text-neutral-400 leading-tight">Jump to existing response</div>
+                          </div>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs text-xs text-neutral-600">
+                  <Eye size={13} className="text-neutral-500" />
+                  <span className="font-medium">Mode Pratinjau (Read-Only)</span>
+                  <span className="text-neutral-300">•</span>
+                  <button
+                    type="button"
+                    onClick={handleEnterEditMode}
+                    className="text-emerald-700 font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                  >
+                    <Pencil size={11} />
+                    Aktifkan Mode Edit
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Static Reuse Bot Response Dialog */}
+            <ReuseBotResponseDialog
+              open={isStaticReuseOpen}
+              onOpenChange={setIsStaticReuseOpen}
+              availableNodes={availableBotResponseNodes}
+              onConfirm={(targetNodeId) => {
+                const target = availableBotResponseNodes.find((n) => n.id === targetNodeId);
+                const targetTitle = target?.title || targetNodeId;
+                handleAddNode("reuse", {
+                  reuseTargetNodeId: targetNodeId,
+                  reuseTargetTitle: targetTitle,
+                  title: `Reuse: ${targetTitle}`,
+                });
+              }}
+            />
 
             <ReactFlow
               nodes={nodes}
@@ -818,6 +1083,7 @@ export function ChatbotWorkspace() {
               onClose={() => setSelectedNodeId(null)}
               isEditing={isEditing}
               onEnableEditing={handleEnterEditMode}
+              availableBotResponses={availableBotResponseNodes}
             />
           </div>
 

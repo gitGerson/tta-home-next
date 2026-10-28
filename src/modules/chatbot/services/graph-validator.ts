@@ -34,6 +34,14 @@ export function validateChatbotGraph(graphData: FlowGraphData): GraphValidationR
     adjacency[edge.source].push(edge.target);
   }
 
+  // Include virtual jump connections from Reuse nodes
+  for (const node of nodes) {
+    if (node.type === "reuse" && node.data.reuseTargetNodeId) {
+      if (!adjacency[node.id]) adjacency[node.id] = [];
+      adjacency[node.id].push(node.data.reuseTargetNodeId);
+    }
+  }
+
   // Reachability traversal (BFS from Start)
   const reachableNodeIds = new Set<string>();
   const queue = [startNode.id];
@@ -68,14 +76,14 @@ export function validateChatbotGraph(graphData: FlowGraphData): GraphValidationR
     }
 
     const outgoing = edges.filter((e) => e.source === node.id);
-    const hasTerminalAction = data.action === "RESOLVE" || data.action === "ASSIGN";
+    const hasTerminalAction = data.action === "RESOLVE" || data.action === "ASSIGN" || node.type === "reuse";
 
     // 4. Dead-end check: no outbound edge and no terminal action
     if (outgoing.length === 0 && !hasTerminalAction) {
       warnings.push({
         nodeId: node.id,
         type: "warning",
-        message: `Node "${data.title || node.id}" has no outgoing path and no terminal action (Resolve / Assign).`,
+        message: `Node "${data.title || node.id}" has no outgoing path and no terminal action (Resolve / Assign / Reuse).`,
       });
     }
 
@@ -133,6 +141,26 @@ export function validateChatbotGraph(graphData: FlowGraphData): GraphValidationR
         type: "error",
         message: `Node "${data.title || node.id}" has Assign action but no specialization selected (Produk or Kuliner).`,
       });
+    }
+
+    // 9. Reuse Node checks
+    if (node.type === "reuse") {
+      if (!data.reuseTargetNodeId) {
+        errors.push({
+          nodeId: node.id,
+          type: "error",
+          message: `Reuse node "${data.title || node.id}" must select an existing bot response to reuse.`,
+        });
+      } else {
+        const targetNode = nodes.find((n) => n.id === data.reuseTargetNodeId);
+        if (!targetNode) {
+          errors.push({
+            nodeId: node.id,
+            type: "error",
+            message: `Reuse node "${data.title || node.id}" references a bot response that no longer exists in this flow.`,
+          });
+        }
+      }
     }
   }
 
