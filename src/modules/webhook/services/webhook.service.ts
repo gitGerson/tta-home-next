@@ -16,26 +16,49 @@ import type { UpdateWebhookSettingsInput } from "../schemas/webhook.schema";
 import type {
   WebhookHistoryDTO,
   WebhookSettingsDTO,
+  WhitelistedChannelItem,
 } from "../types";
 
-function parseWhitelistedChannels(raw?: string): string[] {
+function parseWhitelistedChannels(raw?: string): WhitelistedChannelItem[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return [...new Set(parsed.map((v) => String(v).trim()).filter(Boolean))];
+      const items: WhitelistedChannelItem[] = [];
+      const seen = new Set<string>();
+
+      for (const item of parsed) {
+        if (typeof item === "string") {
+          const trimmed = item.trim();
+          if (trimmed && !seen.has(trimmed)) {
+            seen.add(trimmed);
+            items.push({ channelId: trimmed, alias: trimmed });
+          }
+        } else if (item && typeof item === "object") {
+          const channelId = String((item as { channelId?: unknown }).channelId || "").trim();
+          const alias = String((item as { alias?: unknown }).alias || "").trim() || channelId;
+          if (channelId && !seen.has(channelId)) {
+            seen.add(channelId);
+            items.push({ channelId, alias });
+          }
+        }
+      }
+      return items;
     }
   } catch {
     // Fallback to comma-separated parsing
   }
-  return [
-    ...new Set(
-      raw
-        .split(",")
-        .map((id) => id.trim())
-        .filter(Boolean)
-    ),
-  ];
+
+  const rawIds = raw.split(",").map((id) => id.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  const items: WhitelistedChannelItem[] = [];
+  for (const id of rawIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      items.push({ channelId: id, alias: id });
+    }
+  }
+  return items;
 }
 
 function safeText(value: unknown, maxLen = 200): string {
@@ -56,9 +79,10 @@ export const webhookService = {
 
     const accessToken = (env.QONTAK_ACCESS_TOKEN || env.QONTAK_API_TOKEN || "").trim();
     const webhookToken = (env.QONTAK_WEBHOOK_TOKEN || "").trim();
-    const whitelistedChannelIds = parseWhitelistedChannels(
+    const whitelistedChannels = parseWhitelistedChannels(
       map[WEBHOOK_SETTING_KEYS.WHITELISTED_CHANNELS]
     );
+    const whitelistedChannelIds = whitelistedChannels.map((c) => c.channelId);
 
     // Failsafe: Auto-reply cannot be enabled if no channels are whitelisted
     const autoReplyEnabled =
@@ -70,6 +94,7 @@ export const webhookService = {
       openingMessageTemplate:
         map[WEBHOOK_SETTING_KEYS.OPENING_MESSAGE]?.trim() || DEFAULT_OPENING_MESSAGE,
       whitelistedChannelIds,
+      whitelistedChannels,
       accessTokenConfigured: Boolean(accessToken),
       webhookTokenConfigured: Boolean(webhookToken),
       callbackUrl: redactedUrl,
@@ -80,12 +105,30 @@ export const webhookService = {
   },
 
   async updateWebhookSettings(input: UpdateWebhookSettingsInput): Promise<WebhookSettingsDTO> {
-    const cleanedChannels = [
-      ...new Set(input.whitelistedChannelIds.map((id) => id.trim()).filter(Boolean)),
-    ];
+    const channels: WhitelistedChannelItem[] = [];
+    const seen = new Set<string>();
+
+    if (input.whitelistedChannels && input.whitelistedChannels.length > 0) {
+      for (const c of input.whitelistedChannels) {
+        const channelId = c.channelId.trim();
+        const alias = c.alias.trim() || channelId;
+        if (channelId && !seen.has(channelId)) {
+          seen.add(channelId);
+          channels.push({ channelId, alias });
+        }
+      }
+    } else if (input.whitelistedChannelIds && input.whitelistedChannelIds.length > 0) {
+      for (const id of input.whitelistedChannelIds) {
+        const trimmed = id.trim();
+        if (trimmed && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          channels.push({ channelId: trimmed, alias: trimmed });
+        }
+      }
+    }
 
     // Failsafe: Force auto-reply off when no whitelisted channels exist
-    const effectiveAutoReply = cleanedChannels.length > 0 && input.autoReplyEnabled;
+    const effectiveAutoReply = channels.length > 0 && input.autoReplyEnabled;
 
     await Promise.all([
       webhookRepository.upsertSetting(
@@ -100,8 +143,8 @@ export const webhookService = {
       ),
       webhookRepository.upsertSetting(
         WEBHOOK_SETTING_KEYS.WHITELISTED_CHANNELS,
-        JSON.stringify(cleanedChannels),
-        "Whitelisted Qontak WhatsApp channel_integration_id list"
+        JSON.stringify(channels),
+        "Whitelisted Qontak WhatsApp channel_integration_id list with alias"
       ),
     ]);
 

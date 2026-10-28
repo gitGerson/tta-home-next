@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Box,
   Flex,
@@ -39,6 +39,7 @@ import type {
   WebhookEventDTO,
   WebhookReplyLogDTO,
   WebhookSettingsDTO,
+  WhitelistedChannelItem,
 } from "../types";
 
 function formatDateTime(iso: string | null): string {
@@ -75,8 +76,9 @@ export function WebhookTab() {
   // Form draft states
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [openingMessage, setOpeningMessage] = useState("");
-  const [channelIds, setChannelIds] = useState<string[]>([]);
-  const [newChannelInput, setNewChannelInput] = useState("");
+  const [channels, setChannels] = useState<WhitelistedChannelItem[]>([]);
+  const [newChannelId, setNewChannelId] = useState("");
+  const [newChannelAlias, setNewChannelAlias] = useState("");
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -111,7 +113,10 @@ export function WebhookTab() {
           if (!preserveDraft) {
             setAutoReplyEnabled(res.data.settings.autoReplyEnabled);
             setOpeningMessage(res.data.settings.openingMessageTemplate);
-            setChannelIds(res.data.settings.whitelistedChannelIds);
+            const loadedChannels = res.data.settings.whitelistedChannels?.length
+              ? res.data.settings.whitelistedChannels
+              : (res.data.settings.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
+            setChannels(loadedChannels);
             setIsDirty(false);
           }
         } else {
@@ -139,7 +144,10 @@ export function WebhookTab() {
           setReplies(res.data.replies);
           setAutoReplyEnabled(res.data.settings.autoReplyEnabled);
           setOpeningMessage(res.data.settings.openingMessageTemplate);
-          setChannelIds(res.data.settings.whitelistedChannelIds);
+          const loadedChannels = res.data.settings.whitelistedChannels?.length
+            ? res.data.settings.whitelistedChannels
+            : (res.data.settings.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
+          setChannels(loadedChannels);
           setIsDirty(false);
         } else {
           showFeedback(res.message || "Failed to load webhook configuration.", "error");
@@ -160,19 +168,25 @@ export function WebhookTab() {
     };
   }, []);
 
-  const handleAddChannelId = () => {
-    const trimmed = newChannelInput.trim();
-    if (!trimmed) return;
-    if (!channelIds.includes(trimmed)) {
-      setChannelIds((prev) => [...prev, trimmed]);
-      setIsDirty(true);
+  const handleAddChannel = () => {
+    const trimmedId = newChannelId.trim();
+    const trimmedAlias = newChannelAlias.trim();
+    if (!trimmedId || !trimmedAlias) return;
+
+    if (channels.some((c) => c.channelId.toLowerCase() === trimmedId.toLowerCase())) {
+      showFeedback("Channel ID already exists in the whitelist.", "error");
+      return;
     }
-    setNewChannelInput("");
+
+    setChannels((prev) => [...prev, { channelId: trimmedId, alias: trimmedAlias }]);
+    setNewChannelId("");
+    setNewChannelAlias("");
+    setIsDirty(true);
   };
 
-  const handleRemoveChannelId = (idToRemove: string) => {
-    setChannelIds((prev) => {
-      const next = prev.filter((id) => id !== idToRemove);
+  const handleRemoveChannel = (channelIdToRemove: string) => {
+    setChannels((prev) => {
+      const next = prev.filter((c) => c.channelId !== channelIdToRemove);
       if (next.length === 0) {
         setAutoReplyEnabled(false);
       }
@@ -180,6 +194,14 @@ export function WebhookTab() {
     });
     setIsDirty(true);
   };
+
+  const channelAliasMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of channels) {
+      map.set(c.channelId.toLowerCase(), c.alias);
+    }
+    return map;
+  }, [channels]);
 
   const handleInsertLinkPlaceholder = () => {
     if (!openingMessage.includes("{link}")) {
@@ -195,14 +217,18 @@ export function WebhookTab() {
       const res = await updateWebhookSettingsAction({
         autoReplyEnabled,
         openingMessageTemplate: openingMessage,
-        whitelistedChannelIds: channelIds,
+        whitelistedChannels: channels,
+        whitelistedChannelIds: channels.map((c) => c.channelId),
       });
 
       if (res.success && res.data) {
         setSettings(res.data);
         setAutoReplyEnabled(res.data.autoReplyEnabled);
         setOpeningMessage(res.data.openingMessageTemplate);
-        setChannelIds(res.data.whitelistedChannelIds);
+        const savedChannels = res.data.whitelistedChannels?.length
+          ? res.data.whitelistedChannels
+          : (res.data.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
+        setChannels(savedChannels);
         setIsDirty(false);
         showFeedback(res.message || "Settings saved.", "success");
       } else {
@@ -442,22 +468,22 @@ export function WebhookTab() {
                   size="2"
                   weight="medium"
                   htmlFor="auto-reply-switch"
-                  color={channelIds.length === 0 ? "gray" : undefined}
+                  color={channels.length === 0 ? "gray" : undefined}
                 >
                   Auto-Reply Enabled
                 </Text>
                 <Switch
                   id="auto-reply-switch"
-                  disabled={channelIds.length === 0}
-                  checked={channelIds.length > 0 && autoReplyEnabled}
+                  disabled={channels.length === 0}
+                  checked={channels.length > 0 && autoReplyEnabled}
                   onCheckedChange={(checked) => {
-                    if (channelIds.length === 0) return;
+                    if (channels.length === 0) return;
                     setAutoReplyEnabled(checked);
                     setIsDirty(true);
                   }}
                 />
               </Flex>
-              {channelIds.length === 0 && (
+              {channels.length === 0 && (
                 <Text size="1" color="gray">
                   Requires at least 1 whitelisted channel
                 </Text>
@@ -467,87 +493,107 @@ export function WebhookTab() {
 
           <Box my="1" style={{ borderTop: "1px solid var(--gray-a3)" }} />
 
-          {/* Sub-section 2A: Whitelisted Channel IDs */}
+          {/* Sub-section 2A: Whitelisted Channel IDs with Required Alias */}
           <Flex direction="column" gap="3">
             <Flex direction="column" gap="1">
               <Flex align="center" gap="2">
                 <ShieldCheck size={16} style={{ color: "var(--jade-11)" }} />
-                <Text as="label" htmlFor="new-channel-id" size="2" weight="medium">
-                  Whitelisted WhatsApp Channel Integration IDs
+                <Text as="label" size="2" weight="medium">
+                  Whitelisted WhatsApp Channels & Aliases
                 </Text>
-                <Badge color={channelIds.length > 0 ? "jade" : "amber"} variant="soft" size="1">
-                  {channelIds.length} configured
+                <Badge color={channels.length > 0 ? "jade" : "amber"} variant="soft" size="1">
+                  {channels.length} configured
                 </Badge>
               </Flex>
               <Text size="2" color="gray">
                 Only incoming Qontak <Code>room_created</Code> events matching one of these{" "}
-                <Code>channel_integration_id</Code> values will be accepted.
+                <Code>channel_integration_id</Code> values will be accepted. Each channel requires an alias name for clear identification.
               </Text>
             </Flex>
 
-            <Flex gap="3" align="center" pt="1" style={{ maxWidth: "560px" }}>
-              <Box style={{ flex: 1 }}>
+            {/* Inputs: Channel ID + Alias Name + Add Button */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1 max-w-2xl">
+              <div className="sm:col-span-6">
+                <Text as="label" htmlFor="new-channel-id" size="1" weight="medium" className="text-neutral-600 mb-1 block">
+                  Channel Integration ID <span className="text-red-500">*</span>
+                </Text>
                 <TextField.Root
                   id="new-channel-id"
                   size="2"
-                  placeholder="Enter Qontak channel_integration_id..."
-                  value={newChannelInput}
-                  onChange={(e) => setNewChannelInput(e.target.value)}
+                  placeholder="e.g. 5d84a7e2-040d-48b4-9ce5-..."
+                  value={newChannelId}
+                  onChange={(e) => setNewChannelId(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      handleAddChannelId();
+                      handleAddChannel();
                     }
                   }}
                 />
-              </Box>
-              <Button
-                type="button"
-                size="2"
-                variant="soft"
-                onClick={handleAddChannelId}
-                disabled={!newChannelInput.trim()}
-              >
-                <Plus size={15} />
-                <span>Add Channel</span>
-              </Button>
-            </Flex>
+              </div>
 
-            {channelIds.length > 0 ? (
-              <Flex gap="2" wrap="wrap" pt="1">
-                {channelIds.map((id) => (
-                  <Badge
-                    key={id}
-                    size="2"
-                    variant="surface"
-                    color="jade"
-                    style={{ paddingRight: "6px" }}
+              <div className="sm:col-span-4">
+                <Text as="label" htmlFor="new-channel-alias" size="1" weight="medium" className="text-neutral-600 mb-1 block">
+                  Alias Name <span className="text-red-500">*</span>
+                </Text>
+                <TextField.Root
+                  id="new-channel-alias"
+                  size="2"
+                  placeholder="e.g. CS Utama, Tea Bar..."
+                  value={newChannelAlias}
+                  onChange={(e) => setNewChannelAlias(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddChannel();
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex items-end">
+                <Button
+                  type="button"
+                  size="2"
+                  variant="soft"
+                  onClick={handleAddChannel}
+                  disabled={!newChannelId.trim() || !newChannelAlias.trim()}
+                  className="w-full cursor-pointer font-medium"
+                >
+                  <Plus size={15} />
+                  <span>Add</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Configured Channels Grid */}
+            {channels.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
+                {channels.map((ch) => (
+                  <div
+                    key={ch.channelId}
+                    className="flex items-center justify-between p-2.5 bg-neutral-50/80 border border-neutral-200/90 rounded-lg hover:border-emerald-300 transition-colors shadow-2xs"
                   >
-                    <Flex align="center" gap="2">
-                      <Code variant="ghost" style={{ color: "inherit" }}>
-                        {id}
-                      </Code>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveChannelId(id)}
-                        aria-label={`Remove channel ${id}`}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          border: "none",
-                          background: "transparent",
-                          cursor: "pointer",
-                          padding: "2px",
-                          color: "inherit",
-                        }}
-                      >
-                        <X size={13} />
-                      </button>
-                    </Flex>
-                  </Badge>
+                    <div className="min-w-0 pr-2 space-y-0.5">
+                      <div className="text-xs font-bold text-neutral-900 truncate">
+                        {ch.alias}
+                      </div>
+                      <div className="text-[11px] font-mono text-neutral-500 truncate" title={ch.channelId}>
+                        {ch.channelId}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveChannel(ch.channelId)}
+                      aria-label={`Remove channel ${ch.alias}`}
+                      title={`Remove channel ${ch.alias}`}
+                      className="cursor-pointer p-1 rounded-md text-neutral-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                 ))}
-              </Flex>
+              </div>
             ) : (
               <Box pt="1">
                 <Callout.Root color="amber" size="1">
@@ -555,9 +601,9 @@ export function WebhookTab() {
                     <AlertCircle size={15} />
                   </Callout.Icon>
                   <Callout.Text>
-                    <strong>Failsafe Active:</strong> No channel IDs are whitelisted. The webhook
+                    <strong>Failsafe Active:</strong> No channels are whitelisted. The webhook
                     will not process any incoming events or send replies until at least one WhatsApp{" "}
-                    <Code>channel_integration_id</Code> is added and saved.
+                    channel integration ID and alias are added and saved.
                   </Callout.Text>
                 </Callout.Root>
               </Box>
@@ -741,9 +787,16 @@ export function WebhookTab() {
                             </Flex>
                           </Table.Cell>
                           <Table.Cell>
-                            <Code size="1" variant="ghost">
-                              {ev.channelId}
-                            </Code>
+                            <Flex direction="column">
+                              {channelAliasMap.get(ev.channelId.toLowerCase()) && (
+                                <Text size="1" weight="bold" className="text-neutral-900 truncate">
+                                  {channelAliasMap.get(ev.channelId.toLowerCase())}
+                                </Text>
+                              )}
+                              <Code size="1" variant="ghost" className="text-neutral-500 truncate max-w-[140px]">
+                                {ev.channelId}
+                              </Code>
+                            </Flex>
                           </Table.Cell>
                           <Table.Cell>
                             <Text size="1" color="gray">

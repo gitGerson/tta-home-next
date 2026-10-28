@@ -1,7 +1,13 @@
+export interface WhitelistedChannelItem {
+  channelId: string;
+  alias: string;
+}
+
 export interface WebhookSettingsDTO {
   autoReplyEnabled: boolean;
   openingMessageTemplate: string;
   whitelistedChannelIds: string[];
+  whitelistedChannels: WhitelistedChannelItem[];
   accessTokenConfigured: boolean;
   webhookTokenConfigured: boolean;
   callbackUrl: string;
