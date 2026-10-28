@@ -59,12 +59,14 @@ export async function listActiveFormTemplatesAction(): Promise<
     return { success: false, message: "Invalid session. Please log in again." };
   }
 
-  // Allowed for forms managers/viewers OR agents working on conversations
+  // Allowed for forms managers/viewers OR agents working on conversations OR chatbot builders
   const allowed = await hasAnyPermission(session.userId, [
     PERMISSIONS.FORMS_READ,
     PERMISSIONS.FORMS_MANAGE,
     PERMISSIONS.CONVERSATIONS_READ,
     PERMISSIONS.CONVERSATIONS_READ_ALL,
+    PERMISSIONS.CHATBOT_READ,
+    PERMISSIONS.CHATBOT_MANAGE,
   ]);
   if (!allowed) {
     return { success: false, message: "Access denied. You do not have permission to view form templates." };

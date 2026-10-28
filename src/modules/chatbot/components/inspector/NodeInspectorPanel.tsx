@@ -33,7 +33,7 @@ interface NodeInspectorPanelProps {
   onUpdateNodeData: (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => void;
   onDeleteNode: (nodeId: string) => void;
   onClose: () => void;
-  formTemplates?: Array<{ id: string; title: string }>;
+  formTemplates?: Array<{ id: string; title: string; category?: string }>;
   isEditing?: boolean;
   onEnableEditing?: () => void;
   availableBotResponses?: Array<{ id: string; title: string; type: string; snippet?: string }>;
@@ -278,10 +278,13 @@ export function NodeInspectorPanel({
                 }}
               >
                 <Select.Trigger
-                  className="w-full !rounded-lg text-xs"
+                  className="w-full !rounded-lg text-xs max-w-full [&_.rt-SelectTriggerInner]:min-w-0 [&_.rt-SelectTriggerInner]:truncate"
                   placeholder="Select a bot response..."
                 />
-                <Select.Content position="popper" className="max-h-60">
+                <Select.Content
+                  position="popper"
+                  className="w-[var(--radix-select-trigger-width)] max-h-60 shadow-lg"
+                >
                   <Select.Item value="NONE">-- Select Bot Response --</Select.Item>
                   {(availableBotResponses || [])
                     .filter((n) => n.id !== id)
@@ -488,20 +491,33 @@ export function NodeInspectorPanel({
                 const found = formTemplates.find((f) => f.id === val);
                 onUpdateNodeData(id, {
                   formTemplateId: val === "NONE" ? null : val,
-                  formTemplateTitle: found ? found.title : null,
+                  formTemplateTitle: found ? (found.category ? `[${found.category}] ${found.title}` : found.title) : null,
                 });
               }}
             >
-              <Select.Trigger className="w-full !rounded-lg" placeholder="Select intake form..." />
-              <Select.Content>
+              <Select.Trigger
+                className="w-full !rounded-lg max-w-full [&_.rt-SelectTriggerInner]:min-w-0 [&_.rt-SelectTriggerInner]:truncate"
+                placeholder="Select intake form..."
+              />
+              <Select.Content
+                position="popper"
+                className="w-[var(--radix-select-trigger-width)] max-h-60 shadow-lg"
+              >
                 <Select.Item value="NONE">-- No Form Attached --</Select.Item>
                 {formTemplates.map((ft) => (
                   <Select.Item key={ft.id} value={ft.id}>
-                    {ft.title}
+                    <span className="truncate block max-w-[240px]">
+                      {ft.category ? `[${ft.category}] ` : ""}{ft.title}
+                    </span>
                   </Select.Item>
                 ))}
               </Select.Content>
             </Select.Root>
+            {formTemplates.length === 0 && (
+              <p className="text-[10px] text-neutral-400 italic">
+                Belum ada formulir aktif yang tersedia.
+              </p>
+            )}
           </div>
         )}
 
@@ -532,8 +548,11 @@ export function NodeInspectorPanel({
                 onUpdateNodeData(id, { action: val as FlowNodeAction })
               }
             >
-              <Select.Trigger className="w-full !rounded-lg" />
-              <Select.Content>
+              <Select.Trigger className="w-full !rounded-lg max-w-full [&_.rt-SelectTriggerInner]:min-w-0 [&_.rt-SelectTriggerInner]:truncate" />
+              <Select.Content
+                position="popper"
+                className="w-[var(--radix-select-trigger-width)] max-h-60 shadow-lg"
+              >
                 <Select.Item value="NONE">None (Continue Bot Flow)</Select.Item>
                 <Select.Item value="ASSIGN">Assign (Live Agent Handover)</Select.Item>
                 <Select.Item value="RESOLVE">Resolve (End Conversation)</Select.Item>
@@ -555,8 +574,11 @@ export function NodeInspectorPanel({
                     onUpdateNodeData(id, { specialization: val as FlowSpecialization })
                   }
                 >
-                  <Select.Trigger className="w-full !rounded-lg bg-white" />
-                  <Select.Content>
+                  <Select.Trigger className="w-full !rounded-lg bg-white max-w-full [&_.rt-SelectTriggerInner]:min-w-0 [&_.rt-SelectTriggerInner]:truncate" />
+                  <Select.Content
+                    position="popper"
+                    className="w-[var(--radix-select-trigger-width)] max-h-60 shadow-lg"
+                  >
                     <Select.Item value="PRODUK">Produk (Retail / Packaged Tea)</Select.Item>
                     <Select.Item value="KULINER">Kuliner (Tea House / F&B Restaurant)</Select.Item>
                   </Select.Content>

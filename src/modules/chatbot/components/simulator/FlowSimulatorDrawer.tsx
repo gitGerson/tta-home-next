@@ -8,6 +8,7 @@ import {
   FileText,
   SendHorizontal,
   Paperclip,
+  CheckCircle2,
 } from "lucide-react";
 import type { CustomFlowNode, FlowButtonOption, FlowListOption } from "../../types";
 import type { Edge } from "@xyflow/react";
@@ -21,6 +22,7 @@ interface FlowSimulatorDrawerProps {
 
 interface SimMessage {
   id: string;
+  nodeId?: string;
   sender: "BOT" | "USER" | "SYSTEM";
   text: string;
   mediaUrl?: string | null;
@@ -30,6 +32,9 @@ interface SimMessage {
   formTitle?: string | null;
   isAction?: boolean;
   time: string;
+  isAnswered?: boolean;
+  selectedOptionId?: string | null;
+  selectedOptionLabel?: string | null;
 }
 
 function formatSimTime(): string {
@@ -109,6 +114,7 @@ function traverseAutoNodes(
     // Push bot message
     resultMessages.push({
       id: nextId(`m_${resolved.id}`),
+      nodeId: resolved.id,
       sender: "BOT",
       text: botText,
       mediaUrl: resolved.data.mediaUrl,
@@ -264,10 +270,32 @@ export function FlowSimulatorDrawer({
     scrollToBottom(true);
   }, [messages, scrollToBottom]);
 
-  const handleUserChoice = (optionLabel: string, sourceHandleId?: string) => {
-    if (!currentNodeId) return;
+  const handleUserChoice = (
+    messageId: string,
+    optionLabel: string,
+    sourceNodeId: string,
+    sourceHandleId?: string
+  ) => {
+    // 1. Guard against clicking an already answered message
+    const targetMsg = messages.find((m) => m.id === messageId);
+    if (targetMsg?.isAnswered) {
+      return;
+    }
 
-    // 1. Add user message
+    // 2. Mark all existing messages up to and including messageId as answered
+    const updatedMessages = messages.map((m) => {
+      if (m.id === messageId) {
+        return {
+          ...m,
+          isAnswered: true,
+          selectedOptionLabel: optionLabel,
+          selectedOptionId: sourceHandleId || optionLabel,
+        };
+      }
+      return { ...m, isAnswered: true };
+    });
+
+    // 3. Add user reply bubble
     const userMsg: SimMessage = {
       id: nextId("u"),
       sender: "USER",
@@ -275,9 +303,10 @@ export function FlowSimulatorDrawer({
       time: formatSimTime(),
     };
 
-    // 2. Find outgoing edge from currentNodeId
+    // 4. Find outgoing edge from the specific source node that owned the option
+    const effectiveNodeId = sourceNodeId || currentNodeId;
     const matchingEdge = edges.find((e) => {
-      if (e.source !== currentNodeId) return false;
+      if (e.source !== effectiveNodeId) return false;
       if (sourceHandleId && e.sourceHandle) {
         return e.sourceHandle === sourceHandleId;
       }
@@ -285,8 +314,8 @@ export function FlowSimulatorDrawer({
     });
 
     if (!matchingEdge) {
-      setMessages((prev) => [
-        ...prev,
+      setMessages([
+        ...updatedMessages,
         userMsg,
         {
           id: nextId("sys_nomatch"),
@@ -300,8 +329,8 @@ export function FlowSimulatorDrawer({
 
     const nextNode = nodes.find((n) => n.id === matchingEdge.target);
     if (!nextNode) {
-      setMessages((prev) => [
-        ...prev,
+      setMessages([
+        ...updatedMessages,
         userMsg,
         {
           id: nextId("sys_notarget"),
@@ -320,52 +349,98 @@ export function FlowSimulatorDrawer({
       nextId
     );
 
-    setMessages((prev) => [...prev, userMsg, ...traversedMessages]);
+    setMessages([...updatedMessages, userMsg, ...traversedMessages]);
     setCurrentNodeId(lastInteractiveNodeId);
   };
 
   const handleFreeTextSubmit = (text: string) => {
-    if (!currentNodeId) return;
-
-    // Check if current node has button options or list items that match user input
-    const currentNode = nodes.find((n) => n.id === currentNodeId);
-    const resolved = currentNode ? resolveTargetNode(currentNode, nodes) : null;
-
-    if (resolved?.data.buttons && resolved.data.buttons.length > 0) {
-      const matchedBtn = resolved.data.buttons.find(
-        (b) => b.label.toLowerCase() === text.toLowerCase()
+    // Find the last interactive message that hasn't been answered yet
+    const lastInteractiveMsg = [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          m.sender === "BOT" &&
+          !m.isAnswered &&
+          ((m.buttons && m.buttons.length > 0) ||
+            (m.listItems && m.listItems.length > 0) ||
+            Boolean(m.formTitle))
       );
-      if (matchedBtn) {
-        handleUserChoice(matchedBtn.label, matchedBtn.id);
-        return;
-      }
-    }
 
-    if (resolved?.data.listItems && resolved.data.listItems.length > 0) {
-      // Check exact label match or index match (e.g. "1" or "2")
-      const num = parseInt(text, 10);
-      if (!isNaN(num) && num >= 1 && num <= resolved.data.listItems.length) {
-        const item = resolved.data.listItems[num - 1];
-        handleUserChoice(item.label, item.id);
-        return;
-      }
-      const matchedItem = resolved.data.listItems.find(
-        (it) => it.label.toLowerCase() === text.toLowerCase()
-      );
-      if (matchedItem) {
-        handleUserChoice(matchedItem.label, matchedItem.id);
-        return;
-      }
-    }
-
-    // Try default outgoing edge from current node
-    const outgoing = edges.find((e) => e.source === currentNodeId);
-    if (outgoing) {
-      handleUserChoice(text, outgoing.sourceHandle || undefined);
+    if (!lastInteractiveMsg || !lastInteractiveMsg.nodeId) {
+      const userMsg: SimMessage = {
+        id: nextId("u"),
+        sender: "USER",
+        text,
+        time: formatSimTime(),
+      };
+      setMessages((prev) => [
+        ...prev,
+        userMsg,
+        {
+          id: nextId("sys_help"),
+          sender: "SYSTEM",
+          text: "Pesan simulasi diterima. Saat ini tidak ada langkah interaktif yang menunggu input.",
+          time: formatSimTime(),
+        },
+      ]);
       return;
     }
 
-    // Otherwise add user message and prompt
+    // Match button options
+    if (lastInteractiveMsg.buttons && lastInteractiveMsg.buttons.length > 0) {
+      const matchedBtn = lastInteractiveMsg.buttons.find(
+        (b) => b.label.toLowerCase() === text.toLowerCase()
+      );
+      if (matchedBtn) {
+        handleUserChoice(
+          lastInteractiveMsg.id,
+          matchedBtn.label,
+          lastInteractiveMsg.nodeId,
+          matchedBtn.id
+        );
+        return;
+      }
+    }
+
+    // Match list options
+    if (lastInteractiveMsg.listItems && lastInteractiveMsg.listItems.length > 0) {
+      const num = parseInt(text, 10);
+      if (!isNaN(num) && num >= 1 && num <= lastInteractiveMsg.listItems.length) {
+        const item = lastInteractiveMsg.listItems[num - 1];
+        handleUserChoice(
+          lastInteractiveMsg.id,
+          item.label,
+          lastInteractiveMsg.nodeId,
+          item.id
+        );
+        return;
+      }
+      const matchedItem = lastInteractiveMsg.listItems.find(
+        (it) => it.label.toLowerCase() === text.toLowerCase()
+      );
+      if (matchedItem) {
+        handleUserChoice(
+          lastInteractiveMsg.id,
+          matchedItem.label,
+          lastInteractiveMsg.nodeId,
+          matchedItem.id
+        );
+        return;
+      }
+    }
+
+    // Try default outgoing edge from the active node
+    const outgoing = edges.find((e) => e.source === lastInteractiveMsg.nodeId);
+    if (outgoing) {
+      handleUserChoice(
+        lastInteractiveMsg.id,
+        text,
+        lastInteractiveMsg.nodeId,
+        outgoing.sourceHandle || undefined
+      );
+      return;
+    }
+
     const userMsg: SimMessage = {
       id: nextId("u"),
       sender: "USER",
@@ -506,43 +581,130 @@ export function FlowSimulatorDrawer({
                 {/* Interactive Button Options */}
                 {m.buttons && m.buttons.length > 0 && (
                   <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                    {m.buttons.map((btn) => (
-                      <button
-                        key={btn.id}
-                        type="button"
-                        onClick={() => handleUserChoice(btn.label, btn.id)}
-                        className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                      >
-                        <span className="truncate pr-2">{btn.label}</span>
-                        <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                          →
-                        </span>
-                      </button>
-                    ))}
+                    {m.buttons.map((btn) => {
+                      const isThisSelected =
+                        m.isAnswered &&
+                        (m.selectedOptionId === btn.id || m.selectedOptionLabel === btn.label);
+
+                      // If prompt is already answered
+                      if (m.isAnswered) {
+                        if (isThisSelected) {
+                          return (
+                            <div
+                              key={btn.id}
+                              className="w-full py-2 px-3 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
+                            >
+                              <span className="truncate pr-2">{btn.label}</span>
+                              <span className="text-emerald-700 text-xs font-bold shrink-0 flex items-center gap-1">
+                                ✓ Terpilih
+                              </span>
+                            </div>
+                          );
+                        }
+                        // Unselected in answered prompt: disabled and dimmed
+                        return (
+                          <div
+                            key={btn.id}
+                            className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                          >
+                            <span className="truncate pr-2">{btn.label}</span>
+                          </div>
+                        );
+                      }
+
+                      // Active button
+                      return (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          onClick={() =>
+                            handleUserChoice(
+                              m.id,
+                              btn.label,
+                              m.nodeId || currentNodeId || "",
+                              btn.id
+                            )
+                          }
+                          className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                        >
+                          <span className="truncate pr-2">{btn.label}</span>
+                          <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                            →
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
                 {/* Interactive List Menu Items */}
                 {m.listItems && m.listItems.length > 0 && (
                   <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                    {m.listItems.map((item, idx) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleUserChoice(item.label, item.id)}
-                        className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                      >
-                        <div className="flex items-center gap-2 truncate pr-2">
-                          <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
-                            {idx + 1}.
+                    {m.listItems.map((item, idx) => {
+                      const isThisSelected =
+                        m.isAnswered &&
+                        (m.selectedOptionId === item.id || m.selectedOptionLabel === item.label);
+
+                      if (m.isAnswered) {
+                        if (isThisSelected) {
+                          return (
+                            <div
+                              key={item.id}
+                              className="w-full py-2 px-3 bg-purple-50 text-purple-950 border border-purple-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
+                            >
+                              <div className="flex items-center gap-2 truncate pr-2">
+                                <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
+                                  {idx + 1}.
+                                </span>
+                                <span className="truncate">{item.label}</span>
+                              </div>
+                              <span className="text-purple-700 text-xs font-bold shrink-0">
+                                ✓ Terpilih
+                              </span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div
+                            key={item.id}
+                            className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                          >
+                            <div className="flex items-center gap-2 truncate pr-2">
+                              <span className="font-mono text-[11px] text-gray-400 shrink-0">
+                                {idx + 1}.
+                              </span>
+                              <span className="truncate">{item.label}</span>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() =>
+                            handleUserChoice(
+                              m.id,
+                              item.label,
+                              m.nodeId || currentNodeId || "",
+                              item.id
+                            )
+                          }
+                          className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                        >
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
+                              {idx + 1}.
+                            </span>
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                            →
                           </span>
-                          <span className="truncate">{item.label}</span>
-                        </div>
-                        <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                          →
-                        </span>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -562,14 +724,27 @@ export function FlowSimulatorDrawer({
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleUserChoice(`[Submit Formulir: ${m.formTitle}]`)}
-                      className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Isi Formulir (Simulasi Submit)</span>
-                    </button>
+                    {m.isAnswered ? (
+                      <div className="w-full py-2 px-3 bg-white/80 text-emerald-900 border border-emerald-300/80 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 select-none">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Formulir Telah Dikirim</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUserChoice(
+                            m.id,
+                            `[Submit Formulir: ${m.formTitle}]`,
+                            m.nodeId || currentNodeId || ""
+                          )
+                        }
+                        className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Isi Formulir (Simulasi Submit)</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

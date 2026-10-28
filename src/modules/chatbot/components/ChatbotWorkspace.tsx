@@ -60,6 +60,7 @@ import {
   activateChatbotFlowAction,
   deactivateChatbotFlowAction,
 } from "../actions";
+import { listActiveFormTemplatesAction } from "@/modules/forms/actions";
 import type {
   ChatbotFlowDTO,
   CustomFlowNode,
@@ -146,6 +147,27 @@ export function ChatbotWorkspace() {
     showFeedback("Keluar dari mode edit. Alur tersimpan dengan aman.", "success");
   };
 
+  const [formTemplates, setFormTemplates] = useState<
+    Array<{ id: string; title: string; category?: string }>
+  >([]);
+
+  const loadFormTemplates = useCallback(async () => {
+    try {
+      const res = await listActiveFormTemplatesAction();
+      if (res.success && res.data) {
+        setFormTemplates(
+          res.data.map((ft) => ({
+            id: ft.id,
+            title: ft.title,
+            category: ft.category,
+          }))
+        );
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }, []);
+
   // Load initial flows
   const loadFlows = useCallback(async () => {
     try {
@@ -164,7 +186,8 @@ export function ChatbotWorkspace() {
 
   useEffect(() => {
     void loadFlows();
-  }, [loadFlows]);
+    void loadFormTemplates();
+  }, [loadFlows, loadFormTemplates]);
 
   // Real-time auto-save implementation
   const performAutoSave = useCallback(
@@ -1163,6 +1186,7 @@ export function ChatbotWorkspace() {
               onUpdateNodeData={handleUpdateNodeData}
               onDeleteNode={handleDeleteNode}
               onClose={() => setSelectedNodeId(null)}
+              formTemplates={formTemplates}
               isEditing={isEditing}
               onEnableEditing={handleEnterEditMode}
               availableBotResponses={availableBotResponseNodes}

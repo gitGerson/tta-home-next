@@ -107,10 +107,13 @@ export function ReuseBotResponseDialog({
               onValueChange={setSelectedTargetId}
             >
               <Select.Trigger
-                className="w-full !rounded-lg text-xs"
+                className="w-full !rounded-lg text-xs max-w-full [&_.rt-SelectTriggerInner]:min-w-0 [&_.rt-SelectTriggerInner]:truncate"
                 placeholder="Select a bot response..."
               />
-              <Select.Content position="popper" className="max-h-60">
+              <Select.Content
+                position="popper"
+                className="w-[var(--radix-select-trigger-width)] max-h-60 shadow-lg"
+              >
                 {availableNodes.map((n) => (
                   <Select.Item key={n.id} value={n.id} className="text-xs py-1.5 cursor-pointer">
                     <div className="flex items-center gap-2">

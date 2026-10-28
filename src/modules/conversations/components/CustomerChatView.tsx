@@ -21,6 +21,7 @@ import {
   FileText,
   Download,
   ExternalLink,
+  CheckCircle2,
 } from "lucide-react";
 import { CustomerFormFillModal } from "@/modules/forms/components/CustomerFormFillModal";
 
@@ -653,90 +654,185 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                   )}
 
                   {/* Interactive Button Options */}
-                  {Boolean((msg.metadata as Record<string, unknown> | null)?.buttons) && (
-                    <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                      {((msg.metadata as Record<string, unknown>).buttons as Array<{ id: string; label: string }>).map((btn) => (
-                        <button
-                          key={btn.id}
-                          type="button"
-                          disabled={isSending}
-                          onClick={() =>
-                            handleSelectOption(btn.label, {
-                              flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
-                              sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
-                              handleId: btn.id,
-                            })
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.buttons) && (() => {
+                    const isAnsweredPrompt = messages.slice(idx + 1).some(
+                      (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
+                    );
+                    const nextCustomerMsg = messages.slice(idx + 1).find((m) => m.senderType === "CUSTOMER");
+
+                    return (
+                      <div className="mt-2.5 flex flex-col gap-1.5 w-full">
+                        {((msg.metadata as Record<string, unknown>).buttons as Array<{ id: string; label: string }>).map((btn) => {
+                          const isSelected = nextCustomerMsg?.content === btn.label;
+
+                          if (isAnsweredPrompt) {
+                            if (isSelected) {
+                              return (
+                                <div
+                                  key={btn.id}
+                                  className="w-full py-2 px-3 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
+                                >
+                                  <span className="truncate pr-2">{btn.label}</span>
+                                  <span className="text-emerald-700 text-xs font-bold shrink-0">
+                                    ✓ Terpilih
+                                  </span>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div
+                                key={btn.id}
+                                className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                              >
+                                <span className="truncate pr-2">{btn.label}</span>
+                              </div>
+                            );
                           }
-                          className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                        >
-                          <span className="truncate pr-2">{btn.label}</span>
-                          <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                            →
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+
+                          return (
+                            <button
+                              key={btn.id}
+                              type="button"
+                              disabled={isSending}
+                              onClick={() =>
+                                handleSelectOption(btn.label, {
+                                  flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
+                                  sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
+                                  handleId: btn.id,
+                                })
+                              }
+                              className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                            >
+                              <span className="truncate pr-2">{btn.label}</span>
+                              <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                                →
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
 
                   {/* Interactive List Menu Items */}
-                  {Boolean((msg.metadata as Record<string, unknown> | null)?.listItems) && (
-                    <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                      {((msg.metadata as Record<string, unknown>).listItems as Array<{ id: string; label: string }>).map((item, idx) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          disabled={isSending}
-                          onClick={() =>
-                            handleSelectOption(item.label, {
-                              flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
-                              sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
-                              handleId: item.id,
-                            })
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.listItems) && (() => {
+                    const isAnsweredPrompt = messages.slice(idx + 1).some(
+                      (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
+                    );
+                    const nextCustomerMsg = messages.slice(idx + 1).find((m) => m.senderType === "CUSTOMER");
+
+                    return (
+                      <div className="mt-2.5 flex flex-col gap-1.5 w-full">
+                        {((msg.metadata as Record<string, unknown>).listItems as Array<{ id: string; label: string }>).map((item, itemIdx) => {
+                          const isSelected = nextCustomerMsg?.content === item.label;
+
+                          if (isAnsweredPrompt) {
+                            if (isSelected) {
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="w-full py-2 px-3 bg-purple-50 text-purple-950 border border-purple-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
+                                >
+                                  <div className="flex items-center gap-2 truncate pr-2">
+                                    <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
+                                      {itemIdx + 1}.
+                                    </span>
+                                    <span className="truncate">{item.label}</span>
+                                  </div>
+                                  <span className="text-purple-700 text-xs font-bold shrink-0">
+                                    ✓ Terpilih
+                                  </span>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div
+                                key={item.id}
+                                className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                              >
+                                <div className="flex items-center gap-2 truncate pr-2">
+                                  <span className="font-mono text-[11px] text-gray-400 shrink-0">
+                                    {itemIdx + 1}.
+                                  </span>
+                                  <span className="truncate">{item.label}</span>
+                                </div>
+                              </div>
+                            );
                           }
-                          className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                        >
-                          <div className="flex items-center gap-2 truncate pr-2">
-                            <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">{idx + 1}.</span>
-                            <span className="truncate">{item.label}</span>
-                          </div>
-                          <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                            →
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              disabled={isSending}
+                              onClick={() =>
+                                handleSelectOption(item.label, {
+                                  flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
+                                  sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
+                                  handleId: item.id,
+                                })
+                              }
+                              className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
+                            >
+                              <div className="flex items-center gap-2 truncate pr-2">
+                                <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
+                                  {itemIdx + 1}.
+                                </span>
+                                <span className="truncate">{item.label}</span>
+                              </div>
+                              <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
+                                →
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
 
                   {/* Form Request Intake Card */}
-                  {Boolean((msg.metadata as Record<string, unknown> | null)?.formTemplateId) && (
-                    <div className="mt-2.5 p-3 rounded-xl bg-emerald-50/95 text-gray-900 border border-emerald-200 shadow-2xs space-y-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                          <FileText className="w-4 h-4" />
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.formTemplateId) && (() => {
+                    const isAnsweredPrompt = messages.slice(idx + 1).some(
+                      (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
+                    );
+
+                    return (
+                      <div className="mt-2.5 p-3 rounded-xl bg-emerald-50/95 text-gray-900 border border-emerald-200 shadow-2xs space-y-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold text-xs text-gray-900 leading-tight">
+                              {String((msg.metadata as Record<string, unknown>).formTitle || "Formulir Pengaduan")}
+                            </p>
+                            <span className="text-[10px] text-emerald-800 font-medium">
+                              Formulir Resmi Tong Tji
+                            </span>
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-xs text-gray-900 leading-tight">
-                            {String((msg.metadata as Record<string, unknown>).formTitle || "Formulir Pengaduan")}
-                          </p>
-                          <span className="text-[10px] text-emerald-800 font-medium">
-                            Formulir Resmi Tong Tji
-                          </span>
-                        </div>
+                        {isAnsweredPrompt ? (
+                          <div className="w-full py-2 px-3 bg-white/80 text-emerald-900 border border-emerald-300/80 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 select-none">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Formulir Selesai</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveFormModal(
+                                String((msg.metadata as Record<string, unknown>).formTemplateId)
+                              )
+                            }
+                            className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Isi Formulir Sekarang</span>
+                          </button>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveFormModal(
-                            String((msg.metadata as Record<string, unknown>).formTemplateId)
-                          )
-                        }
-                        className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Isi Formulir Sekarang</span>
-                      </button>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* File/Document Attachments */}
                   {fileAttachments.length > 0 && (
