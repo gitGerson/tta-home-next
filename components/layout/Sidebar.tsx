@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Home,
   MessageSquare,
+  Bot,
   Ticket,
   Settings,
   LogOut,
@@ -24,6 +25,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home },
   { title: "Live Chat", href: "/live-chat", icon: MessageSquare },
+  { title: "Chatbot", href: "/chatbot", icon: Bot },
   { title: "Tickets", href: "/tickets", icon: Ticket },
   { title: "Settings", href: "/settings", icon: Settings },
 ];

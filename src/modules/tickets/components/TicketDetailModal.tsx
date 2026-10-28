@@ -182,13 +182,14 @@ export function TicketDetailModal({
       open={open}
       onOpenChange={onOpenChange}
       title={
-        <Flex align="center" gap="3" className="gap-3">
-          <Ticket size={20} className="text-emerald-600 shrink-0" />
+        <Flex align="center" className="flex items-center gap-3">
+          <Ticket size={20} className="text-emerald-600 shrink-0 mr-1" />
           <span className="font-mono font-bold tracking-tight">{currentTicket.ticketNumber}</span>
           <Badge
             size="2"
             color={STATUS_CONFIG[currentTicket.status].color}
             variant="soft"
+            className="ml-1"
           >
             {STATUS_CONFIG[currentTicket.status].label}
           </Badge>

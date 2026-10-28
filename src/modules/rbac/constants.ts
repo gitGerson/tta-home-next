@@ -33,6 +33,11 @@ export const PERMISSIONS = {
   TICKETS_READ: "tickets.read",
   TICKETS_MANAGE: "tickets.manage",
   TICKETS_ASSIGN: "tickets.assign",
+
+  // Chatbot & Flow Builder
+  CHATBOT_READ: "chatbot.read",
+  CHATBOT_MANAGE: "chatbot.manage",
+  CHATBOT_PUBLISH: "chatbot.publish",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -110,6 +115,20 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.TICKETS_ASSIGN,
     description: "Assign responsible agents to tickets",
+  },
+
+  // Chatbot
+  {
+    name: PERMISSIONS.CHATBOT_READ,
+    description: "View visual chatbot flows and draft versions",
+  },
+  {
+    name: PERMISSIONS.CHATBOT_MANAGE,
+    description: "Create, edit, and design visual chatbot flows and nodes",
+  },
+  {
+    name: PERMISSIONS.CHATBOT_PUBLISH,
+    description: "Publish chatbot flows to live customer intake",
   },
 ];
 

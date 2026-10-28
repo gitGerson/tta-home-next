@@ -1,0 +1,725 @@
+"use client";
+
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  applyNodeChanges,
+  applyEdgeChanges,
+  addEdge,
+  type Connection,
+  type Edge,
+  type OnNodesChange,
+  type OnEdgesChange,
+  type OnConnect,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+
+import { Flex, Button, Badge } from "@radix-ui/themes";
+import {
+  Send,
+  Play,
+  CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  History,
+  Loader2,
+} from "lucide-react";
+
+import { nodeTypes } from "./canvas/nodes/nodeTypes";
+import { ChatbotFlowContext } from "./canvas/ChatbotFlowContext";
+import { NodePalettePanel } from "./palette/NodePalettePanel";
+import { NodeInspectorPanel } from "./inspector/NodeInspectorPanel";
+import { FlowSimulatorDrawer } from "./simulator/FlowSimulatorDrawer";
+import { FlowSnapshotsDrawer } from "./snapshots/FlowSnapshotsDrawer";
+import { ReleaseFlowModal } from "./snapshots/ReleaseFlowModal";
+import { validateChatbotGraph } from "../services/graph-validator";
+import { realtimeClient } from "@/realtime/client";
+import {
+  listChatbotFlowsAction,
+  createChatbotFlowAction,
+  updateChatbotFlowGraphAction,
+  publishChatbotFlowAction,
+} from "../actions";
+import type {
+  ChatbotFlowDTO,
+  CustomFlowNode,
+  FlowNodeType,
+  GraphValidationResult,
+} from "../types";
+
+export function ChatbotWorkspace() {
+  const [flows, setFlows] = useState<ChatbotFlowDTO[]>([]);
+  const [activeFlowId, setActiveFlowId] = useState<string>("");
+  const [nodes, setNodes] = useState<CustomFlowNode[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
+  const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
+  const [isReleasing, setIsReleasing] = useState(false);
+  const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  const [isWsConnected, setIsWsConnected] = useState(false);
+  const [remoteUpdateAvailable, setRemoteUpdateAvailable] = useState<ChatbotFlowDTO | null>(null);
+
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
+
+  const showFeedback = (text: string, type: "success" | "error" = "success") => {
+    setFeedback({ text, type });
+    setTimeout(() => setFeedback(null), 3500);
+  };
+
+  // Load initial flows
+  const loadFlows = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await listChatbotFlowsAction();
+      if (res.success && res.data && res.data.length > 0) {
+        setFlows(res.data);
+        const active = res.data.find((f) => f.isActive) || res.data[0];
+        setActiveFlowId(active.id);
+        setNodes(active.graphData.nodes || []);
+        setEdges(active.graphData.edges || []);
+      }
+    } catch {
+      showFeedback("Failed to load chatbot flows.", "error");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFlows();
+  }, [loadFlows]);
+
+  // Real-time auto-save implementation
+  const performAutoSave = useCallback(
+    async (currentNodes: CustomFlowNode[], currentEdges: Edge[]) => {
+      if (!activeFlowId) return;
+      setSaveStatus("saving");
+      try {
+        const res = await updateChatbotFlowGraphAction({
+          id: activeFlowId,
+          graphData: { nodes: currentNodes, edges: currentEdges },
+        });
+        if (res.success && res.data) {
+          setSaveStatus("saved");
+          setFlows((prev) =>
+            prev.map((f) => (f.id === res.data!.id ? res.data! : f))
+          );
+        } else {
+          setSaveStatus("error");
+        }
+      } catch {
+        setSaveStatus("error");
+      }
+    },
+    [activeFlowId]
+  );
+
+  const queueAutoSave = useCallback(
+    (newNodes?: CustomFlowNode[], newEdges?: Edge[]) => {
+      setSaveStatus("saving");
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+      autoSaveTimerRef.current = setTimeout(() => {
+        const targetNodes = newNodes || nodesRef.current;
+        const targetEdges = newEdges || edgesRef.current;
+        void performAutoSave(targetNodes, targetEdges);
+      }, 500);
+    },
+    [performAutoSave]
+  );
+
+  // WebSocket Real-time collaboration listeners
+  useEffect(() => {
+    const unsubState = realtimeClient.onStateChange((state) => {
+      setIsWsConnected(state === "CONNECTED");
+    });
+    realtimeClient.connect();
+
+    // Subscribe to list level updates
+    const unsubList = realtimeClient.subscribe<ChatbotFlowDTO>("chatbot:list", (event) => {
+      if (event.type === "chatbot.flow.created") {
+        const created = event.payload;
+        setFlows((prev) => {
+          if (prev.some((f) => f.id === created.id)) return prev;
+          return [created, ...prev];
+        });
+      } else if (event.type === "chatbot.flow.published") {
+        const published = event.payload;
+        setFlows((prev) =>
+          prev.map((f) =>
+            f.id === published.id
+              ? published
+              : f.isActive
+              ? { ...f, isActive: false }
+              : f
+          )
+        );
+      } else if (event.type === "chatbot.flow.deleted") {
+        const deletedId = (event.payload as { id: string }).id;
+        setFlows((prev) => prev.filter((f) => f.id !== deletedId));
+      }
+    });
+
+    return () => {
+      unsubState();
+      unsubList();
+    };
+  }, []);
+
+  // Flow-level real-time subscription for collaborative updates
+  useEffect(() => {
+    if (!activeFlowId) return;
+
+    const unsubFlow = realtimeClient.subscribe<ChatbotFlowDTO>(
+      `chatbot:flow:${activeFlowId}`,
+      (event) => {
+        if (event.type === "chatbot.flow.updated") {
+          const updated = event.payload;
+          setRemoteUpdateAvailable(updated);
+        } else if (event.type === "chatbot.flow.published") {
+          const published = event.payload;
+          setFlows((prev) =>
+            prev.map((f) => (f.id === published.id ? published : f))
+          );
+          showFeedback(`This flow was released as Version ${published.version - 1} with snapshot.`);
+        }
+      }
+    );
+
+    return () => {
+      unsubFlow();
+    };
+  }, [activeFlowId]);
+
+  const activeFlow = useMemo(() => {
+    return flows.find((f) => f.id === activeFlowId) || null;
+  }, [flows, activeFlowId]);
+
+  // Graph validation
+  const validation: GraphValidationResult = useMemo(() => {
+    return validateChatbotGraph({ nodes, edges });
+  }, [nodes, edges]);
+
+  // Switch active flow
+  const handleSelectFlow = (id: string) => {
+    const target = flows.find((f) => f.id === id);
+    if (!target) return;
+    setActiveFlowId(id);
+    setNodes(target.graphData.nodes || []);
+    setEdges(target.graphData.edges || []);
+    setSelectedNodeId(null);
+    setRemoteUpdateAvailable(null);
+    setSaveStatus("saved");
+  };
+
+  // Create new flow
+  const handleCreateFlow = async () => {
+    const name = `Custom Flow #${flows.length + 1}`;
+    try {
+      const res = await createChatbotFlowAction({ name });
+      if (res.success && res.data) {
+        setFlows((prev) => [res.data!, ...prev]);
+        setActiveFlowId(res.data.id);
+        setNodes(res.data.graphData.nodes || []);
+        setEdges(res.data.graphData.edges || []);
+        setSelectedNodeId(null);
+        showFeedback(`Created new flow "${name}".`);
+      }
+    } catch {
+      showFeedback("Failed to create flow.", "error");
+    }
+  };
+
+  // React Flow changes
+  const onNodesChange: OnNodesChange<CustomFlowNode> = useCallback((changes) => {
+    setNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
+
+  // When node drag stops, immediately persist new layout coordinates
+  const onNodeDragStop = useCallback(() => {
+    queueAutoSave();
+  }, [queueAutoSave]);
+
+  const onEdgesChange: OnEdgesChange = useCallback(
+    (changes) => {
+      setEdges((eds) => {
+        const updated = applyEdgeChanges(changes, eds);
+        const hasRemoval = changes.some((c) => c.type === "remove");
+        if (hasRemoval) {
+          queueAutoSave(nodesRef.current, updated);
+        }
+        return updated;
+      });
+    },
+    [queueAutoSave]
+  );
+
+  const onConnect: OnConnect = useCallback(
+    (connection: Connection) => {
+      setEdges((eds) => {
+        const updated = addEdge({ ...connection, animated: true }, eds);
+        queueAutoSave(nodesRef.current, updated);
+        return updated;
+      });
+    },
+    [queueAutoSave]
+  );
+
+  // Check if a handle or node already has an outgoing connection
+  const isHandleConnected = useCallback(
+    (sourceNodeId: string, sourceHandle?: string) => {
+      return edges.some((e) => {
+        if (e.source !== sourceNodeId) return false;
+        if (sourceHandle) {
+          return e.sourceHandle === sourceHandle;
+        }
+        return true;
+      });
+    },
+    [edges]
+  );
+
+  // Add node from Palette
+  const handleAddNode = (type: FlowNodeType) => {
+    const newId = `node_${type}_${Date.now()}`;
+    const newNode: CustomFlowNode = {
+      id: newId,
+      type,
+      position: {
+        x: 350 + Math.random() * 80,
+        y: 200 + Math.random() * 80,
+      },
+      data: {
+        title:
+          type === "text"
+            ? "Text Message"
+            : type === "button"
+            ? "Button Prompt"
+            : type === "list"
+            ? "List Menu"
+            : "Form Prompt",
+        text: "",
+        buttons: type === "button" ? [{ id: `btn_${Date.now()}`, label: "Choice 1" }] : undefined,
+        listItems: type === "list" ? [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }] : undefined,
+        action: "NONE",
+      },
+    };
+
+    setNodes((prev) => {
+      const updated = [...prev, newNode];
+      queueAutoSave(updated, edgesRef.current);
+      return updated;
+    });
+    setSelectedNodeId(newId);
+  };
+
+  // Quick-Add connected child node directly from any node's + button
+  const handleAddConnectedChildNode = useCallback(
+    (
+      sourceNodeId: string,
+      sourceHandle: string | undefined,
+      type: FlowNodeType,
+      placement: "bottom" | "right" = "bottom",
+      indexOffset = 0
+    ) => {
+      setNodes((currentNodes) => {
+        const parentNode = currentNodes.find((n) => n.id === sourceNodeId);
+        if (!parentNode) return currentNodes;
+
+        const newId = `node_${type}_${Date.now()}`;
+        const posX =
+          placement === "right"
+            ? parentNode.position.x + 360
+            : parentNode.position.x + (indexOffset * 40);
+        const posY =
+          placement === "right"
+            ? parentNode.position.y + (indexOffset * 80)
+            : parentNode.position.y + 220;
+
+        const newNode: CustomFlowNode = {
+          id: newId,
+          type,
+          position: { x: posX, y: posY },
+          data: {
+            title:
+              type === "text"
+                ? "Text Message"
+                : type === "button"
+                ? "Button Prompt"
+                : type === "list"
+                ? "List Menu"
+                : "Form Prompt",
+            text: "",
+            buttons: type === "button" ? [{ id: `btn_${Date.now()}`, label: "Choice 1" }] : undefined,
+            listItems: type === "list" ? [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }] : undefined,
+            action: "NONE",
+          },
+        };
+
+        const newEdge: Edge = {
+          id: `edge_${sourceNodeId}_${sourceHandle || "default"}_to_${newId}`,
+          source: sourceNodeId,
+          sourceHandle: sourceHandle || null,
+          target: newId,
+          targetHandle: null,
+          animated: true,
+          style: { stroke: "#059669", strokeWidth: 2 },
+        };
+
+        setEdges((currentEdges) => {
+          const updatedEdges = [...currentEdges, newEdge];
+          queueAutoSave([...currentNodes, newNode], updatedEdges);
+          return updatedEdges;
+        });
+        setSelectedNodeId(newId);
+
+        return [...currentNodes, newNode];
+      });
+    },
+    [queueAutoSave]
+  );
+
+  // Inspector node data updates
+  const handleUpdateNodeData = (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => {
+    setNodes((nds) => {
+      const updated = nds.map((node) => {
+        if (node.id === nodeId) {
+          return {
+            ...node,
+            data: { ...node.data, ...updates },
+          };
+        }
+        return node;
+      });
+      queueAutoSave(updated, edgesRef.current);
+      return updated;
+    });
+  };
+
+  // Delete node
+  const handleDeleteNode = (nodeId: string) => {
+    setNodes((nds) => {
+      const filteredNodes = nds.filter((n) => n.id !== nodeId);
+      setEdges((eds) => {
+        const filteredEdges = eds.filter((e) => e.source !== nodeId && e.target !== nodeId);
+        queueAutoSave(filteredNodes, filteredEdges);
+        return filteredEdges;
+      });
+      return filteredNodes;
+    });
+    if (selectedNodeId === nodeId) {
+      setSelectedNodeId(null);
+    }
+  };
+
+  // Release Flow with snapshot
+  const handleConfirmRelease = async (notes: string) => {
+    if (!activeFlow) return;
+    setIsReleasing(true);
+    try {
+      // 1. Ensure latest graph is saved first
+      await updateChatbotFlowGraphAction({
+        id: activeFlow.id,
+        graphData: { nodes, edges },
+      });
+
+      // 2. Perform release & snapshot creation
+      const res = await publishChatbotFlowAction(activeFlow.id, notes);
+      if (res.success && res.data) {
+        await loadFlows();
+        showFeedback(res.message || `Flow released successfully as Version ${res.data.flow.version - 1}!`);
+      } else {
+        showFeedback(res.message || "Failed to release flow.", "error");
+      }
+    } catch (error) {
+      const err = error as Error;
+      showFeedback(err.message || "Failed to release flow.", "error");
+    } finally {
+      setIsReleasing(false);
+    }
+  };
+
+  const handleRollbackComplete = (restoredFlow: ChatbotFlowDTO) => {
+    setNodes(restoredFlow.graphData.nodes || []);
+    setEdges(restoredFlow.graphData.edges || []);
+    setFlows((prev) =>
+      prev.map((f) => (f.id === restoredFlow.id ? restoredFlow : f))
+    );
+    showFeedback("Successfully rolled back flow to snapshot.");
+  };
+
+  const selectedNode = useMemo(() => {
+    return nodes.find((n) => n.id === selectedNodeId) || null;
+  }, [nodes, selectedNodeId]);
+
+  return (
+    <ChatbotFlowContext.Provider
+      value={{
+        addConnectedChildNode: handleAddConnectedChildNode,
+        isHandleConnected,
+      }}
+    >
+      <div className="w-full h-[calc(100vh-64px)] flex flex-col overflow-hidden bg-neutral-100">
+        {/* Top Action Bar */}
+        <div className="h-14 px-4 bg-white border-b border-neutral-200/80 flex items-center justify-between shrink-0 z-10 shadow-2xs">
+          <Flex align="center" gap="3">
+            <span className="font-bold text-sm text-neutral-900 truncate max-w-[280px]">
+              {activeFlow ? activeFlow.name : "Chatbot Visual Flow Builder"}
+            </span>
+
+            {/* Live WebSocket status */}
+            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft">
+              {isWsConnected ? "Live" : "Connecting..."}
+            </Badge>
+
+            {activeFlow && (
+              <Flex align="center" gap="1.5">
+                <Badge
+                  size="1"
+                  color={activeFlow.isActive ? "green" : activeFlow.status === "PUBLISHED" ? "blue" : "gray"}
+                  variant="soft"
+                >
+                  {activeFlow.isActive ? "Active Live" : activeFlow.status}
+                </Badge>
+
+                {/* History & Snapshots Button */}
+                <Button
+                  size="1"
+                  variant="surface"
+                  color="gray"
+                  className="cursor-pointer font-mono font-semibold text-xs flex items-center gap-1 shadow-2xs"
+                  onClick={() => setIsSnapshotsOpen(true)}
+                  title="View release snapshots and rollback"
+                >
+                  <History size={12} className="text-neutral-500" />
+                  <span>v{activeFlow.version}</span>
+                </Button>
+              </Flex>
+            )}
+
+            {/* Auto-save Status Indicator */}
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-neutral-100 rounded-full text-[11px] font-medium text-neutral-600">
+              {saveStatus === "saving" ? (
+                <>
+                  <Loader2 size={12} className="animate-spin text-neutral-500" />
+                  <span>Saving changes...</span>
+                </>
+              ) : saveStatus === "error" ? (
+                <>
+                  <AlertTriangle size={12} className="text-red-500" />
+                  <span className="text-red-600">Save failed</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={12} className="text-emerald-600" />
+                  <span className="text-neutral-600">All changes saved</span>
+                </>
+              )}
+            </div>
+
+            {/* Validation badge */}
+            <div className="hidden sm:flex items-center gap-1 text-xs">
+              {validation.isValid ? (
+                <span className="inline-flex items-center gap-1 text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                  <CheckCircle2 size={12} /> Graph Valid
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                  <AlertTriangle size={12} /> {validation.errors.length} Issue(s)
+                </span>
+              )}
+            </div>
+          </Flex>
+
+          {/* Action Controls */}
+          <Flex align="center" gap="2">
+            {/* Test Simulator Toggle */}
+            <Button
+              size="2"
+              variant="soft"
+              color="jade"
+              className="cursor-pointer font-medium"
+              onClick={() => setIsSimulatorOpen(true)}
+            >
+              <Play size={13} className="mr-1 fill-emerald-800" />
+              Test Simulation
+            </Button>
+
+            {/* Release Flow to Production */}
+            <Button
+              size="2"
+              color="jade"
+              className="cursor-pointer font-semibold"
+              disabled={isReleasing || !validation.isValid}
+              onClick={() => setIsReleaseModalOpen(true)}
+            >
+              <Send size={13} className="mr-1" />
+              Release Flow
+            </Button>
+          </Flex>
+        </div>
+
+        {/* Remote Collaborator Update Banner */}
+        {remoteUpdateAvailable && (
+          <div className="bg-emerald-700 text-white px-4 py-2 text-xs flex items-center justify-between shadow-md z-30 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="flex items-center gap-2">
+              <RefreshCw size={14} className="animate-spin text-emerald-200" />
+              <span>
+                A collaborator updated this flow graph (saved at{" "}
+                {new Date(remoteUpdateAvailable.updatedAt).toLocaleTimeString("id-ID")}).
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="px-2.5 py-1 bg-white text-emerald-900 rounded-md font-bold text-xs hover:bg-emerald-50 cursor-pointer shadow-xs transition-colors"
+                onClick={() => {
+                  setNodes(remoteUpdateAvailable.graphData.nodes || []);
+                  setEdges(remoteUpdateAvailable.graphData.edges || []);
+                  setRemoteUpdateAvailable(null);
+                  showFeedback("Synced latest graph updates from collaborator.");
+                }}
+              >
+                Sync Remote Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setRemoteUpdateAvailable(null)}
+                className="text-emerald-200 hover:text-white cursor-pointer px-1 text-sm font-bold"
+                title="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Feedback banner */}
+        {feedback && (
+          <div
+            className={`px-4 py-2 text-xs font-semibold flex items-center justify-between border-b ${
+              feedback.type === "success"
+                ? "bg-green-50 text-green-800 border-green-200"
+                : "bg-red-50 text-red-800 border-red-200"
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-neutral-500 hover:text-neutral-800 cursor-pointer text-xs"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* 3-Panel Main Workspace Body */}
+        <div className="flex-1 flex overflow-hidden relative">
+          {/* Left Panel: Node Palette & Flow Switcher (260px) */}
+          <div className="w-64 h-full shrink-0 z-10">
+            <NodePalettePanel
+              flows={flows}
+              activeFlowId={activeFlowId}
+              onSelectFlow={handleSelectFlow}
+              onCreateFlow={handleCreateFlow}
+              onAddNode={handleAddNode}
+              validation={validation}
+              onSelectNodeById={(id) => setSelectedNodeId(id)}
+            />
+          </div>
+
+          {/* Center Panel: React Flow Canvas (Flex-1) */}
+          <div className="flex-1 h-full relative bg-neutral-50">
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              onNodesChange={onNodesChange}
+              onNodeDragStop={onNodeDragStop}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              nodeTypes={nodeTypes}
+              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+              onPaneClick={() => setSelectedNodeId(null)}
+              fitView
+              minZoom={0.2}
+              maxZoom={2}
+            >
+              <Background gap={16} size={1} color="#cbd5e1" />
+              <Controls className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden" />
+              <MiniMap
+                className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden"
+                nodeColor="#94a3b8"
+              />
+            </ReactFlow>
+          </div>
+
+          {/* Right Panel: In-Place Node Inspector (320px) */}
+          <div className="w-80 h-full shrink-0 border-l border-neutral-200/80 bg-white z-10">
+            <NodeInspectorPanel
+              selectedNode={selectedNode}
+              onUpdateNodeData={handleUpdateNodeData}
+              onDeleteNode={handleDeleteNode}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          </div>
+
+          {/* Slide-over Flow Simulator */}
+          <FlowSimulatorDrawer
+            open={isSimulatorOpen}
+            onClose={() => setIsSimulatorOpen(false)}
+            nodes={nodes}
+            edges={edges}
+          />
+
+          {/* Release Snapshots & History Drawer */}
+          {activeFlow && (
+            <FlowSnapshotsDrawer
+              open={isSnapshotsOpen}
+              onClose={() => setIsSnapshotsOpen(false)}
+              flowId={activeFlow.id}
+              currentActiveVersion={activeFlow.version}
+              onRollbackComplete={handleRollbackComplete}
+            />
+          )}
+
+          {/* Release Flow Modal */}
+          {activeFlow && (
+            <ReleaseFlowModal
+              open={isReleaseModalOpen}
+              onOpenChange={setIsReleaseModalOpen}
+              flowName={activeFlow.name}
+              version={activeFlow.version}
+              validation={validation}
+              isReleasing={isReleasing}
+              onConfirmRelease={handleConfirmRelease}
+            />
+          )}
+        </div>
+      </div>
+    </ChatbotFlowContext.Provider>
+  );
+}
+
+
+

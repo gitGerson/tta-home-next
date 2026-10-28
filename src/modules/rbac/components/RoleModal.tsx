@@ -41,6 +41,7 @@ const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "canned_responses", label: "Template Responses", prefix: "canned_responses." },
   { key: "forms", label: "Form Templates", prefix: "forms." },
   { key: "tickets", label: "Tickets Management", prefix: "tickets." },
+  { key: "chatbot", label: "Chatbot & Flow Builder", prefix: "chatbot." },
 ];
 
 export function RoleModal({

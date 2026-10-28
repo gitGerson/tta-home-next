@@ -63,6 +63,9 @@ model ConversationSession {
   serviceCategory    String?           @map("service_category") // PRODUK | KULINER
   assignedAgentId    Int?              @map("assigned_agent_id")
   assignedAgent      User?             @relation(fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  flowId             String?           @map("flow_id")
+  flow               ChatbotFlow?      @relation(fields: [flowId], references: [id], onDelete: SetNull)
+  currentFlowNodeId  String?           @map("current_flow_node_id") @db.VarChar(120)
   qontakRoomId       String?           @map("qontak_room_id") @db.VarChar(120)
   resolvedAt         DateTime?         @map("resolved_at")
   createdAt          DateTime          @default(now()) @map("created_at")
@@ -74,6 +77,7 @@ model ConversationSession {
   @@index([roomId])
   @@index([status])
   @@index([assignedAgentId])
+  @@index([flowId])
   @@index([qontakRoomId])
   @@map("conversation_sessions")
 }
@@ -145,9 +149,14 @@ model User {
   profilePicture   String?               @map("profile_picture") @db.VarChar(500)
   guid             String?               @unique
   domain           String?
+  specialization   String?               @map("specialization") @db.VarChar(50) // PRODUK | KULINER | ALL
+  workingHours     Json?                 @map("working_hours")
+  timezone         String                @default("Asia/Jakarta") @map("timezone") @db.VarChar(50)
   userRoles        UserRole[]
   assignedSessions ConversationSession[]
   assignedTickets  Ticket[]              @relation("TicketAssignee")
+  createdFlows     ChatbotFlow[]         @relation("FlowCreator")
+  releasedSnapshots ChatbotFlowSnapshot[] @relation("SnapshotReleaser")
   createdAt        DateTime              @default(now()) @map("created_at")
   updatedAt        DateTime              @updatedAt @map("updated_at")
 
@@ -398,7 +407,53 @@ model TicketActivity {
   @@map("ticket_activities")
 }
 
+// -----------------------------------------------------------------------------
+// Chatbot & Flow Builder
+// -----------------------------------------------------------------------------
 
+enum FlowStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
 
+model ChatbotFlow {
+  id          String                @id @default(cuid())
+  name        String                @db.VarChar(191)
+  description String?               @db.VarChar(500)
+  status      FlowStatus            @default(DRAFT)
+  version     Int                   @default(1)
+  isActive    Boolean               @default(false) @map("is_active")
+  graphData   Json                  @map("graph_data")
+  publishedAt DateTime?             @map("published_at")
+  createdById Int?                  @map("created_by_id")
+  createdBy   User?                 @relation("FlowCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
 
+  sessions    ConversationSession[]
+  snapshots   ChatbotFlowSnapshot[]
+
+  @@index([status])
+  @@index([isActive])
+  @@map("chatbot_flows")
+}
+
+model ChatbotFlowSnapshot {
+  id           String      @id @default(cuid())
+  flowId       String      @map("flow_id")
+  version      Int
+  name         String      @db.VarChar(191)
+  graphData    Json        @map("graph_data")
+  notes        String?     @db.VarChar(500)
+  releasedById Int?        @map("released_by_id")
+  releasedBy   User?       @relation("SnapshotReleaser", fields: [releasedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  flow         ChatbotFlow @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@unique([flowId, version])
+  @@index([flowId])
+  @@map("chatbot_flow_snapshots")
+}
 

@@ -296,12 +296,12 @@ export function TicketsWorkspace() {
       {/* Workspace Header */}
       <Flex justify="between" align="start" className="flex-col sm:flex-row gap-3">
         <Box>
-          <Flex align="center" gap="3" className="gap-3">
-            <Ticket size={24} className="text-emerald-600 shrink-0" />
+          <Flex align="center" className="flex items-center gap-3">
+            <Ticket size={24} className="text-emerald-600 shrink-0 mr-1" />
             <Heading as="h1" size="5" weight="bold" className="text-neutral-900">
               Customer Support Tickets
             </Heading>
-            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft">
+            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft" className="ml-1">
               {isWsConnected ? "Live" : "Connecting..."}
             </Badge>
           </Flex>
