@@ -13,7 +13,6 @@ import {
   Callout,
   Select,
   IconButton,
-  Tooltip,
 } from "@radix-ui/themes";
 import {
   Ticket,
@@ -33,6 +32,8 @@ import {
 import {
   listTicketsAction,
   getTicketMetricsAction,
+  updateTicketStatusAction,
+  updateTicketPriorityAction,
 } from "../actions";
 import { TicketDetailModal } from "./TicketDetailModal";
 import type {
@@ -125,8 +126,11 @@ export function TicketsWorkspace() {
   }, [search, statusFilter, categoryFilter, priorityFilter, page]);
 
   useEffect(() => {
-    fetchTickets();
-    fetchMetrics();
+    const timer = setTimeout(() => {
+      void fetchTickets();
+      void fetchMetrics();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchTickets, fetchMetrics]);
 
   // Real-time synchronization
@@ -139,25 +143,76 @@ export function TicketsWorkspace() {
           return [newTicket, ...prev];
         });
         setTotalCount((c) => c + 1);
-        fetchMetrics();
+        void fetchMetrics();
       } else if (event.type === "ticket.updated") {
         const updated = event.payload as TicketDTO;
         setTickets((prev) =>
           prev.map((t) => (t.id === updated.id ? updated : t))
         );
-        fetchMetrics();
+        void fetchMetrics();
       }
     });
 
-    const checkWs = () => setIsWsConnected(realtimeClient.isConnected());
-    checkWs();
-    const interval = setInterval(checkWs, 2500);
+    const unsubState = realtimeClient.onStateChange((state) => {
+      setIsWsConnected(state === "CONNECTED");
+    });
 
     return () => {
       unsub();
-      clearInterval(interval);
+      unsubState();
     };
   }, [fetchMetrics]);
+
+  const handleUpdateStatusInline = async (
+    ticketId: string,
+    newStatus: TicketStatusType
+  ) => {
+    // Optimistic update
+    setTickets((prev) =>
+      prev.map((t) => (t.id === ticketId ? { ...t, status: newStatus } : t))
+    );
+    try {
+      const res = await updateTicketStatusAction({ ticketId, status: newStatus });
+      if (res.success && res.data) {
+        setTickets((prev) =>
+          prev.map((t) => (t.id === ticketId ? res.data! : t))
+        );
+        void fetchMetrics();
+        showFeedback(`Ticket status updated to ${newStatus}`);
+      } else {
+        showFeedback(res.message || "Failed to update status", "error");
+        void fetchTickets();
+      }
+    } catch {
+      showFeedback("Failed to update status", "error");
+      void fetchTickets();
+    }
+  };
+
+  const handleUpdatePriorityInline = async (
+    ticketId: string,
+    newPriority: TicketPriorityType
+  ) => {
+    // Optimistic update
+    setTickets((prev) =>
+      prev.map((t) => (t.id === ticketId ? { ...t, priority: newPriority } : t))
+    );
+    try {
+      const res = await updateTicketPriorityAction({ ticketId, priority: newPriority });
+      if (res.success && res.data) {
+        setTickets((prev) =>
+          prev.map((t) => (t.id === ticketId ? res.data! : t))
+        );
+        showFeedback(`Ticket priority updated to ${newPriority}`);
+      } else {
+        showFeedback(res.message || "Failed to update priority", "error");
+        void fetchTickets();
+      }
+    } catch {
+      showFeedback("Failed to update priority", "error");
+      void fetchTickets();
+    }
+  };
 
   return (
     <Box p={{ initial: "4", sm: "6" }} className="w-full space-y-5">
@@ -300,13 +355,14 @@ export function TicketsWorkspace() {
 
         <Box className="w-40">
           <Select.Root
+            size="2"
             value={statusFilter}
             onValueChange={(val) => {
               setStatusFilter(val as TicketStatusType | "ALL");
               setPage(1);
             }}
           >
-            <Select.Trigger placeholder="Status" size="2" className="w-full" />
+            <Select.Trigger placeholder="Status" className="w-full" />
             <Select.Content>
               {STATUS_TABS.map((tab) => (
                 <Select.Item key={tab.value} value={tab.value}>
@@ -319,13 +375,14 @@ export function TicketsWorkspace() {
 
         <Box className="w-36">
           <Select.Root
+            size="2"
             value={categoryFilter}
             onValueChange={(val) => {
               setCategoryFilter(val);
               setPage(1);
             }}
           >
-            <Select.Trigger placeholder="Category" size="2" className="w-full" />
+            <Select.Trigger placeholder="Category" className="w-full" />
             <Select.Content>
               <Select.Item value="ALL">All Categories</Select.Item>
               <Select.Item value="GENERAL">General</Select.Item>
@@ -337,13 +394,14 @@ export function TicketsWorkspace() {
 
         <Box className="w-36">
           <Select.Root
+            size="2"
             value={priorityFilter}
             onValueChange={(val) => {
               setPriorityFilter(val as TicketPriorityType | "ALL");
               setPage(1);
             }}
           >
-            <Select.Trigger placeholder="Priority" size="2" className="w-full" />
+            <Select.Trigger placeholder="Priority" className="w-full" />
             <Select.Content>
               <Select.Item value="ALL">All Priorities</Select.Item>
               <Select.Item value="LOW">Low</Select.Item>
@@ -360,14 +418,14 @@ export function TicketsWorkspace() {
         <Table.Root variant="surface">
           <Table.Header>
             <Table.Row className="bg-neutral-50/80">
-              <Table.ColumnHeaderCell className="w-40">Ticket #</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-48">Customer</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-44 whitespace-nowrap">Ticket #</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-44">Customer</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Issue / Form</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-28 text-center">Category</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-28 text-center">Priority</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-32 text-center">Status</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-36">Assigned To</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-24 text-right">Action</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-24 text-center">Category</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-32 text-center">Priority</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-36 text-center">Status</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-32">Assigned To</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-20 text-right">Action</Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
 
@@ -409,8 +467,8 @@ export function TicketsWorkspace() {
                     setIsDetailOpen(true);
                   }}
                 >
-                  <Table.Cell>
-                    <span className="font-mono text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
+                  <Table.Cell className="whitespace-nowrap">
+                    <span className="whitespace-nowrap inline-block font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200/80 select-all tracking-tight">
                       {t.ticketNumber}
                     </span>
                   </Table.Cell>
@@ -457,42 +515,63 @@ export function TicketsWorkspace() {
                     </Badge>
                   </Table.Cell>
 
-                  <Table.Cell className="text-center">
-                    <Badge
+                  <Table.Cell className="text-center" onClick={(e) => e.stopPropagation()}>
+                    <Select.Root
                       size="1"
-                      color={
-                        t.priority === "URGENT"
-                          ? "red"
-                          : t.priority === "HIGH"
-                          ? "amber"
-                          : t.priority === "MEDIUM"
-                          ? "blue"
-                          : "gray"
+                      value={t.priority}
+                      onValueChange={(val) =>
+                        void handleUpdatePriorityInline(t.id, val as TicketPriorityType)
                       }
-                      variant="surface"
                     >
-                      {t.priority}
-                    </Badge>
+                      <Select.Trigger
+                        className={`min-w-[90px] cursor-pointer text-[11px] font-semibold transition-colors ${
+                          t.priority === "URGENT"
+                            ? "text-red-700 bg-red-50 border-red-200 hover:bg-red-100"
+                            : t.priority === "HIGH"
+                            ? "text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100"
+                            : t.priority === "MEDIUM"
+                            ? "text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100"
+                            : "text-neutral-700 bg-neutral-100 border-neutral-200 hover:bg-neutral-200"
+                        }`}
+                      />
+                      <Select.Content>
+                        <Select.Item value="LOW">Low</Select.Item>
+                        <Select.Item value="MEDIUM">Medium</Select.Item>
+                        <Select.Item value="HIGH">High</Select.Item>
+                        <Select.Item value="URGENT">Urgent</Select.Item>
+                      </Select.Content>
+                    </Select.Root>
                   </Table.Cell>
 
-                  <Table.Cell className="text-center">
-                    <Badge
+                  <Table.Cell className="text-center" onClick={(e) => e.stopPropagation()}>
+                    <Select.Root
                       size="1"
-                      color={
-                        t.status === "NEW"
-                          ? "blue"
-                          : t.status === "IN_PROGRESS"
-                          ? "amber"
-                          : t.status === "ESCALATED"
-                          ? "purple"
-                          : t.status === "RESOLVED"
-                          ? "green"
-                          : "gray"
+                      value={t.status}
+                      onValueChange={(val) =>
+                        void handleUpdateStatusInline(t.id, val as TicketStatusType)
                       }
-                      variant="soft"
                     >
-                      {t.status.replace("_", " ")}
-                    </Badge>
+                      <Select.Trigger
+                        className={`min-w-[115px] cursor-pointer text-[11px] font-semibold transition-colors ${
+                          t.status === "NEW"
+                            ? "text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100"
+                            : t.status === "IN_PROGRESS"
+                            ? "text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100"
+                            : t.status === "ESCALATED"
+                            ? "text-purple-700 bg-purple-50 border-purple-200 hover:bg-purple-100"
+                            : t.status === "RESOLVED"
+                            ? "text-green-700 bg-green-50 border-green-200 hover:bg-green-100"
+                            : "text-neutral-700 bg-neutral-100 border-neutral-200 hover:bg-neutral-200"
+                        }`}
+                      />
+                      <Select.Content>
+                        <Select.Item value="NEW">New</Select.Item>
+                        <Select.Item value="IN_PROGRESS">In Progress</Select.Item>
+                        <Select.Item value="ESCALATED">Escalated</Select.Item>
+                        <Select.Item value="RESOLVED">Resolved</Select.Item>
+                        <Select.Item value="CLOSED">Closed</Select.Item>
+                      </Select.Content>
+                    </Select.Root>
                   </Table.Cell>
 
                   <Table.Cell>
@@ -596,6 +675,17 @@ function MetricCard({
   active: boolean;
   onClick: () => void;
 }) {
+  const iconColor =
+    color === "blue"
+      ? "text-blue-500"
+      : color === "amber"
+      ? "text-amber-500"
+      : color === "purple"
+      ? "text-purple-500"
+      : color === "green"
+      ? "text-green-500"
+      : "text-neutral-400";
+
   return (
     <button
       type="button"
@@ -608,7 +698,7 @@ function MetricCard({
     >
       <Flex justify="between" align="center" className="mb-1">
         <span className="text-[11px] font-medium text-neutral-500">{label}</span>
-        <Icon size={14} className="text-neutral-400" />
+        <Icon size={14} className={iconColor} />
       </Flex>
       <div className="text-xl font-bold tabular-nums text-neutral-900">
         {count}

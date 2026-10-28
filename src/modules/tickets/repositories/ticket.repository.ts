@@ -162,12 +162,15 @@ export const ticketRepository = {
     };
   },
 
-  async generateTicketNumber(): Promise<string> {
+  async generateTicketNumber(category: string = "GENERAL"): Promise<string> {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const dd = String(now.getDate()).padStart(2, "0");
-    const prefix = `TKT-${yyyy}${mm}${dd}-`;
+    const catUpper = (category || "GENERAL").toUpperCase();
+    const prefixCode =
+      catUpper === "PRODUK" ? "PR" : catUpper === "KULINER" ? "CL" : "GN";
+    const prefix = `${prefixCode}-${yyyy}${mm}${dd}-`;
 
     // Find the latest ticket created today with this prefix
     const latestToday = await prisma.ticket.findFirst({

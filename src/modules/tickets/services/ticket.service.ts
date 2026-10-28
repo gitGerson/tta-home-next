@@ -133,7 +133,7 @@ export const ticketService = {
       name: string;
     };
   }): Promise<TicketDTO> {
-    const ticketNumber = await ticketRepository.generateTicketNumber();
+    const ticketNumber = await ticketRepository.generateTicketNumber(data.category);
 
     const created = await ticketRepository.create({
       ticketNumber,
