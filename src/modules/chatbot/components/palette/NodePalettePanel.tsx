@@ -1,7 +1,7 @@
 "use client";
 
 import { Flex, Button, Badge, IconButton, Tooltip } from "@radix-ui/themes";
-import { Plus, CheckCircle2, AlertTriangle, Workflow } from "lucide-react";
+import { Plus, CheckCircle2, AlertTriangle, Workflow, PanelLeftClose } from "lucide-react";
 import type { FlowStatusType, GraphValidationResult } from "../../types";
 
 interface NodePalettePanelProps {
@@ -18,6 +18,7 @@ interface NodePalettePanelProps {
   validation: GraphValidationResult;
   onSelectNodeById: (nodeId: string) => void;
   isEditing?: boolean;
+  onCollapse?: () => void;
 }
 
 export function NodePalettePanel({
@@ -28,6 +29,7 @@ export function NodePalettePanel({
   validation,
   onSelectNodeById,
   isEditing = false,
+  onCollapse,
 }: NodePalettePanelProps) {
   return (
     <div className="h-full flex flex-col bg-white border-r border-neutral-200/80 select-none overflow-hidden">
@@ -39,18 +41,34 @@ export function NodePalettePanel({
             Conversations
           </span>
         </div>
-        <Tooltip content="New Conversation">
-          <IconButton
-            size="1"
-            variant="soft"
-            color="jade"
-            className="cursor-pointer"
-            onClick={onCreateFlow}
-            aria-label="New Conversation"
-          >
-            <Plus size={13} />
-          </IconButton>
-        </Tooltip>
+        <div className="flex items-center gap-1">
+          <Tooltip content="New Conversation">
+            <IconButton
+              size="1"
+              variant="soft"
+              color="jade"
+              className="cursor-pointer"
+              onClick={onCreateFlow}
+              aria-label="New Conversation"
+            >
+              <Plus size={13} />
+            </IconButton>
+          </Tooltip>
+          {onCollapse && (
+            <Tooltip content="Collapse Left Panel">
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                className="cursor-pointer text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60"
+                onClick={onCollapse}
+                aria-label="Collapse Left Panel"
+              >
+                <PanelLeftClose size={14} />
+              </IconButton>
+            </Tooltip>
+          )}
+        </div>
       </div>
 
       {/* Flows list (takes main scrollable height) */}

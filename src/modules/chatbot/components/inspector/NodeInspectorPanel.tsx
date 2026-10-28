@@ -1,6 +1,6 @@
 "use client";
 
-import { TextField, TextArea, Button, Select, Badge, IconButton } from "@radix-ui/themes";
+import { TextField, TextArea, Button, Select, Badge, IconButton, Tooltip } from "@radix-ui/themes";
 import {
   X,
   Trash2,
@@ -19,6 +19,7 @@ import {
   Lock,
   Pencil,
   Repeat,
+  PanelRightClose,
 } from "lucide-react";
 import type {
   CustomFlowNode,
@@ -33,6 +34,7 @@ interface NodeInspectorPanelProps {
   onUpdateNodeData: (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => void;
   onDeleteNode: (nodeId: string) => void;
   onClose: () => void;
+  onCollapse?: () => void;
   formTemplates?: Array<{ id: string; title: string; category?: string }>;
   isEditing?: boolean;
   onEnableEditing?: () => void;
@@ -92,6 +94,7 @@ export function NodeInspectorPanel({
   onUpdateNodeData,
   onDeleteNode,
   onClose,
+  onCollapse,
   formTemplates = [],
   isEditing = false,
   onEnableEditing,
@@ -99,7 +102,18 @@ export function NodeInspectorPanel({
 }: NodeInspectorPanelProps) {
   if (!selectedNode) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center text-neutral-400 bg-white select-none">
+      <div className="h-full flex flex-col items-center justify-center p-6 text-center text-neutral-400 bg-white select-none relative">
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            className="absolute top-3.5 right-3.5 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 p-1.5 rounded-lg cursor-pointer transition-colors"
+            title="Collapse Inspector"
+            aria-label="Collapse Inspector"
+          >
+            <PanelRightClose size={15} />
+          </button>
+        )}
         <div className="w-12 h-12 rounded-2xl bg-neutral-100 flex items-center justify-center mb-3 text-neutral-400">
           <Sparkles size={22} />
         </div>
@@ -190,15 +204,34 @@ export function NodeInspectorPanel({
           </div>
         </div>
 
-        <IconButton
-          size="1"
-          variant="ghost"
-          color="gray"
-          onClick={onClose}
-          className="text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 rounded-md cursor-pointer transition-colors"
-        >
-          <X size={15} />
-        </IconButton>
+        <div className="flex items-center gap-1">
+          {onCollapse && (
+            <Tooltip content="Collapse Inspector">
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                onClick={onCollapse}
+                className="text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 rounded-md cursor-pointer transition-colors"
+                aria-label="Collapse Inspector"
+              >
+                <PanelRightClose size={14} />
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip content="Deselect Node">
+            <IconButton
+              size="1"
+              variant="ghost"
+              color="gray"
+              onClick={onClose}
+              className="text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/60 rounded-md cursor-pointer transition-colors"
+              aria-label="Deselect Node"
+            >
+              <X size={15} />
+            </IconButton>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Panel Scrollable Body */}

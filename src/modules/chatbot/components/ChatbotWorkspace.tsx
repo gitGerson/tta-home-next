@@ -5,6 +5,7 @@ import {
   ReactFlow,
   Background,
   Controls,
+  ControlButton,
   MiniMap,
   applyNodeChanges,
   applyEdgeChanges,
@@ -17,7 +18,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-import { Flex, Button, Badge, Separator, IconButton, Tooltip } from "@radix-ui/themes";
+import { Flex, Button, Badge, Separator, IconButton, Tooltip, DropdownMenu } from "@radix-ui/themes";
 import {
   Send,
   Play,
@@ -38,6 +39,13 @@ import {
   ListFilter,
   FileText,
   Repeat,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Map,
+  MapPinOff,
+  Menu,
 } from "lucide-react";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
@@ -78,6 +86,46 @@ export function ChatbotWorkspace() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const isEditingRef = useRef(isEditing);
+
+  // Collapsible panels & responsive canvas state
+  const [isLeftPaneOpen, setIsLeftPaneOpen] = useState(true);
+  const [isRightPaneOpen, setIsRightPaneOpen] = useState(true);
+  const [showMinimap, setShowMinimap] = useState(true);
+  const [windowWidth, setWindowWidth] = useState<number>(1200);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setWindowWidth(window.innerWidth);
+      // Auto-collapse panels on tablet / mobile screens (< 1024px) for full canvas view
+      if (window.innerWidth < 1024) {
+        setIsLeftPaneOpen(false);
+        setIsRightPaneOpen(false);
+      }
+      if (window.innerWidth < 768) {
+        setShowMinimap(false);
+      }
+
+      const handleResize = () => {
+        setWindowWidth(window.innerWidth);
+      };
+      window.addEventListener("resize", handleResize);
+      return () => window.removeEventListener("resize", handleResize);
+    }
+  }, []);
+
+  // Responsive minimap dimensions following screen size
+  const minimapDimensions = useMemo(() => {
+    if (windowWidth < 640) {
+      return { width: 85, height: 55 };
+    } else if (windowWidth < 1024) {
+      // Tablet view (e.g. iPad, 768px - 1023px): compact so it never covers the canvas
+      return { width: 110, height: 75 };
+    } else if (windowWidth < 1440) {
+      return { width: 145, height: 95 };
+    } else {
+      return { width: 175, height: 115 };
+    }
+  }, [windowWidth]);
 
   const [isStaticAddOpen, setIsStaticAddOpen] = useState(false);
   const [isStaticReuseOpen, setIsStaticReuseOpen] = useState(false);
@@ -732,12 +780,28 @@ export function ChatbotWorkspace() {
         availableBotResponses: availableBotResponseNodes,
       }}
     >
-      <div className="w-full h-[calc(100vh-64px)] flex flex-col overflow-hidden bg-neutral-100">
+      <div className="w-full h-screen flex flex-col overflow-hidden bg-neutral-100">
         {/* Top Action Bar */}
         <div className="h-14 px-4 bg-white border-b border-neutral-200/80 flex items-center justify-between shrink-0 z-10 shadow-2xs">
           {/* Left: Flow Title & Flow Properties */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="font-bold text-sm text-neutral-900 truncate max-w-[240px] lg:max-w-[320px]" title={activeFlow?.name}>
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Toggle Left Panel (Conversations) */}
+            <Tooltip content={isLeftPaneOpen ? "Sembunyikan Panel Alur" : "Tampilkan Panel Alur"}>
+              <button
+                type="button"
+                onClick={() => setIsLeftPaneOpen((prev) => !prev)}
+                className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs shrink-0 ${
+                  isLeftPaneOpen
+                    ? "border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700"
+                    : "border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+                }`}
+                aria-label={isLeftPaneOpen ? "Collapse Left Panel" : "Expand Left Panel"}
+              >
+                {isLeftPaneOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+              </button>
+            </Tooltip>
+
+            <span className="font-bold text-xs sm:text-sm text-neutral-900 truncate max-w-[130px] sm:max-w-[200px] md:max-w-[260px] lg:max-w-[320px]" title={activeFlow?.name}>
               {activeFlow ? activeFlow.name : "Conversation Builder"}
             </span>
 
@@ -745,7 +809,7 @@ export function ChatbotWorkspace() {
               <>
                 {/* Unified Status Badge with live WS dot */}
                 <div
-                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border shadow-2xs ${
+                  className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 font-medium text-xs rounded-lg border shadow-2xs shrink-0 ${
                     activeFlow.isActive
                       ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                       : activeFlow.status === "PUBLISHED"
@@ -762,7 +826,7 @@ export function ChatbotWorkspace() {
                         : "bg-neutral-400"
                     }`}
                   />
-                  <span>
+                  <span className="hidden sm:inline">
                     {activeFlow.isActive
                       ? "Active Live"
                       : activeFlow.status === "PUBLISHED"
@@ -771,26 +835,26 @@ export function ChatbotWorkspace() {
                   </span>
                 </div>
 
-                <Separator orientation="vertical" className="h-4 bg-neutral-200" />
+                <Separator orientation="vertical" className="h-4 bg-neutral-200 hidden md:block" />
 
                 {/* Flow Version Badge */}
-                <div className="h-8 px-2.5 inline-flex items-center justify-center font-mono font-semibold text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs">
+                <div className="hidden md:inline-flex h-8 px-2.5 items-center justify-center font-mono font-semibold text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs shrink-0">
                   v{activeFlow.version}
                 </div>
 
-                {/* History & Snapshots Button */}
+                {/* History & Snapshots Button (Desktop only) */}
                 <Tooltip content="Snapshots & History">
                   <button
                     type="button"
                     onClick={() => setIsSnapshotsOpen(true)}
-                    className="h-8 w-8 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                    className="hidden xl:inline-flex h-8 w-8 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 items-center justify-center cursor-pointer transition-colors shadow-2xs shrink-0"
                     aria-label="Snapshots & History"
                   >
                     <History size={14} className="text-neutral-600" />
                   </button>
                 </Tooltip>
 
-                {/* WhatsApp Channels Binding Button */}
+                {/* WhatsApp Channels Binding Button (Desktop only) */}
                 <Tooltip
                   content={
                     (activeFlow.channelIds?.length || 0) > 0
@@ -801,7 +865,7 @@ export function ChatbotWorkspace() {
                   <button
                     type="button"
                     onClick={() => setIsChannelModalOpen(true)}
-                    className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs ${
+                    className={`hidden xl:inline-flex h-8 w-8 rounded-lg border items-center justify-center cursor-pointer transition-colors shadow-2xs shrink-0 ${
                       (activeFlow.channelIds?.length || 0) > 0
                         ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                         : "border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700"
@@ -822,23 +886,23 @@ export function ChatbotWorkspace() {
             )}
           </div>
 
-          {/* Right: Operational Status & Primary Actions */}
-          <div className="flex items-center gap-2">
+          {/* Right: Operational Status & Primary Actions (Desktop xl:flex) */}
+          <div className="hidden xl:flex items-center gap-2">
             {/* View / Edit Mode Indicator */}
             {!isEditing ? (
-              <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs select-none">
+              <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 shadow-2xs select-none">
                 <Eye size={13} className="text-neutral-500" />
                 <span>View Mode</span>
               </div>
             ) : (
               <>
-                <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 shadow-2xs">
+                <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 shadow-2xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                   <span>Editing Mode</span>
                 </div>
 
                 {/* Auto-save Status Indicator (Only relevant in edit mode) */}
-                <div className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-600 shadow-2xs">
+                <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-neutral-200 bg-white text-neutral-600 shadow-2xs">
                   {saveStatus === "saving" ? (
                     <>
                       <Loader2 size={12} className="animate-spin text-neutral-500" />
@@ -860,7 +924,7 @@ export function ChatbotWorkspace() {
             )}
 
             {/* Validation badge */}
-            <div className="hidden sm:inline-flex items-center">
+            <div className="inline-flex items-center">
               {validation.isValid ? (
                 <div className="inline-flex items-center gap-1.5 h-8 px-2.5 font-medium text-xs rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-2xs">
                   <CheckCircle2 size={13} className="text-emerald-600" />
@@ -874,7 +938,7 @@ export function ChatbotWorkspace() {
               )}
             </div>
 
-            <Separator orientation="vertical" className="h-4 bg-neutral-200 hidden sm:block mx-1" />
+            <Separator orientation="vertical" className="h-4 bg-neutral-200 mx-1" />
 
             {/* Test Simulator Toggle */}
             <Tooltip content="Test Simulation">
@@ -925,6 +989,210 @@ export function ChatbotWorkspace() {
               <Send size={13} />
               <span>Release</span>
             </button>
+
+            <Separator orientation="vertical" className="h-4 bg-neutral-200" />
+
+            {/* Toggle Right Panel (Inspector) */}
+            <Tooltip content={isRightPaneOpen ? "Sembunyikan Inspector Node" : "Tampilkan Inspector Node"}>
+              <button
+                type="button"
+                onClick={() => setIsRightPaneOpen((prev) => !prev)}
+                className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs shrink-0 ${
+                  isRightPaneOpen
+                    ? "border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700"
+                    : "border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+                }`}
+                aria-label={isRightPaneOpen ? "Collapse Inspector" : "Expand Inspector"}
+              >
+                {isRightPaneOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              </button>
+            </Tooltip>
+          </div>
+
+          {/* Right: Compact / Tablet Actions with Hamburger Dropdown (xl:hidden) */}
+          <div className="flex xl:hidden items-center gap-1.5">
+            {/* Test Simulator Toggle */}
+            <Tooltip content="Test Simulation">
+              <button
+                type="button"
+                onClick={() => setIsSimulatorOpen(true)}
+                className="h-8 w-8 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                aria-label="Test Simulation"
+              >
+                <TestTubeDiagonal size={14} className="text-emerald-700" />
+              </button>
+            </Tooltip>
+
+            {/* Release Flow to Production */}
+            <button
+              type="button"
+              disabled={isReleasing || !validation.isValid}
+              onClick={() => setIsReleaseModalOpen(true)}
+              className="cursor-pointer font-semibold text-xs inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-2xs transition-colors"
+            >
+              <Send size={13} />
+              <span className="hidden sm:inline">Release</span>
+            </button>
+
+            {/* Toggle Right Panel (Inspector) */}
+            <Tooltip content={isRightPaneOpen ? "Sembunyikan Inspector" : "Tampilkan Inspector"}>
+              <button
+                type="button"
+                onClick={() => setIsRightPaneOpen((prev) => !prev)}
+                className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs shrink-0 ${
+                  isRightPaneOpen
+                    ? "border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700"
+                    : "border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+                }`}
+                aria-label={isRightPaneOpen ? "Collapse Inspector" : "Expand Inspector"}
+              >
+                {isRightPaneOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              </button>
+            </Tooltip>
+
+            {/* Hamburger Dropdown Menu */}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <button
+                  type="button"
+                  className="h-8 w-8 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                  aria-label="Menu Opsi Lainnya"
+                >
+                  <Menu size={16} />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content size="2" align="end" className="min-w-[230px] shadow-xl">
+                {/* Section 1: Mode & Status */}
+                <DropdownMenu.Label className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">
+                  Mode Percakapan
+                </DropdownMenu.Label>
+                <DropdownMenu.Item
+                  onClick={isEditing ? handleExitEditMode : handleEnterEditMode}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    {isEditing ? (
+                      <>
+                        <Check size={14} className="text-emerald-600" />
+                        <span>Selesai Edit (Simpan Alur)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pencil size={14} className="text-amber-600" />
+                        <span>Aktifkan Mode Edit</span>
+                      </>
+                    )}
+                  </Flex>
+                </DropdownMenu.Item>
+
+                {/* Validation Status Item */}
+                <DropdownMenu.Item
+                  disabled
+                  className="text-xs !opacity-100"
+                >
+                  <Flex align="center" gap="2">
+                    {validation.isValid ? (
+                      <>
+                        <CheckCircle2 size={14} className="text-emerald-600" />
+                        <span className="text-emerald-700 font-medium">Grafik Alur Valid</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={14} className="text-red-500" />
+                        <span className="text-red-600 font-medium">{validation.errors.length} Masalah Alur</span>
+                      </>
+                    )}
+                  </Flex>
+                </DropdownMenu.Item>
+
+                <DropdownMenu.Separator />
+
+                {/* Section 2: Flow Status & Channels */}
+                <DropdownMenu.Label className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">
+                  Operasional & Integrasi
+                </DropdownMenu.Label>
+
+                {activeFlow?.isActive ? (
+                  <DropdownMenu.Item
+                    onClick={() => setIsDeactivateConfirmOpen(true)}
+                    className="cursor-pointer text-xs text-amber-800"
+                  >
+                    <Flex align="center" gap="2">
+                      <Pause size={14} className="text-amber-600" />
+                      <span>Jeda Percakapan (Pause)</span>
+                    </Flex>
+                  </DropdownMenu.Item>
+                ) : (
+                  <DropdownMenu.Item
+                    disabled={!validation.isValid}
+                    onClick={() => setIsActivateConfirmOpen(true)}
+                    className="cursor-pointer text-xs text-emerald-800"
+                  >
+                    <Flex align="center" gap="2">
+                      <Play size={14} className="text-emerald-600" />
+                      <span>Aktifkan Percakapan (Live)</span>
+                    </Flex>
+                  </DropdownMenu.Item>
+                )}
+
+                <DropdownMenu.Item
+                  onClick={() => setIsSnapshotsOpen(true)}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    <History size={14} className="text-neutral-500" />
+                    <span>Riwayat Versi (v{activeFlow?.version || 1})</span>
+                  </Flex>
+                </DropdownMenu.Item>
+
+                <DropdownMenu.Item
+                  onClick={() => setIsChannelModalOpen(true)}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    <MessageSquare size={14} className="text-neutral-500" />
+                    <span>WhatsApp Channels ({(activeFlow?.channelIds?.length || 0)} terhubung)</span>
+                  </Flex>
+                </DropdownMenu.Item>
+
+                <DropdownMenu.Separator />
+
+                {/* Section 3: Panel Visibility */}
+                <DropdownMenu.Label className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">
+                  Tampilan Panel Canvas
+                </DropdownMenu.Label>
+
+                <DropdownMenu.Item
+                  onClick={() => setIsLeftPaneOpen((prev) => !prev)}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    {isLeftPaneOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+                    <span>{isLeftPaneOpen ? "Sembunyikan Panel Alur" : "Buka Panel Alur"}</span>
+                  </Flex>
+                </DropdownMenu.Item>
+
+                <DropdownMenu.Item
+                  onClick={() => setIsRightPaneOpen((prev) => !prev)}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    {isRightPaneOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
+                    <span>{isRightPaneOpen ? "Sembunyikan Inspector" : "Buka Inspector"}</span>
+                  </Flex>
+                </DropdownMenu.Item>
+
+                <DropdownMenu.Item
+                  onClick={() => setShowMinimap((prev) => !prev)}
+                  className="cursor-pointer text-xs"
+                >
+                  <Flex align="center" gap="2">
+                    {showMinimap ? <MapPinOff size={14} /> : <Map size={14} />}
+                    <span>{showMinimap ? "Sembunyikan Minimap" : "Buka Minimap"}</span>
+                  </Flex>
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
           </div>
         </div>
 
@@ -950,23 +1218,46 @@ export function ChatbotWorkspace() {
 
         {/* 3-Panel Main Workspace Body */}
         <div className="flex-1 flex overflow-hidden relative">
-          {/* Left Panel: Node Palette & Flow Switcher (260px) */}
-          <div className="w-64 h-full shrink-0 z-10">
-            <NodePalettePanel
-              flows={flows}
-              activeFlowId={activeFlowId}
-              onSelectFlow={handleSelectFlow}
-              onCreateFlow={handleCreateFlow}
-              validation={validation}
-              onSelectNodeById={(id) => setSelectedNodeId(id)}
-              isEditing={isEditing}
-            />
+          {/* Left Panel: Node Palette & Flow Switcher (Collapsible, w-64) */}
+          <div
+            className={`h-full shrink-0 z-10 transition-all duration-200 ease-in-out overflow-hidden ${
+              isLeftPaneOpen ? "w-64 border-r border-neutral-200/80" : "w-0 border-r-0"
+            }`}
+          >
+            <div className="w-64 h-full">
+              <NodePalettePanel
+                flows={flows}
+                activeFlowId={activeFlowId}
+                onSelectFlow={handleSelectFlow}
+                onCreateFlow={handleCreateFlow}
+                validation={validation}
+                onSelectNodeById={(id) => {
+                  setSelectedNodeId(id);
+                  setIsRightPaneOpen(true);
+                }}
+                isEditing={isEditing}
+                onCollapse={() => setIsLeftPaneOpen(false)}
+              />
+            </div>
           </div>
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
           <div className="flex-1 h-full relative bg-neutral-50">
             {/* Top-Left Controls: Static + Add Node Button, Done Editing & View Notice */}
             <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none">
+              {!isLeftPaneOpen && (
+                <Tooltip content="Buka Panel Alur">
+                  <button
+                    type="button"
+                    onClick={() => setIsLeftPaneOpen(true)}
+                    className="h-8 px-2.5 rounded-xl bg-white/95 backdrop-blur-xs border border-neutral-200/90 shadow-xs flex items-center gap-1.5 text-xs font-semibold text-neutral-700 hover:text-emerald-700 hover:bg-emerald-50/50 transition-colors cursor-pointer"
+                    aria-label="Open Left Panel"
+                  >
+                    <PanelLeftOpen size={15} className="text-neutral-600" />
+                    <span className="hidden sm:inline">Alur Percakapan</span>
+                  </button>
+                </Tooltip>
+              )}
               {isEditing ? (
                 <div className="flex items-center gap-1.5 p-1 bg-white/95 backdrop-blur-xs border border-neutral-200/90 rounded-xl shadow-xs">
                   {/* Static + Add Node Button */}
@@ -1132,6 +1423,25 @@ export function ChatbotWorkspace() {
               )}
             </div>
 
+            {/* Top-Right Floating Inspector Re-open badge */}
+            {!isRightPaneOpen && selectedNode && (
+              <div className="absolute top-4 right-4 z-20 select-none">
+                <Tooltip content="Buka Inspector Node">
+                  <button
+                    type="button"
+                    onClick={() => setIsRightPaneOpen(true)}
+                    className="h-8 px-2.5 rounded-xl bg-white/95 backdrop-blur-xs border border-neutral-200/90 shadow-xs flex items-center gap-1.5 text-xs font-semibold text-neutral-700 hover:text-emerald-700 hover:bg-emerald-50/50 transition-colors cursor-pointer animate-in fade-in"
+                    aria-label="Open Inspector"
+                  >
+                    <PanelRightOpen size={15} className="text-neutral-600" />
+                    <span className="max-w-[140px] truncate">
+                      {selectedNode.data.title || selectedNode.type}
+                    </span>
+                  </button>
+                </Tooltip>
+              </div>
+            )}
+
             {/* Static Reuse Bot Response Dialog */}
             <ReuseBotResponseDialog
               open={isStaticReuseOpen}
@@ -1164,33 +1474,66 @@ export function ChatbotWorkspace() {
               connectionLineStyle={{ stroke: "#059669", strokeWidth: 2 }}
               defaultEdgeOptions={{ animated: true, style: { stroke: "#059669", strokeWidth: 2 } }}
               nodeTypes={nodeTypes}
-              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+              onNodeClick={(_, node) => {
+                setSelectedNodeId(node.id);
+                setIsRightPaneOpen(true);
+              }}
               onPaneClick={() => setSelectedNodeId(null)}
               fitView
               minZoom={0.2}
               maxZoom={2}
             >
               <Background gap={16} size={1} color="#cbd5e1" />
-              <Controls className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden" />
-              <MiniMap
-                className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden"
-                nodeColor="#94a3b8"
-              />
+              <Controls className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden">
+                <ControlButton
+                  onClick={() => setShowMinimap((prev) => !prev)}
+                  title={showMinimap ? "Sembunyikan Minimap" : "Tampilkan Minimap"}
+                  aria-label="Toggle Minimap"
+                >
+                  {showMinimap ? (
+                    <Map size={14} className="text-emerald-700" />
+                  ) : (
+                    <MapPinOff size={14} className="text-neutral-400" />
+                  )}
+                </ControlButton>
+              </Controls>
+              {showMinimap && (
+                <MiniMap
+                  style={{
+                    width: minimapDimensions.width,
+                    height: minimapDimensions.height,
+                  }}
+                  className="!bg-white !border !border-neutral-200 !shadow-sm !rounded-xl overflow-hidden transition-all duration-200"
+                  nodeColor="#94a3b8"
+                  zoomable
+                  pannable
+                />
+              )}
             </ReactFlow>
           </div>
 
-          {/* Right Panel: In-Place Node Inspector (340px) */}
-          <div className="w-[340px] h-full shrink-0 border-l border-neutral-200/80 bg-white z-10 shadow-xs">
-            <NodeInspectorPanel
-              selectedNode={selectedNode}
-              onUpdateNodeData={handleUpdateNodeData}
-              onDeleteNode={handleDeleteNode}
-              onClose={() => setSelectedNodeId(null)}
-              formTemplates={formTemplates}
-              isEditing={isEditing}
-              onEnableEditing={handleEnterEditMode}
-              availableBotResponses={availableBotResponseNodes}
-            />
+          {/* Right Panel: In-Place Node Inspector (Collapsible, w-[300px] to w-[340px]) */}
+          <div
+            className={`h-full shrink-0 z-10 transition-all duration-200 ease-in-out overflow-hidden bg-white shadow-xs ${
+              isRightPaneOpen ? "w-[300px] lg:w-[340px] border-l border-neutral-200/80" : "w-0 border-l-0"
+            }`}
+          >
+            <div className="w-[300px] lg:w-[340px] h-full">
+              <NodeInspectorPanel
+                selectedNode={selectedNode}
+                onUpdateNodeData={handleUpdateNodeData}
+                onDeleteNode={handleDeleteNode}
+                onClose={() => {
+                  setSelectedNodeId(null);
+                  setIsRightPaneOpen(false);
+                }}
+                onCollapse={() => setIsRightPaneOpen(false)}
+                formTemplates={formTemplates}
+                isEditing={isEditing}
+                onEnableEditing={handleEnterEditMode}
+                availableBotResponses={availableBotResponseNodes}
+              />
+            </div>
           </div>
 
           {/* Slide-over Flow Simulator */}
