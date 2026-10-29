@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
+import { SelectableFlowEdge } from "./canvas/edges/SelectableFlowEdge";
 import { ChatbotFlowContext } from "./canvas/ChatbotFlowContext";
 import { NodePalettePanel } from "./palette/NodePalettePanel";
 import { NodeInspectorPanel } from "./inspector/NodeInspectorPanel";
@@ -77,6 +78,10 @@ import type {
 } from "../types";
 
 const CLIENT_TAB_ID = typeof window !== "undefined" ? Math.random().toString(36).substring(2, 9) : "tab";
+
+const edgeTypes = {
+  default: SelectableFlowEdge,
+};
 
 function dedupeNodes(nodeList: CustomFlowNode[]): CustomFlowNode[] {
   const seen = new Set<string>();
@@ -468,9 +473,15 @@ export function ChatbotWorkspace() {
 
   const onEdgesChange: OnEdgesChange = useCallback(
     (changes) => {
+      const allowedChanges = isEditingRef.current
+        ? changes
+        : changes.filter((c) => c.type !== "remove");
+      if (allowedChanges.length === 0) return;
+
       setEdges((eds) => {
-        const updated = applyEdgeChanges(changes, eds);
-        const hasRemoval = changes.some((c) => c.type === "remove");
+        const updated = applyEdgeChanges(allowedChanges, eds);
+        edgesRef.current = updated;
+        const hasRemoval = allowedChanges.some((c) => c.type === "remove");
         if (hasRemoval) {
           queueAutoSave(nodesRef.current, updated);
         }
@@ -747,6 +758,18 @@ export function ChatbotWorkspace() {
     }
   };
 
+  // Delete single edge (unlink)
+  const handleDeleteEdge = useCallback(
+    (edgeId: string) => {
+      if (!isEditingRef.current) return;
+      const filteredEdges = edgesRef.current.filter((e) => e.id !== edgeId);
+      edgesRef.current = filteredEdges;
+      setEdges(filteredEdges);
+      queueAutoSave(nodesRef.current, filteredEdges);
+    },
+    [queueAutoSave]
+  );
+
   // Release Flow with snapshot
   const handleConfirmRelease = async (notes: string) => {
     if (!activeFlow) return;
@@ -849,6 +872,7 @@ export function ChatbotWorkspace() {
       value={{
         addConnectedChildNode: handleAddConnectedChildNode,
         isHandleConnected,
+        deleteEdge: handleDeleteEdge,
         isEditing,
         availableBotResponses: availableBotResponseNodes,
       }}
@@ -1544,17 +1568,18 @@ export function ChatbotWorkspace() {
               edges={edges}
               onNodesChange={isEditing ? onNodesChange : undefined}
               onNodeDragStop={isEditing ? onNodeDragStop : undefined}
-              onEdgesChange={isEditing ? onEdgesChange : undefined}
+              onEdgesChange={onEdgesChange}
               onConnect={isEditing ? onConnect : undefined}
               isValidConnection={isValidConnection}
               nodesDraggable={isEditing}
               nodesConnectable={isEditing}
               elementsSelectable={true}
-              edgesFocusable={isEditing}
+              edgesFocusable={true}
               deleteKeyCode={isEditing ? ["Backspace", "Delete"] : []}
               connectionLineStyle={{ stroke: "#059669", strokeWidth: 2 }}
               defaultEdgeOptions={{ animated: true, style: { stroke: "#059669", strokeWidth: 2 } }}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
               onNodeClick={(_, node) => {
                 setSelectedNodeId(node.id);
                 setIsRightPaneOpen(true);

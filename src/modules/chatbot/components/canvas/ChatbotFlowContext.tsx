@@ -20,6 +20,7 @@ export interface ChatbotFlowContextType {
     initialData?: Record<string, unknown>
   ) => void;
   isHandleConnected: (sourceNodeId: string, sourceHandle?: string) => boolean;
+  deleteEdge?: (edgeId: string) => void;
   isEditing?: boolean;
   availableBotResponses?: BotResponseOption[];
 }
