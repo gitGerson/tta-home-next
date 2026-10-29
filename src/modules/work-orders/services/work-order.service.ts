@@ -15,6 +15,7 @@ import type {
   WorkOrderDTO,
 } from "../types";
 import { publishRealtimeEvent } from "@/realtime/publisher";
+import { enqueueHomeWorkOrderRetry } from "@/jobs/producers";
 import type { Prisma } from "@prisma/client";
 
 function mapWorkOrderDTO(raw: {
@@ -71,7 +72,8 @@ export class WorkOrderService {
    */
   async escalateTicket(
     input: EscalateTicketInput,
-    actor: { id: number; name: string; email: string }
+    actor: { id: number; name: string; email: string },
+    options?: { skipAutoQueue?: boolean }
   ): Promise<EscalateTicketResult> {
     // 1. Mandatory PIC verification
     if (!input.picId || !input.picName || input.picId.trim().length === 0) {
@@ -214,7 +216,7 @@ export class WorkOrderService {
         workOrder: mapWorkOrderDTO(result),
       };
     } else {
-      // 6. Record failure state for observable manual retry
+      // 6. Record failure state for observable manual & automatic BullMQ retry
       const failedWo = await workOrderRepository.createWorkOrderRecord({
         ticketId: ticket.id,
         department: input.department,
@@ -228,6 +230,13 @@ export class WorkOrderService {
         payload: payload as unknown as Prisma.InputJsonValue,
         lastError: homeResult.message || "Gagal menghubungi HOME API",
       });
+
+      if (!options?.skipAutoQueue) {
+        void enqueueHomeWorkOrderRetry({
+          ticketId: ticket.id,
+          actor,
+        });
+      }
 
       return {
         success: false,
@@ -318,6 +327,57 @@ export class WorkOrderService {
   async getWorkOrderByTicketId(ticketId: string): Promise<WorkOrderDTO | null> {
     const raw = await workOrderRepository.findByTicketId(ticketId);
     return raw ? mapWorkOrderDTO(raw) : null;
+  }
+
+  /**
+   * Process a background BullMQ retry attempt for a failed HOME Work Order.
+   * Idempotently skips if the ticket was already escalated (e.g., via manual retry).
+   * Throws an Error if HOME API is still unreachable so BullMQ schedules the next backoff attempt.
+   */
+  async processQueuedRetry(
+    ticketId: string,
+    actor: { id: number; name: string; email: string }
+  ): Promise<{
+    skipped?: boolean;
+    reason?: string;
+    homeWoId?: string | null;
+  }> {
+    const existing = await workOrderRepository.findByTicketId(ticketId);
+    if (!existing) {
+      return { skipped: true, reason: "work_order_not_found" };
+    }
+
+    if (existing.homeWoId && existing.status !== "FAILED") {
+      return {
+        skipped: true,
+        reason: "already_escalated",
+        homeWoId: existing.homeWoId,
+      };
+    }
+
+    const result = await this.escalateTicket(
+      {
+        ticketId: existing.ticketId,
+        department: existing.department as HomeDepartment,
+        picId: existing.picId,
+        picName: existing.picName,
+        picEmail: existing.picEmail || undefined,
+        notes: existing.notes || undefined,
+      },
+      actor,
+      { skipAutoQueue: true }
+    );
+
+    if (!result.success) {
+      throw new Error(
+        result.message || "HOME Work Order retry attempt failed"
+      );
+    }
+
+    return {
+      skipped: false,
+      homeWoId: result.homeWoId,
+    };
   }
 }
 

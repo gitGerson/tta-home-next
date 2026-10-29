@@ -9,6 +9,7 @@ import { assignmentService } from "@/modules/assignments/services/assignment.ser
 import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
+import { enqueueQontakResolveRetry } from "@/jobs/producers";
 
 function mapMessageDTO(raw: {
   id: string;
@@ -287,8 +288,16 @@ export const chatbotRuntimeService = {
               console.info(`[Qontak] Chatbot auto-resolved room ${targetQontakRoomId} successfully.`);
             } else {
               console.warn(
-                `[Qontak] Chatbot auto-resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}`
+                `[Qontak] Chatbot auto-resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}. Enqueueing retry job.`
               );
+              void enqueueQontakResolveRetry({
+                qontakRoomId: targetQontakRoomId,
+                sessionId,
+                channelId: sessionWithRoom?.room?.customerIdentity?.channelIntegrationId || "unknown",
+                senderNumber: sessionWithRoom?.room?.customerIdentity?.accountUniqId,
+                senderName: sessionWithRoom?.room?.customerIdentity?.name,
+                triggeredBy: "Chatbot Flow (Auto-Resolve)",
+              });
             }
 
             try {

@@ -1,13 +1,13 @@
 import Redis, { type RedisOptions } from "ioredis";
 import { env } from "@/lib/env";
 
-function createRedisOptions(customPrefix?: string): RedisOptions {
+function createRedisOptions(customPrefix?: string | null): RedisOptions {
   return {
     host: env.REDIS_HOST,
     port: env.REDIS_PORT,
     password: env.REDIS_PASSWORD || undefined,
     db: env.REDIS_DB,
-    keyPrefix: customPrefix ?? env.REDIS_PREFIX,
+    ...(customPrefix === null ? {} : { keyPrefix: customPrefix ?? env.REDIS_PREFIX }),
     lazyConnect: true,
     maxRetriesPerRequest: null, // Required by BullMQ
     enableReadyCheck: false,
@@ -30,8 +30,8 @@ if (env.NODE_ENV !== "production") {
   globalForRedis.cacheRedis = cacheRedis;
 }
 
-// Factory for queue connections (BullMQ needs separate client instances for queue, worker, and subscriber)
+// Factory for queue connections (BullMQ forbids ioredis keyPrefix; pass prefix to BullMQ Queue/Worker options instead)
 export function createQueueRedisConnection(): Redis {
-  return new Redis(createRedisOptions(env.QUEUE_REDIS_PREFIX));
+  return new Redis(createRedisOptions(null));
 }
 

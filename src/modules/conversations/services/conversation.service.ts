@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
+import { enqueueQontakResolveRetry } from "@/jobs/producers";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
@@ -279,8 +280,16 @@ export const conversationService = {
             console.info(`[Qontak] Room ${targetQontakRoomId} resolved successfully on Qontak.`);
           } else {
             console.warn(
-              `[Qontak] Resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}`
+              `[Qontak] Resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}. Enqueueing retry job.`
             );
+            void enqueueQontakResolveRetry({
+              qontakRoomId: targetQontakRoomId,
+              sessionId,
+              channelId: current.room.customerIdentity.channelIntegrationId,
+              senderNumber: current.room.customerIdentity.accountUniqId,
+              senderName: current.room.customerIdentity.name,
+              triggeredBy: `Agent (${actorName})`,
+            });
           }
 
           try {
