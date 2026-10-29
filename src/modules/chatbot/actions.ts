@@ -167,7 +167,6 @@ export async function updateChatbotFlowGraphAction(input: {
       },
       input.operationId
     );
-    revalidatePath("/chatbot");
     return { success: true, data: updated, message: "Draft saved." };
   } catch (error) {
     const err = error as Error;

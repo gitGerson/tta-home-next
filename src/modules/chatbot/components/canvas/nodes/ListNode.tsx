@@ -50,13 +50,13 @@ export const ListNode = memo(function ListNode({
         </p>
 
         {/* List items with right handles and quick add */}
-        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+        <div className="space-y-1.5">
           {items.map((item, idx) => (
             <div
               key={item.id}
               className="relative flex items-center justify-between px-2.5 py-1.5 bg-neutral-50 hover:bg-neutral-100 rounded-lg border border-neutral-200/80 text-xs text-neutral-700 transition-colors"
             >
-              <div className="truncate pr-4">
+              <div className="truncate pr-2">
                 <span className="font-semibold text-neutral-900 mr-1.5">{idx + 1}.</span>
                 <span>{item.label}</span>
               </div>
@@ -67,7 +67,7 @@ export const ListNode = memo(function ListNode({
                     type="source"
                     position={Position.Right}
                     id={item.id}
-                    className="!w-3 !h-3 !bg-purple-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
+                    className="!w-3 !h-3 !bg-purple-600 !border-2 !border-white shadow-xs !-right-3 cursor-crosshair hover:scale-125 transition-transform z-10"
                   />
 
                   <NodeQuickAddPopover

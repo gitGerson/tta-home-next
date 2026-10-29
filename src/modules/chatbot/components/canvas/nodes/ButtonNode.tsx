@@ -66,7 +66,7 @@ export const ButtonNode = memo(function ButtonNode({
                     type="source"
                     position={Position.Right}
                     id={btn.id}
-                    className="!w-3 !h-3 !bg-blue-600 !border-2 !border-white shadow-xs !-right-1.5 cursor-crosshair hover:scale-125 transition-transform z-10"
+                    className="!w-3 !h-3 !bg-blue-600 !border-2 !border-white shadow-xs !-right-3 cursor-crosshair hover:scale-125 transition-transform z-10"
                   />
 
                   <NodeQuickAddPopover

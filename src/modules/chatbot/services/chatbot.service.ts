@@ -169,13 +169,15 @@ export const chatbotService = {
     const updated = await chatbotRepository.updateGraph(id, data);
     const dto = mapFlowDTO(updated);
 
-    void publishRealtimeEvent({
-      type: "chatbot.flow.updated",
-      scope: "chatbot:list",
-      entityId: dto.id,
-      operationId,
-      payload: dto,
-    });
+    if (data.name !== undefined || data.description !== undefined) {
+      void publishRealtimeEvent({
+        type: "chatbot.flow.updated",
+        scope: "chatbot:list",
+        entityId: dto.id,
+        operationId,
+        payload: dto,
+      });
+    }
 
     void publishRealtimeEvent({
       type: "chatbot.flow.updated",

@@ -78,6 +78,24 @@ import type {
 
 const CLIENT_TAB_ID = typeof window !== "undefined" ? Math.random().toString(36).substring(2, 9) : "tab";
 
+function dedupeNodes(nodeList: CustomFlowNode[]): CustomFlowNode[] {
+  const seen = new Set<string>();
+  return nodeList.filter((n) => {
+    if (seen.has(n.id)) return false;
+    seen.add(n.id);
+    return true;
+  });
+}
+
+function dedupeEdges(edgeList: Edge[]): Edge[] {
+  const seen = new Set<string>();
+  return edgeList.filter((e) => {
+    if (seen.has(e.id)) return false;
+    seen.add(e.id);
+    return true;
+  });
+}
+
 export function ChatbotWorkspace() {
   const [flows, setFlows] = useState<ChatbotFlowDTO[]>([]);
   const [activeFlowId, setActiveFlowId] = useState<string>("");
@@ -151,6 +169,7 @@ export function ChatbotWorkspace() {
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const feedbackTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -176,8 +195,14 @@ export function ChatbotWorkspace() {
   }, [isStaticAddOpen]);
 
   const showFeedback = (text: string, type: "success" | "error" = "success") => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
     setFeedback({ text, type });
-    setTimeout(() => setFeedback(null), 3500);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3500);
   };
 
   const handleEnterEditMode = () => {
@@ -224,8 +249,8 @@ export function ChatbotWorkspace() {
         setFlows(res.data);
         const active = res.data.find((f) => f.isActive) || res.data[0];
         setActiveFlowId(active.id);
-        setNodes(active.graphData.nodes || []);
-        setEdges(active.graphData.edges || []);
+        setNodes(dedupeNodes(active.graphData.nodes || []));
+        setEdges(dedupeEdges(active.graphData.edges || []));
       }
     } catch {
       showFeedback("Failed to load conversations.", "error");
@@ -242,6 +267,9 @@ export function ChatbotWorkspace() {
     async (currentNodes: CustomFlowNode[], currentEdges: Edge[]) => {
       if (!activeFlowId) return;
       setSaveStatus("saving");
+      if (clientIdRef.current === "tab" && typeof window !== "undefined") {
+        clientIdRef.current = Math.random().toString(36).substring(2, 9);
+      }
       const operationId = `${clientIdRef.current}-${Date.now()}`;
       lastLocalOperationIdRef.current = operationId;
       try {
@@ -266,7 +294,7 @@ export function ChatbotWorkspace() {
   );
 
   const queueAutoSave = useCallback(
-    (newNodes?: CustomFlowNode[], newEdges?: Edge[]) => {
+    (newNodes?: CustomFlowNode[], newEdges?: Edge[], delayMs = 500) => {
       if (!isEditingRef.current) return;
       setSaveStatus("saving");
       if (autoSaveTimerRef.current) {
@@ -276,7 +304,7 @@ export function ChatbotWorkspace() {
         const targetNodes = newNodes || nodesRef.current;
         const targetEdges = newEdges || edgesRef.current;
         void performAutoSave(targetNodes, targetEdges);
-      }, 500);
+      }, delayMs);
     },
     [performAutoSave]
   );
@@ -327,16 +355,35 @@ export function ChatbotWorkspace() {
       `chatbot:flow:${activeFlowId}`,
       (event) => {
         if (event.type === "chatbot.flow.updated") {
-          // If this update was triggered by our own client mutation, skip to avoid jitter
-          if (event.operationId && event.operationId === lastLocalOperationIdRef.current) {
+          // If this update was triggered by our own client tab, skip to avoid jitter and redundant toasts
+          if (
+            event.operationId &&
+            (event.operationId === lastLocalOperationIdRef.current ||
+              event.operationId.startsWith(`${clientIdRef.current}-`))
+          ) {
             return;
           }
 
           const updated = event.payload;
-          const remoteNodes = (updated.graphData?.nodes || []) as CustomFlowNode[];
-          const remoteEdges = (updated.graphData?.edges || []) as Edge[];
+          const remoteNodes = dedupeNodes((updated.graphData?.nodes || []) as CustomFlowNode[]);
+          const remoteEdges = dedupeEdges((updated.graphData?.edges || []) as Edge[]);
 
-          // Direct sync: update nodes and edges immediately without user needing to click
+          // Detect whether this update is a major structural change (node added/removed or edge linked/unlinked)
+          const prevNodeIds = new Set(nodesRef.current.map((n) => n.id));
+          const nextNodeIds = new Set(remoteNodes.map((n) => n.id));
+          const hasNodeCountChange =
+            prevNodeIds.size !== nextNodeIds.size ||
+            remoteNodes.some((n) => !prevNodeIds.has(n.id));
+
+          const prevEdgeIds = new Set(edgesRef.current.map((e) => e.id));
+          const nextEdgeIds = new Set(remoteEdges.map((e) => e.id));
+          const hasEdgeChange =
+            prevEdgeIds.size !== nextEdgeIds.size ||
+            remoteEdges.some((e) => !prevEdgeIds.has(e.id));
+
+          const isMajorStructuralChange = hasNodeCountChange || hasEdgeChange;
+
+          // Direct sync: update nodes and edges immediately
           setNodes(remoteNodes);
           setEdges(remoteEdges);
           nodesRef.current = remoteNodes;
@@ -346,7 +393,10 @@ export function ChatbotWorkspace() {
             prev.map((f) => (f.id === updated.id ? updated : f))
           );
           setSaveStatus("saved");
-          showFeedback("Directly synchronized graph changes from collaborator.");
+
+          if (isMajorStructuralChange) {
+            showFeedback("Collaborator updated flow structure.");
+          }
         } else if (event.type === "chatbot.flow.published") {
           const published = event.payload;
           setFlows((prev) =>
@@ -381,8 +431,8 @@ export function ChatbotWorkspace() {
     }
     setIsEditing(false); // Reset to View Mode when switching flows
     setActiveFlowId(id);
-    setNodes(target.graphData.nodes || []);
-    setEdges(target.graphData.edges || []);
+    setNodes(dedupeNodes(target.graphData.nodes || []));
+    setEdges(dedupeEdges(target.graphData.edges || []));
     setSelectedNodeId(null);
     setSaveStatus("saved");
   };
@@ -395,8 +445,8 @@ export function ChatbotWorkspace() {
       if (res.success && res.data) {
         setFlows((prev) => [res.data!, ...prev]);
         setActiveFlowId(res.data.id);
-        setNodes(res.data.graphData.nodes || []);
-        setEdges(res.data.graphData.edges || []);
+        setNodes(dedupeNodes(res.data.graphData.nodes || []));
+        setEdges(dedupeEdges(res.data.graphData.edges || []));
         setSelectedNodeId(null);
         setIsEditing(true); // Newly created flow opens directly in Edit Mode
         showFeedback(`Created new conversation "${name}". Edit mode enabled.`);
@@ -411,10 +461,10 @@ export function ChatbotWorkspace() {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
-  // When node drag stops, immediately persist new layout coordinates
+  // Moving nodes around only updates local coordinates; persisted on next structural change or when exiting edit mode
   const onNodeDragStop = useCallback(() => {
-    queueAutoSave();
-  }, [queueAutoSave]);
+    // Intentionally do not push server auto-save on minor node drag/reposition
+  }, []);
 
   const onEdgesChange: OnEdgesChange = useCallback(
     (changes) => {
@@ -502,7 +552,8 @@ export function ChatbotWorkspace() {
     (type: FlowNodeType, initialData?: Partial<CustomFlowNode["data"]>) => {
       if (!isEditingRef.current) return;
 
-      const newId = `node_${type}_${Date.now()}`;
+      const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const newId = `node_${type}_${uid}`;
       const existingCount = nodesRef.current.length;
       const posX = 160 + ((existingCount % 4) * 60) + Math.random() * 20;
       const posY = 140 + ((existingCount % 4) * 40) + Math.random() * 20;
@@ -527,11 +578,11 @@ export function ChatbotWorkspace() {
           text: initialData?.text || "",
           buttons:
             type === "button"
-              ? initialData?.buttons || [{ id: `btn_${Date.now()}`, label: "Choice 1" }]
+              ? initialData?.buttons || [{ id: `btn_${uid}`, label: "Choice 1" }]
               : undefined,
           listItems:
             type === "list"
-              ? initialData?.listItems || [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }]
+              ? initialData?.listItems || [{ id: `opt_${uid}`, label: "Menu Option 1" }]
               : undefined,
           formTemplateId: initialData?.formTemplateId,
           formTemplateTitle: initialData?.formTemplateTitle,
@@ -542,12 +593,11 @@ export function ChatbotWorkspace() {
         },
       };
 
-      setNodes((prev) => {
-        const updated = [...prev, newNode];
-        queueAutoSave(updated, edgesRef.current);
-        return updated;
-      });
+      const updatedNodes = dedupeNodes([...nodesRef.current, newNode]);
+      nodesRef.current = updatedNodes;
+      setNodes(updatedNodes);
       setSelectedNodeId(newId);
+      queueAutoSave(updatedNodes, edgesRef.current);
     },
     [queueAutoSave]
   );
@@ -564,74 +614,82 @@ export function ChatbotWorkspace() {
     ) => {
       if (!isEditingRef.current) return;
 
-      setNodes((currentNodes) => {
-        const parentNode = currentNodes.find((n) => n.id === sourceNodeId);
-        if (!parentNode) return currentNodes;
+      const currentNodes = nodesRef.current;
+      const parentNode = currentNodes.find((n) => n.id === sourceNodeId);
+      if (!parentNode) return;
 
-        const newId = `node_${type}_${Date.now()}`;
-        const posX =
-          placement === "right"
-            ? parentNode.position.x + 360
-            : parentNode.position.x + (indexOffset * 40);
-        const posY =
-          placement === "right"
-            ? parentNode.position.y + (indexOffset * 80)
-            : parentNode.position.y + 220;
+      const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const newId = `node_${type}_${uid}`;
+      const posX =
+        placement === "right"
+          ? parentNode.position.x + 360
+          : parentNode.position.x + (indexOffset * 40);
+      const posY =
+        placement === "right"
+          ? parentNode.position.y + (indexOffset * 80)
+          : parentNode.position.y + 220;
 
-        const defaultTitle =
-          type === "text"
-            ? "Text Message"
-            : type === "button"
-            ? "Button Prompt"
-            : type === "list"
-            ? "List Menu"
-            : type === "form"
-            ? "Form Prompt"
-            : "Reuse Bot Response";
+      const defaultTitle =
+        type === "text"
+          ? "Text Message"
+          : type === "button"
+          ? "Button Prompt"
+          : type === "list"
+          ? "List Menu"
+          : type === "form"
+          ? "Form Prompt"
+          : "Reuse Bot Response";
 
-        const newNode: CustomFlowNode = {
-          id: newId,
-          type,
-          position: { x: posX, y: posY },
-          data: {
-            title: initialData?.title || defaultTitle,
-            text: initialData?.text || "",
-            buttons:
-              type === "button"
-                ? initialData?.buttons || [{ id: `btn_${Date.now()}`, label: "Choice 1" }]
-                : undefined,
-            listItems:
-              type === "list"
-                ? initialData?.listItems || [{ id: `opt_${Date.now()}`, label: "Menu Option 1" }]
-                : undefined,
-            formTemplateId: initialData?.formTemplateId,
-            formTemplateTitle: initialData?.formTemplateTitle,
-            action: initialData?.action || "NONE",
-            specialization: initialData?.specialization,
-            reuseTargetNodeId: initialData?.reuseTargetNodeId || null,
-            reuseTargetTitle: initialData?.reuseTargetTitle || null,
-          },
-        };
+      const newNode: CustomFlowNode = {
+        id: newId,
+        type,
+        position: { x: posX, y: posY },
+        data: {
+          title: initialData?.title || defaultTitle,
+          text: initialData?.text || "",
+          buttons:
+            type === "button"
+              ? initialData?.buttons || [{ id: `btn_${uid}`, label: "Choice 1" }]
+              : undefined,
+          listItems:
+            type === "list"
+              ? initialData?.listItems || [{ id: `opt_${uid}`, label: "Menu Option 1" }]
+              : undefined,
+          formTemplateId: initialData?.formTemplateId,
+          formTemplateTitle: initialData?.formTemplateTitle,
+          action: initialData?.action || "NONE",
+          specialization: initialData?.specialization,
+          reuseTargetNodeId: initialData?.reuseTargetNodeId || null,
+          reuseTargetTitle: initialData?.reuseTargetTitle || null,
+        },
+      };
 
-        const newEdge: Edge = {
-          id: `edge_${sourceNodeId}_${sourceHandle || "default"}_to_${newId}`,
-          source: sourceNodeId,
-          sourceHandle: sourceHandle || null,
-          target: newId,
-          targetHandle: null,
-          animated: true,
-          style: { stroke: "#059669", strokeWidth: 2 },
-        };
+      const newEdge: Edge = {
+        id: `edge_${sourceNodeId}_${sourceHandle || "default"}_to_${newId}`,
+        source: sourceNodeId,
+        sourceHandle: sourceHandle || null,
+        target: newId,
+        targetHandle: null,
+        animated: true,
+        style: { stroke: "#059669", strokeWidth: 2 },
+      };
 
-        setEdges((currentEdges) => {
-          const updatedEdges = [...currentEdges, newEdge];
-          queueAutoSave([...currentNodes, newNode], updatedEdges);
-          return updatedEdges;
-        });
-        setSelectedNodeId(newId);
-
-        return [...currentNodes, newNode];
+      const updatedNodes = dedupeNodes([...currentNodes, newNode]);
+      const filteredEdges = edgesRef.current.filter((e) => {
+        if (e.source !== sourceNodeId) return true;
+        if (sourceHandle) {
+          return e.sourceHandle !== sourceHandle;
+        }
+        return false;
       });
+      const updatedEdges = dedupeEdges([...filteredEdges, newEdge]);
+
+      nodesRef.current = updatedNodes;
+      edgesRef.current = updatedEdges;
+      setNodes(updatedNodes);
+      setEdges(updatedEdges);
+      setSelectedNodeId(newId);
+      queueAutoSave(updatedNodes, updatedEdges);
     },
     [queueAutoSave]
   );
@@ -644,37 +702,46 @@ export function ChatbotWorkspace() {
     if (updates.action === "RESOLVE" || updates.action === "ASSIGN") {
       // Remove any outgoing edges from this node because Resolve and Assign are terminal nodes
       nextEdges = nextEdges.filter((e) => e.source !== nodeId);
+      edgesRef.current = nextEdges;
       setEdges(nextEdges);
     }
 
-    setNodes((nds) => {
-      const updated = nds.map((node) => {
-        if (node.id === nodeId) {
-          return {
-            ...node,
-            data: { ...node.data, ...updates },
-          };
-        }
-        return node;
-      });
-      queueAutoSave(updated, nextEdges);
-      return updated;
+    const updatedNodes = nodesRef.current.map((node) => {
+      if (node.id === nodeId) {
+        return {
+          ...node,
+          data: { ...node.data, ...updates },
+        };
+      }
+      return node;
     });
+    nodesRef.current = updatedNodes;
+    setNodes(updatedNodes);
+
+    const isStructuralDataChange =
+      updates.buttons !== undefined ||
+      updates.listItems !== undefined ||
+      updates.action !== undefined ||
+      updates.formTemplateId !== undefined ||
+      updates.reuseTargetNodeId !== undefined;
+
+    queueAutoSave(updatedNodes, nextEdges, isStructuralDataChange ? 500 : 1500);
   };
 
   // Delete node
   const handleDeleteNode = (nodeId: string) => {
     if (!isEditingRef.current) return;
 
-    setNodes((nds) => {
-      const filteredNodes = nds.filter((n) => n.id !== nodeId);
-      setEdges((eds) => {
-        const filteredEdges = eds.filter((e) => e.source !== nodeId && e.target !== nodeId);
-        queueAutoSave(filteredNodes, filteredEdges);
-        return filteredEdges;
-      });
-      return filteredNodes;
-    });
+    const filteredNodes = nodesRef.current.filter((n) => n.id !== nodeId);
+    const filteredEdges = edgesRef.current.filter(
+      (e) => e.source !== nodeId && e.target !== nodeId
+    );
+    nodesRef.current = filteredNodes;
+    edgesRef.current = filteredEdges;
+    setNodes(filteredNodes);
+    setEdges(filteredEdges);
+    queueAutoSave(filteredNodes, filteredEdges);
+
     if (selectedNodeId === nodeId) {
       setSelectedNodeId(null);
     }
@@ -686,9 +753,15 @@ export function ChatbotWorkspace() {
     setIsReleasing(true);
     try {
       // 1. Ensure latest graph is saved first
+      if (clientIdRef.current === "tab" && typeof window !== "undefined") {
+        clientIdRef.current = Math.random().toString(36).substring(2, 9);
+      }
+      const operationId = `${clientIdRef.current}-${Date.now()}`;
+      lastLocalOperationIdRef.current = operationId;
       await updateChatbotFlowGraphAction({
         id: activeFlow.id,
         graphData: { nodes, edges },
+        operationId,
       });
 
       // 2. Perform release & snapshot creation
@@ -1196,22 +1269,30 @@ export function ChatbotWorkspace() {
           </div>
         </div>
 
-        {/* Feedback banner */}
+        {/* Floating Toast Notification */}
         {feedback && (
           <div
-            className={`px-4 py-2 text-xs font-semibold flex items-center justify-between border-b ${
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 right-5 z-50 max-w-sm px-3.5 py-2.5 rounded-xl shadow-lg border backdrop-blur-xs flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-3 duration-200 ${
               feedback.type === "success"
-                ? "bg-green-50 text-green-800 border-green-200"
-                : "bg-red-50 text-red-800 border-red-200"
+                ? "bg-white/95 text-emerald-900 border-emerald-200"
+                : "bg-white/95 text-red-900 border-red-200"
             }`}
           >
-            <span>{feedback.text}</span>
+            {feedback.type === "success" ? (
+              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle size={15} className="text-red-600 shrink-0" />
+            )}
+            <span className="leading-snug">{feedback.text}</span>
             <button
               type="button"
               onClick={() => setFeedback(null)}
-              className="text-neutral-500 hover:text-neutral-800 cursor-pointer text-xs"
+              aria-label="Close notification"
+              className="ml-1 p-0.5 rounded-md text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 cursor-pointer transition-colors shrink-0"
             >
-              ✕
+              <X size={13} />
             </button>
           </div>
         )}

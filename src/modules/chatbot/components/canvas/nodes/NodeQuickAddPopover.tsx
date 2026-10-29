@@ -104,9 +104,11 @@ export function NodeQuickAddPopover({
     <div
       ref={popoverRef}
       className={`nodrag nopan select-none flex items-center ${
+        isOpen ? "z-50" : "z-20"
+      } ${
         isBottom
-          ? "flex-col absolute top-[calc(100%+8px)] left-1/2 -translate-x-1/2 z-20"
-          : "flex-row absolute left-[calc(100%+10px)] top-1/2 -translate-y-1/2 z-20"
+          ? "flex-col absolute top-[calc(100%+8px)] left-1/2 -translate-x-1/2"
+          : "flex-row absolute left-[calc(100%+20px)] top-1/2 -translate-y-1/2"
       }`}
     >
       {/* Visual connector stem to separate handle dot from quick-add button */}
