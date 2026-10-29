@@ -44,6 +44,9 @@ export const PERMISSIONS = {
   AGENTS_MANAGE: "agents.manage",
   OFFICE_HOURS_MANAGE: "office_hours.manage",
 
+  // Terms & Conditions / Privacy Policy Builder
+  TNC_MANAGE: "tnc.manage",
+
   // HOME Work Orders Integration
   WORK_ORDERS_READ: "work_orders.read",
   WORK_ORDERS_MANAGE: "work_orders.manage",
@@ -156,6 +159,12 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.OFFICE_HOURS_MANAGE,
     description: "Manage general office hours and outside hours auto-response settings",
+  },
+
+  // T&C / Privacy Policy Builder
+  {
+    name: PERMISSIONS.TNC_MANAGE,
+    description: "Manage customer Terms & Conditions (T&C) and Privacy Policy builder",
   },
 
   // HOME Work Orders

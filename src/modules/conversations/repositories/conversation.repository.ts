@@ -156,21 +156,38 @@ export const conversationRepository = {
   },
 
   /**
-   * Start a new session for a room.
+   * Start a new session for a room and reset customer consent so T&C is shown for each new session.
    */
   async createSession(roomId: string, serviceCategory?: string, qontakRoomId?: string) {
-    return prisma.conversationSession.create({
-      data: {
-        roomId,
-        status: "QUEUED",
-        serviceCategory: serviceCategory || null,
-        qontakRoomId: qontakRoomId || null,
-      },
-      include: {
-        assignedAgent: {
-          select: { id: true, name: true, username: true },
+    return prisma.$transaction(async (tx) => {
+      const room = await tx.conversationRoom.findUnique({
+        where: { id: roomId },
+        select: { customerIdentityId: true },
+      });
+
+      if (room?.customerIdentityId) {
+        await tx.customerIdentity.update({
+          where: { id: room.customerIdentityId },
+          data: {
+            hasAcceptedConsent: false,
+            consentAcceptedAt: null,
+          },
+        });
+      }
+
+      return tx.conversationSession.create({
+        data: {
+          roomId,
+          status: "QUEUED",
+          serviceCategory: serviceCategory || null,
+          qontakRoomId: qontakRoomId || null,
         },
-      },
+        include: {
+          assignedAgent: {
+            select: { id: true, name: true, username: true },
+          },
+        },
+      });
     });
   },
 

@@ -5,6 +5,7 @@ import { enqueueQontakResolveRetry } from "@/jobs/producers";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
+import { tncService, evaluateSessionConsent } from "./tnc.service";
 import type {
   ConversationSessionDTO,
   CustomerIdentityDTO,
@@ -12,6 +13,7 @@ import type {
   SenderTypeEnum,
   SessionFilterInput,
   SessionStatusType,
+  TncConfigDTO,
 } from "../types";
 
 function mapCustomerDTO(raw: {
@@ -402,11 +404,30 @@ export const conversationService = {
   },
 
   async getCustomerChatData(sessionToken: string) {
-    const room = await conversationRepository.findRoomByToken(sessionToken);
+    const [room, tncConfig] = await Promise.all([
+      conversationRepository.findRoomByToken(sessionToken),
+      tncService.getTncConfig(),
+    ]);
     if (!room) return null;
 
-    const latestSession = room.sessions[0];
-    const customer = mapCustomerDTO(room.customerIdentity);
+    const latestSession = room.sessions[0] || null;
+    const baseCustomer = mapCustomerDTO(room.customerIdentity);
+    const hasSessionConsent = evaluateSessionConsent({
+      tncIsActive: tncConfig.isActive,
+      hasAcceptedConsent: room.customerIdentity.hasAcceptedConsent,
+      consentAcceptedAt: room.customerIdentity.consentAcceptedAt,
+      latestSession: latestSession
+        ? {
+            status: latestSession.status,
+            createdAt: latestSession.createdAt,
+          }
+        : null,
+    });
+
+    const customer: CustomerIdentityDTO = {
+      ...baseCustomer,
+      hasAcceptedConsent: hasSessionConsent,
+    };
 
     if (!latestSession) {
       return {
@@ -417,6 +438,7 @@ export const conversationService = {
         customer,
         session: null,
         messages: [],
+        tncConfig,
       };
     }
 
@@ -458,6 +480,7 @@ export const conversationService = {
         customer,
       },
       messages,
+      tncConfig: tncConfig as TncConfigDTO,
     };
   },
 
@@ -465,8 +488,37 @@ export const conversationService = {
     const room = await conversationRepository.findRoomByToken(sessionToken);
     if (!room) throw new Error("Conversation room not found");
 
+    // Ensure an active session exists when the customer accepts T&C for a new session
+    let activeSession = await conversationRepository.getActiveSession(room.id);
+    const newMessages: MessageDTO[] = [];
+
+    if (!activeSession) {
+      const created = await conversationRepository.createSession(room.id);
+      const sysMsg = await conversationRepository.createMessage({
+        sessionId: created.id,
+        senderType: "SYSTEM",
+        content: "Customer initiated a new conversation session via Web Chat.",
+      });
+      newMessages.push(mapMessageDTO(sysMsg));
+
+      const botMsg = await chatbotRuntimeService.startSessionChatbot(
+        created.id,
+        room.customerIdentity.channelIntegrationId
+      );
+      if (botMsg) {
+        newMessages.push(botMsg);
+      }
+
+      activeSession = await conversationRepository.getActiveSession(room.id);
+    }
+
     await conversationRepository.updateCustomerConsent(room.customerIdentityId);
-    return { success: true };
+
+    return {
+      success: true,
+      sessionId: activeSession?.id,
+      newMessages,
+    };
   },
 
   async sendCustomerMessage(params: {

@@ -6,16 +6,19 @@ import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { conversationService } from "./services/conversation.service";
+import { tncService } from "./services/tnc.service";
 import {
   sendAgentMessageSchema,
   sessionFilterSchema,
   transferSessionSchema,
 } from "./schemas/conversation.schema";
+import { updateTncConfigSchema } from "./schemas/tnc.schema";
 import type {
   ConversationActionResponse,
   ConversationSessionDTO,
   MessageDTO,
   SessionFilterInput,
+  TncConfigDTO,
 } from "./types";
 
 export async function listConversationsAction(
@@ -240,11 +243,79 @@ export async function acceptCustomerConsentAction(token: string) {
   }
 
   try {
-    await conversationService.acceptCustomerConsent(token.trim());
-    return { success: true };
+    const res = await conversationService.acceptCustomerConsent(token.trim());
+    return {
+      success: true,
+      sessionId: res.sessionId,
+      newMessages: res.newMessages,
+    };
   } catch (error) {
     const err = error as Error;
     return { success: false, message: err.message || "Failed to update consent." };
+  }
+}
+
+export async function getTncConfigAction(): Promise<ConversationActionResponse<TncConfigDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  try {
+    const data = await tncService.getTncConfig();
+    return { success: true, data };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load T&C configuration.",
+    };
+  }
+}
+
+export async function updateTncConfigAction(
+  rawInput: unknown
+): Promise<ConversationActionResponse<TncConfigDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const [canManageTnc, canManageOfficeHours, canManageRoles] = await Promise.all([
+    hasPermission(session.userId, PERMISSIONS.TNC_MANAGE),
+    hasPermission(session.userId, PERMISSIONS.OFFICE_HOURS_MANAGE),
+    hasPermission(session.userId, PERMISSIONS.ROLES_MANAGE),
+  ]);
+
+  if (!canManageTnc && !canManageOfficeHours && !canManageRoles) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to manage Terms & Conditions.",
+    };
+  }
+
+  const parsed = updateTncConfigSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message || "Invalid T&C configuration.",
+    };
+  }
+
+  try {
+    const updated = await tncService.updateTncConfig(parsed.data);
+    revalidatePath("/settings");
+    return {
+      success: true,
+      data: updated,
+      message: "Terms & Conditions updated successfully.",
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to update T&C configuration.",
+    };
   }
 }
 

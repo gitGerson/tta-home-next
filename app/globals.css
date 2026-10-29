@@ -71,3 +71,99 @@ body {
   pointer-events: none;
   height: 0;
 }
+
+/* Optimized Customer T&C & Rich Editor Typography (matched to text-xs / 12px) */
+.tnc-customer-prose,
+.tnc-customer-prose p,
+.tnc-customer-prose li,
+.tnc-customer-prose blockquote {
+  color: #334155;
+  font-size: 0.75rem !important;
+  line-height: 1.55 !important;
+}
+
+.tnc-customer-prose:focus {
+  outline: none;
+}
+
+.tnc-customer-prose h1,
+.tnc-customer-prose h2 {
+  color: #0f172a;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.65rem;
+  margin-bottom: 0.25rem;
+}
+
+.tnc-customer-prose h1:first-child,
+.tnc-customer-prose h2:first-child,
+.tnc-customer-prose h3:first-child {
+  margin-top: 0;
+}
+
+.tnc-customer-prose h3 {
+  color: #1e293b;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.5rem;
+  margin-bottom: 0.2rem;
+}
+
+.tnc-customer-prose p {
+  margin-bottom: 0.4rem;
+}
+
+.tnc-customer-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.tnc-customer-prose ul {
+  list-style-type: disc;
+  padding-left: 1.1rem;
+  margin-top: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.tnc-customer-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.15rem;
+  margin-top: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.tnc-customer-prose li {
+  margin-bottom: 0.2rem;
+}
+
+.tnc-customer-prose li p {
+  margin-bottom: 0.1rem;
+}
+
+.tnc-customer-prose strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.tnc-customer-prose blockquote {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.65rem;
+  border-left: 3px solid #15803d;
+  background-color: #f0fdf4;
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: #14532d;
+}
+
+.tnc-customer-prose hr {
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  margin: 0.75rem 0;
+}
+
+.tnc-customer-prose a {
+  color: #15803d;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

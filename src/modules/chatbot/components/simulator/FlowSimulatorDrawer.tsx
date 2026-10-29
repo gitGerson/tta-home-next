@@ -12,9 +12,14 @@ import {
   AlertCircle,
   Upload,
   Eye,
+  ShieldCheck,
 } from "lucide-react";
 import type { CustomFlowNode, FlowButtonOption, FlowListOption } from "../../types";
 import type { FormTemplateDTO, FormFieldDefinition } from "@/modules/forms/types";
+import type { TncConfigDTO } from "@/modules/conversations/types";
+import { getTncConfigAction } from "@/modules/conversations/actions";
+import { DEFAULT_TNC_CONFIG } from "@/modules/conversations/services/tnc.service";
+import { CustomerTncModal } from "@/modules/conversations/components/CustomerTncModal";
 import type { Edge } from "@xyflow/react";
 
 interface FlowSimulatorDrawerProps {
@@ -253,6 +258,9 @@ export function FlowSimulatorDrawer({
     NonNullable<SimMessage["formSubmission"]> | null
   >(null);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+  const [tncConfig, setTncConfig] = useState<TncConfigDTO>(DEFAULT_TNC_CONFIG);
+  const [hasAcceptedSimTnc, setHasAcceptedSimTnc] = useState(false);
+  const [showSimTncPreview, setShowSimTncPreview] = useState(false);
   const msgCounter = useRef(0);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -277,6 +285,8 @@ export function FlowSimulatorDrawer({
 
   // Initialize simulation on open or reset
   const resetSimulation = useCallback(() => {
+    setHasAcceptedSimTnc(false);
+    setShowSimTncPreview(false);
     setActiveFormPrompt(null);
     setSimFormData({});
     setSimFilePreviews({});
@@ -331,6 +341,14 @@ export function FlowSimulatorDrawer({
   useEffect(() => {
     if (open) {
       resetSimulation();
+      void getTncConfigAction().then((res) => {
+        if (res.success && res.data) {
+          setTncConfig(res.data);
+          if (!res.data.isActive) {
+            setHasAcceptedSimTnc(true);
+          }
+        }
+      });
     }
   }, [open, resetSimulation]);
 
@@ -551,6 +569,15 @@ export function FlowSimulatorDrawer({
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowSimTncPreview(true)}
+            title="Pratinjau Syarat & Kebijakan Privasi"
+            className="inline-flex items-center gap-1 text-[10px] font-medium bg-white/12 hover:bg-white/20 border border-white/25 px-2 py-0.5 rounded-full text-emerald-50 mr-1 transition-colors cursor-pointer"
+          >
+            <ShieldCheck className="w-3 h-3" />
+            <span>S&amp;K</span>
+          </button>
           <span className="text-[10px] font-medium bg-emerald-800/60 border border-emerald-700/80 px-2 py-0.5 rounded-full text-emerald-100 mr-1 select-none">
             Live Chat
           </span>
@@ -573,12 +600,31 @@ export function FlowSimulatorDrawer({
         </div>
       </header>
 
-      {/* Main Content Area / Chat Stream */}
-      <div
-        ref={chatContainerRef}
-        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]"
-      >
-        {/* Date Divider */}
+      {/* Main Content Area Wrapper */}
+      <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
+        {/* T&C Consent Gate Overlay at Start of Every Simulation */}
+        {!hasAcceptedSimTnc && tncConfig.isActive !== false && (
+          <CustomerTncModal
+            config={tncConfig}
+            mode="consent"
+            onAccept={() => setHasAcceptedSimTnc(true)}
+          />
+        )}
+
+        {/* Read-Only T&C Preview when clicking S&K in Simulator Header */}
+        {hasAcceptedSimTnc && showSimTncPreview && (
+          <CustomerTncModal
+            config={tncConfig}
+            mode="preview"
+            onClose={() => setShowSimTncPreview(false)}
+          />
+        )}
+
+        <div
+          ref={chatContainerRef}
+          className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]"
+        >
+          {/* Date Divider */}
         <div className="flex items-center justify-center my-1 select-none w-full">
           <span className="text-[11px] font-medium text-gray-500 bg-gray-100/95 px-3 py-0.5 rounded-full border border-gray-200/90 shadow-2xs">
             Hari Ini
@@ -859,6 +905,7 @@ export function FlowSimulatorDrawer({
           );
         })}
         <div ref={messagesEndRef} />
+        </div>
       </div>
 
       {/* Bottom Composer - Exactly like Customer Web Chat */}

@@ -84,3 +84,13 @@ export interface ConversationActionResponse<T = undefined> {
   message?: string;
   data?: T;
 }
+
+export interface TncConfigDTO {
+  isActive: boolean;
+  title: string;
+  subtitle: string;
+  contentHtml: string;
+  acceptButtonLabel: string;
+  version: number;
+  updatedAt: string | null;
+}

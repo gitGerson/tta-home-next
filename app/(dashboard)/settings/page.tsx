@@ -3,15 +3,16 @@
 import { Suspense, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Flex, Heading, Text, Tabs, Box } from "@radix-ui/themes";
-import { Settings as SettingsIcon, Users, Headphones, ShieldCheck, Webhook, MessageSquareText, FileText } from "lucide-react";
+import { Settings as SettingsIcon, Users, Headphones, ShieldCheck, Webhook, MessageSquareText, FileText, ScrollText } from "lucide-react";
 import { UsersTab } from "@/modules/users/components/UsersTab";
 import { AgentsTab } from "@/modules/assignments/components/AgentsTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
 import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
 import { CannedResponsesTab } from "@/modules/canned-responses/components/CannedResponsesTab";
 import { FormTemplatesTab } from "@/modules/forms/components/FormTemplatesTab";
+import { TncBuilderTab } from "@/modules/conversations/components/TncBuilderTab";
 
-const VALID_TABS = ["users", "agents", "roles", "webhook", "canned-responses", "forms"] as const;
+const VALID_TABS = ["users", "agents", "roles", "webhook", "canned-responses", "forms", "tnc"] as const;
 type SettingsTab = (typeof VALID_TABS)[number];
 const STORAGE_KEY = "tta_settings_active_tab";
 
@@ -120,6 +121,12 @@ function SettingsContent() {
                 <span>Form Templates</span>
               </Flex>
             </Tabs.Trigger>
+            <Tabs.Trigger value="tnc">
+              <Flex align="center" gap="2">
+                <ScrollText size={15} />
+                <span>T&amp;C Builder</span>
+              </Flex>
+            </Tabs.Trigger>
           </Tabs.List>
 
           <Box pt="4">
@@ -140,6 +147,9 @@ function SettingsContent() {
             </Tabs.Content>
             <Tabs.Content value="forms">
               <FormTemplatesTab />
+            </Tabs.Content>
+            <Tabs.Content value="tnc">
+              <TncBuilderTab />
             </Tabs.Content>
           </Box>
         </Tabs.Root>
