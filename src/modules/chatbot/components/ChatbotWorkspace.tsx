@@ -15,6 +15,7 @@ import {
   type OnNodesChange,
   type OnEdgesChange,
   type OnConnect,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
@@ -153,6 +154,8 @@ export function ChatbotWorkspace() {
   const [isStaticAddOpen, setIsStaticAddOpen] = useState(false);
   const [isStaticReuseOpen, setIsStaticReuseOpen] = useState(false);
   const staticMenuRef = useRef<HTMLDivElement>(null);
+  const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  const reactFlowInstanceRef = useRef<ReactFlowInstance<CustomFlowNode, Edge> | null>(null);
 
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
@@ -566,8 +569,40 @@ export function ChatbotWorkspace() {
       const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const newId = `node_${type}_${uid}`;
       const existingCount = nodesRef.current.length;
-      const posX = 160 + ((existingCount % 4) * 60) + Math.random() * 20;
-      const posY = 140 + ((existingCount % 4) * 40) + Math.random() * 20;
+
+      let posX = 160 + ((existingCount % 4) * 60) + Math.random() * 20;
+      let posY = 140 + ((existingCount % 4) * 40) + Math.random() * 20;
+
+      const containerEl = canvasContainerRef.current;
+      const viewportEl = containerEl?.querySelector(".react-flow__viewport") as HTMLElement | null;
+
+      if (containerEl && viewportEl && typeof window !== "undefined") {
+        const style = window.getComputedStyle(viewportEl);
+        const matrix = new DOMMatrixReadOnly(style.transform);
+        const zoom = matrix.a || 1;
+        const translateX = matrix.m41 || 0;
+        const translateY = matrix.m42 || 0;
+
+        const flowCenterX = (containerEl.clientWidth / 2 - translateX) / zoom;
+        const flowCenterY = (containerEl.clientHeight / 2 - translateY) / zoom;
+
+        // Node width is w-64 (256px) or w-72 (288px); center by subtracting half width/height
+        const halfNodeW = type === "button" || type === "list" ? 144 : 128;
+        const halfNodeH = 65;
+        const jitterX = (Math.random() - 0.5) * 20;
+        const jitterY = (Math.random() - 0.5) * 20;
+
+        posX = Math.round(flowCenterX - halfNodeW + jitterX);
+        posY = Math.round(flowCenterY - halfNodeH + jitterY);
+      } else if (reactFlowInstanceRef.current && containerEl) {
+        const rect = containerEl.getBoundingClientRect();
+        const flowCenter = reactFlowInstanceRef.current.screenToFlowPosition({
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        });
+        posX = Math.round(flowCenter.x - 135);
+        posY = Math.round(flowCenter.y - 65);
+      }
 
       const defaultTitle =
         type === "text"
@@ -1347,7 +1382,7 @@ export function ChatbotWorkspace() {
           </div>
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
-          <div className="flex-1 h-full relative bg-neutral-50">
+          <div ref={canvasContainerRef} className="flex-1 h-full relative bg-neutral-50">
             {/* Top-Left Controls: Static + Add Node Button, Done Editing & View Notice */}
             <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none">
               {!isLeftPaneOpen && (
@@ -1566,6 +1601,9 @@ export function ChatbotWorkspace() {
             <ReactFlow
               nodes={nodes}
               edges={edges}
+              onInit={(instance) => {
+                reactFlowInstanceRef.current = instance;
+              }}
               onNodesChange={isEditing ? onNodesChange : undefined}
               onNodeDragStop={isEditing ? onNodeDragStop : undefined}
               onEdgesChange={onEdgesChange}
