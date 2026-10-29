@@ -9,8 +9,12 @@ import {
   SendHorizontal,
   Paperclip,
   CheckCircle2,
+  AlertCircle,
+  Upload,
+  Eye,
 } from "lucide-react";
 import type { CustomFlowNode, FlowButtonOption, FlowListOption } from "../../types";
+import type { FormTemplateDTO, FormFieldDefinition } from "@/modules/forms/types";
 import type { Edge } from "@xyflow/react";
 
 interface FlowSimulatorDrawerProps {
@@ -18,7 +22,44 @@ interface FlowSimulatorDrawerProps {
   onClose: () => void;
   nodes: CustomFlowNode[];
   edges: Edge[];
+  formTemplates?: FormTemplateDTO[];
 }
+
+const DEFAULT_FALLBACK_FIELDS: FormFieldDefinition[] = [
+  {
+    id: "sim_name",
+    name: "customer_name",
+    label: "Nama Lengkap",
+    type: "TEXT",
+    placeholder: "Masukkan nama lengkap Anda...",
+    required: true,
+  },
+  {
+    id: "sim_category",
+    name: "complaint_type",
+    label: "Jenis Keluhan",
+    type: "SELECT",
+    options: ["Kualitas Produk", "Kemasan Rusak", "Pelayanan Outlet", "Lainnya"],
+    required: true,
+  },
+  {
+    id: "sim_details",
+    name: "description",
+    label: "Detail Keluhan",
+    type: "TEXTAREA",
+    placeholder: "Ceritakan detail keluhan atau kendala Anda...",
+    required: true,
+  },
+  {
+    id: "sim_evidence",
+    name: "evidence_photo",
+    label: "Foto Bukti (Opsional)",
+    type: "FILE",
+    accept: "image/*,.pdf",
+    maxSizeMb: 10,
+    required: false,
+  },
+];
 
 interface SimMessage {
   id: string;
@@ -35,6 +76,11 @@ interface SimMessage {
   isAnswered?: boolean;
   selectedOptionId?: string | null;
   selectedOptionLabel?: string | null;
+  formSubmission?: {
+    formTitle: string;
+    ticketNo: string;
+    fields: Array<{ label: string; value: string; imageUrl?: string }>;
+  };
 }
 
 function formatSimTime(): string {
@@ -188,10 +234,25 @@ export function FlowSimulatorDrawer({
   onClose,
   nodes,
   edges,
+  formTemplates = [],
 }: FlowSimulatorDrawerProps) {
   const [messages, setMessages] = useState<SimMessage[]>([]);
   const [currentNodeId, setCurrentNodeId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
+  const [activeFormPrompt, setActiveFormPrompt] = useState<{
+    messageId: string;
+    nodeId: string;
+    formTemplateId?: string | null;
+    formTitle: string;
+  } | null>(null);
+  const [simFormData, setSimFormData] = useState<Record<string, unknown>>({});
+  const [simFilePreviews, setSimFilePreviews] = useState<Record<string, string>>({});
+  const [simFormError, setSimFormError] = useState<string | null>(null);
+  const [simSubmittedTicketNo, setSimSubmittedTicketNo] = useState<string | null>(null);
+  const [previewFormSubmission, setPreviewFormSubmission] = useState<
+    NonNullable<SimMessage["formSubmission"]> | null
+  >(null);
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
   const msgCounter = useRef(0);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -216,6 +277,13 @@ export function FlowSimulatorDrawer({
 
   // Initialize simulation on open or reset
   const resetSimulation = useCallback(() => {
+    setActiveFormPrompt(null);
+    setSimFormData({});
+    setSimFilePreviews({});
+    setSimFormError(null);
+    setSimSubmittedTicketNo(null);
+    setPreviewFormSubmission(null);
+    setLightboxImageUrl(null);
     const startNode = nodes.find((n) => n.type === "start");
     if (!startNode) {
       setMessages([
@@ -274,7 +342,8 @@ export function FlowSimulatorDrawer({
     messageId: string,
     optionLabel: string,
     sourceNodeId: string,
-    sourceHandleId?: string
+    sourceHandleId?: string,
+    formSubmission?: SimMessage["formSubmission"]
   ) => {
     // 1. Guard against clicking an already answered message
     const targetMsg = messages.find((m) => m.id === messageId);
@@ -301,6 +370,7 @@ export function FlowSimulatorDrawer({
       sender: "USER",
       text: optionLabel,
       time: formatSimTime(),
+      formSubmission,
     };
 
     // 4. Find outgoing edge from the specific source node that owned the option
@@ -541,9 +611,31 @@ export function FlowSimulatorDrawer({
                   <span>•</span>
                   <span className="font-mono text-[10px]">{m.time}</span>
                 </div>
-                <div className="p-3 rounded-2xl rounded-tr-xs bg-[#15803d] text-white text-xs sm:text-[13px] leading-relaxed shadow-2xs break-words">
-                  <p className="whitespace-pre-wrap">{m.text}</p>
-                </div>
+                {m.formSubmission ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFormSubmission(m.formSubmission!)}
+                    className="p-2.5 px-3 rounded-2xl rounded-tr-xs bg-[#15803d] hover:bg-[#166534] active:scale-98 text-white shadow-sm border border-emerald-700 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
+                    title="Klik untuk melihat detail respons formulir"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-white" />
+                    </div>
+                    <div className="min-w-0 pr-1">
+                      <div className="text-xs font-bold leading-tight text-white flex items-center gap-1.5">
+                        <span>Response Form</span>
+                      </div>
+                      <span className="text-[10px] text-emerald-100/90 flex items-center gap-1 mt-0.5">
+                        <Eye className="w-3 h-3 shrink-0" />
+                        <span>Klik untuk pratinjau isian</span>
+                      </span>
+                    </div>
+                  </button>
+                ) : (
+                  <div className="p-3 rounded-2xl rounded-tr-xs bg-[#15803d] text-white text-xs sm:text-[13px] leading-relaxed shadow-2xs break-words">
+                    <p className="whitespace-pre-wrap">{m.text}</p>
+                  </div>
+                )}
               </div>
             );
           }
@@ -732,17 +824,32 @@ export function FlowSimulatorDrawer({
                     ) : (
                       <button
                         type="button"
-                        onClick={() =>
-                          handleUserChoice(
-                            m.id,
-                            `[Submit Formulir: ${m.formTitle}]`,
-                            m.nodeId || currentNodeId || ""
-                          )
-                        }
+                        onClick={() => {
+                          const matchedTemplate =
+                            formTemplates.find((ft) => ft.id === m.formTemplateId) ||
+                            formTemplates.find(
+                              (ft) => ft.title.toLowerCase() === (m.formTitle || "").toLowerCase()
+                            );
+                          const fieldsToInit = matchedTemplate?.fields || DEFAULT_FALLBACK_FIELDS;
+                          const initialValues: Record<string, unknown> = {};
+                          fieldsToInit.forEach((f) => {
+                            initialValues[f.name] = f.type === "CHECKBOX" ? [] : "";
+                          });
+                          setSimFormData(initialValues);
+                          setSimFilePreviews({});
+                          setSimFormError(null);
+                          setSimSubmittedTicketNo(null);
+                          setActiveFormPrompt({
+                            messageId: m.id,
+                            nodeId: m.nodeId || currentNodeId || "",
+                            formTemplateId: m.formTemplateId,
+                            formTitle: matchedTemplate?.title || m.formTitle || "Formulir Pengaduan",
+                          });
+                        }}
                         className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
                         <FileText className="w-3.5 h-3.5" />
-                        <span>Isi Formulir (Simulasi Submit)</span>
+                        <span>Isi Formulir Sekarang</span>
                       </button>
                     )}
                   </div>
@@ -790,6 +897,473 @@ export function FlowSimulatorDrawer({
           </button>
         </form>
       </footer>
+
+      {/* Interactive Simulated Form Fill Modal Overlay */}
+      {activeFormPrompt && (() => {
+        const matchedTemplate =
+          formTemplates.find((ft) => ft.id === activeFormPrompt.formTemplateId) ||
+          formTemplates.find(
+            (ft) => ft.title.toLowerCase() === activeFormPrompt.formTitle.toLowerCase()
+          );
+        const activeFields = matchedTemplate?.fields || DEFAULT_FALLBACK_FIELDS;
+
+        const handleSimFieldChange = (fieldName: string, value: unknown) => {
+          setSimFormData((prev) => ({ ...prev, [fieldName]: value }));
+        };
+
+        const handleSimCheckboxToggle = (fieldName: string, optionValue: string) => {
+          const current = (simFormData[fieldName] as string[]) || [];
+          const exists = current.includes(optionValue);
+          const updated = exists
+            ? current.filter((item) => item !== optionValue)
+            : [...current, optionValue];
+          handleSimFieldChange(fieldName, updated);
+        };
+
+        const handleSimSubmit = (e: React.FormEvent) => {
+          e.preventDefault();
+          setSimFormError(null);
+
+          for (const field of activeFields) {
+            if (field.required) {
+              const val = simFormData[field.name];
+              if (
+                val === undefined ||
+                val === null ||
+                val === "" ||
+                (Array.isArray(val) && val.length === 0)
+              ) {
+                setSimFormError(`Kolom "${field.label}" wajib diisi.`);
+                return;
+              }
+            }
+          }
+
+          const ticketNo = `SIM-TT-${Math.floor(1000 + Math.random() * 9000)}`;
+          setSimSubmittedTicketNo(ticketNo);
+        };
+
+        const handleFinishFormAndAdvance = () => {
+          const submittedFields = activeFields
+            .map((f) => {
+              const val = simFormData[f.name];
+              const imageUrl = simFilePreviews[f.name];
+              if (val === undefined || val === null || val === "") {
+                return { label: f.label, value: "-" };
+              }
+              if (Array.isArray(val)) {
+                return { label: f.label, value: val.length > 0 ? val.join(", ") : "-" };
+              }
+              return { label: f.label, value: String(val), imageUrl };
+            });
+
+          const promptToAdvance = activeFormPrompt;
+          const ticketNo = simSubmittedTicketNo || "SIM-TT-0001";
+          setActiveFormPrompt(null);
+          setSimSubmittedTicketNo(null);
+
+          handleUserChoice(
+            promptToAdvance.messageId,
+            "Response Form",
+            promptToAdvance.nodeId,
+            undefined,
+            {
+              formTitle: matchedTemplate?.title || promptToAdvance.formTitle,
+              ticketNo,
+              fields: submittedFields,
+            }
+          );
+        };
+
+        return (
+          <div className="absolute inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in duration-150">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-h-[88%] overflow-hidden flex flex-col border border-gray-200">
+              {/* Modal Header */}
+              <div className="p-3.5 border-b border-gray-100 flex items-center justify-between bg-emerald-50/60 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                      {matchedTemplate?.title || activeFormPrompt.formTitle}
+                    </h2>
+                    <span className="text-[10px] text-emerald-800 font-medium block">
+                      {matchedTemplate
+                        ? `Simulasi Formulir • ${matchedTemplate.category}`
+                        : "Simulasi Formulir (Template Contoh)"}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveFormPrompt(null)}
+                  className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-4 overflow-y-auto flex-1 space-y-3.5 text-xs">
+                {simSubmittedTicketNo ? (
+                  <div className="py-6 flex flex-col items-center text-center space-y-3">
+                    <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                      <CheckCircle2 className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-sm font-bold text-gray-900">
+                      Formulir Berhasil Terkirim!
+                    </h3>
+                    <p className="text-gray-600 max-w-xs leading-relaxed text-xs">
+                      Simulasi pengisian formulir selesai. Nomor tiket simulasi yang dihasilkan:
+                    </p>
+                    <div className="p-2 px-4 bg-emerald-50 border border-emerald-200 rounded-xl font-mono font-bold text-emerald-800 text-sm">
+                      #{simSubmittedTicketNo}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleFinishFormAndAdvance}
+                      className="mt-2 w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                      Tutup & Lanjutkan Simulasi Chat
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSimSubmit} className="space-y-3.5">
+                    {matchedTemplate?.description && (
+                      <div className="p-2.5 bg-gray-50 border border-gray-200/80 rounded-xl text-gray-600 text-[11px] leading-relaxed">
+                        {matchedTemplate.description}
+                      </div>
+                    )}
+
+                    {!matchedTemplate && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-800 text-[11px] leading-relaxed">
+                        Node Form ini belum memilih Form Template spesifik di Inspector, sehingga menampilkan field contoh.
+                      </div>
+                    )}
+
+                    {simFormError && (
+                      <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                        <span>{simFormError}</span>
+                      </div>
+                    )}
+
+                    {activeFields.map((field) => (
+                      <div key={field.id} className="space-y-1">
+                        <label className="font-semibold text-gray-800 block text-xs">
+                          {field.label}
+                          {field.required && <span className="text-red-500 ml-1">*</span>}
+                        </label>
+
+                        {field.type === "TEXT" && (
+                          <input
+                            type="text"
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                            placeholder={field.placeholder || `Masukkan ${field.label.toLowerCase()}...`}
+                            value={String(simFormData[field.name] || "")}
+                            onChange={(e) => handleSimFieldChange(field.name, e.target.value)}
+                          />
+                        )}
+
+                        {field.type === "TEXTAREA" && (
+                          <textarea
+                            rows={3}
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                            placeholder={field.placeholder || "Jelaskan secara lengkap..."}
+                            value={String(simFormData[field.name] || "")}
+                            onChange={(e) => handleSimFieldChange(field.name, e.target.value)}
+                          />
+                        )}
+
+                        {field.type === "NUMBER" && (
+                          <input
+                            type="number"
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                            placeholder={field.placeholder || "0"}
+                            value={String(simFormData[field.name] || "")}
+                            onChange={(e) => handleSimFieldChange(field.name, e.target.value)}
+                          />
+                        )}
+
+                        {field.type === "DATE" && (
+                          <input
+                            type="date"
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                            value={String(simFormData[field.name] || "")}
+                            onChange={(e) => handleSimFieldChange(field.name, e.target.value)}
+                          />
+                        )}
+
+                        {field.type === "SELECT" && (
+                          <select
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs text-gray-900 focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                            value={String(simFormData[field.name] || "")}
+                            onChange={(e) => handleSimFieldChange(field.name, e.target.value)}
+                          >
+                            <option value="">Pilih opsi...</option>
+                            {(field.options || []).map((opt, i) => (
+                              <option key={i} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {field.type === "RADIO" && (
+                          <div className="space-y-1.5 pt-0.5">
+                            {(field.options || []).map((opt, i) => (
+                              <label
+                                key={i}
+                                className="flex items-center gap-2 cursor-pointer text-gray-700 select-none"
+                              >
+                                <input
+                                  type="radio"
+                                  name={`sim_${field.name}`}
+                                  value={opt}
+                                  checked={simFormData[field.name] === opt}
+                                  onChange={() => handleSimFieldChange(field.name, opt)}
+                                  className="text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <span>{opt}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+
+                        {field.type === "CHECKBOX" && (
+                          <div className="space-y-1.5 pt-0.5">
+                            {(field.options || []).map((opt, i) => {
+                              const checked = ((simFormData[field.name] as string[]) || []).includes(opt);
+                              return (
+                                <label
+                                  key={i}
+                                  className="flex items-center gap-2 cursor-pointer text-gray-700 select-none"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => handleSimCheckboxToggle(field.name, opt)}
+                                    className="rounded text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span>{opt}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {field.type === "FILE" && (
+                          <div className="border border-dashed border-gray-300 rounded-xl p-2.5 bg-gray-50/50 hover:bg-gray-50 transition-colors">
+                            {simFormData[field.name] ? (
+                              <div className="space-y-2">
+                                {simFilePreviews[field.name] && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLightboxImageUrl(simFilePreviews[field.name])}
+                                    className="block w-full overflow-hidden rounded-lg border border-gray-200 bg-white cursor-pointer group relative"
+                                    title="Klik untuk memperbesar gambar"
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={simFilePreviews[field.name]}
+                                      alt={String(simFormData[field.name])}
+                                      className="max-h-40 w-full object-cover group-hover:opacity-90 transition-opacity"
+                                    />
+                                  </button>
+                                )}
+                                <div className="flex items-center justify-between p-2 bg-white rounded-lg border border-emerald-200">
+                                  <div className="flex items-center gap-2 truncate">
+                                    <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span className="font-medium text-emerald-900 truncate">
+                                      {String(simFormData[field.name])}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleSimFieldChange(field.name, "");
+                                      setSimFilePreviews((prev) => {
+                                        const next = { ...prev };
+                                        delete next[field.name];
+                                        return next;
+                                      });
+                                    }}
+                                    className="text-gray-400 hover:text-red-500 ml-2 cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="flex flex-col items-center justify-center gap-1 cursor-pointer py-1.5">
+                                <Upload className="w-4 h-4 text-gray-400" />
+                                <span className="font-semibold text-gray-700 text-[11px]">
+                                  Pilih Foto / File Bukti (Simulasi)
+                                </span>
+                                <span className="text-[10px] text-gray-400">
+                                  {field.accept || "Foto atau dokumen"} • Maks. {field.maxSizeMb || 10} MB
+                                </span>
+                                <input
+                                  type="file"
+                                  accept={field.accept}
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      handleSimFieldChange(field.name, f.name);
+                                      const isImg =
+                                        f.type.startsWith("image/") ||
+                                        /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(f.name);
+                                      if (isImg) {
+                                        const objUrl = URL.createObjectURL(f);
+                                        setSimFilePreviews((prev) => ({
+                                          ...prev,
+                                          [field.name]: objUrl,
+                                        }));
+                                      }
+                                    }
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+
+                        {field.helperText && (
+                          <span className="text-[10px] text-gray-500 block italic">
+                            {field.helperText}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+
+                    <div className="pt-2.5 border-t border-gray-100 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveFormPrompt(null)}
+                        className="px-3.5 py-2 border border-gray-300 rounded-xl font-medium text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        Kirim Formulir
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Read-Only Preview Modal when user clicks "Response Form" bubble */}
+      {previewFormSubmission && (
+        <div className="absolute inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-h-[88%] overflow-hidden flex flex-col border border-gray-200">
+            <div className="p-3.5 border-b border-gray-100 flex items-center justify-between bg-emerald-50/60 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+                  <Eye className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                    Response Form Preview
+                  </h2>
+                  <span className="text-[10px] text-emerald-800 font-medium block truncate">
+                    {previewFormSubmission.formTitle} • #{previewFormSubmission.ticketNo}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewFormSubmission(null)}
+                className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1 space-y-2.5 text-xs">
+              {previewFormSubmission.fields.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-xl bg-gray-50 border border-gray-200/80 space-y-1.5"
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block">
+                    {item.label}
+                  </span>
+                  {item.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImageUrl(item.imageUrl!)}
+                      className="block w-full overflow-hidden rounded-lg border border-gray-200 bg-white cursor-pointer group relative"
+                      title="Klik untuk memperbesar gambar"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.imageUrl}
+                        alt={item.value}
+                        className="max-h-48 w-full object-cover group-hover:opacity-95 transition-opacity"
+                      />
+                      <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-medium flex items-center gap-1">
+                        <Eye className="w-3 h-3" />
+                        <span>Perbesar</span>
+                      </span>
+                    </button>
+                  )}
+                  <p className="text-xs font-medium text-gray-900 whitespace-pre-wrap break-words">
+                    {item.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 border-t border-gray-100 flex justify-end bg-gray-50/50 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPreviewFormSubmission(null)}
+                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors cursor-pointer"
+              >
+                Tutup Pratinjau
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox when user clicks an uploaded image preview */}
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 select-none animate-in fade-in duration-150"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl max-h-[88vh] flex flex-col items-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImageUrl(null)}
+              className="absolute -top-10 right-0 p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
+              title="Tutup"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightboxImageUrl}
+              alt="Pratinjau Gambar"
+              className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl border border-white/10"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

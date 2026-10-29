@@ -71,6 +71,7 @@ import {
   deactivateChatbotFlowAction,
 } from "../actions";
 import { listActiveFormTemplatesAction } from "@/modules/forms/actions";
+import type { FormTemplateDTO } from "@/modules/forms/types";
 import type {
   ChatbotFlowDTO,
   CustomFlowNode,
@@ -228,21 +229,13 @@ export function ChatbotWorkspace() {
     showFeedback("Keluar dari mode edit. Alur tersimpan dengan aman.", "success");
   };
 
-  const [formTemplates, setFormTemplates] = useState<
-    Array<{ id: string; title: string; category?: string }>
-  >([]);
+  const [formTemplates, setFormTemplates] = useState<FormTemplateDTO[]>([]);
 
   const loadFormTemplates = useCallback(async () => {
     try {
       const res = await listActiveFormTemplatesAction();
       if (res.success && res.data) {
-        setFormTemplates(
-          res.data.map((ft) => ({
-            id: ft.id,
-            title: ft.title,
-            category: ft.category,
-          }))
-        );
+        setFormTemplates(res.data);
       }
     } catch {
       // Non-blocking fallback
@@ -1686,6 +1679,7 @@ export function ChatbotWorkspace() {
             onClose={() => setIsSimulatorOpen(false)}
             nodes={nodes}
             edges={edges}
+            formTemplates={formTemplates}
           />
 
           {/* Release Snapshots & History Drawer */}
