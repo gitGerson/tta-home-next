@@ -48,6 +48,7 @@ import {
   MapPinOff,
   Menu,
 } from "lucide-react";
+import { useSidebar } from "@/components/layout/SidebarContext";
 
 import { nodeTypes } from "./canvas/nodes/nodeTypes";
 import { SelectableFlowEdge } from "./canvas/edges/SelectableFlowEdge";
@@ -104,6 +105,7 @@ function dedupeEdges(edgeList: Edge[]): Edge[] {
 }
 
 export function ChatbotWorkspace() {
+  const { openMobileSidebar } = useSidebar();
   const [flows, setFlows] = useState<ChatbotFlowDTO[]>([]);
   const [activeFlowId, setActiveFlowId] = useState<string>("");
   const [nodes, setNodes] = useState<CustomFlowNode[]>([]);
@@ -910,6 +912,18 @@ export function ChatbotWorkspace() {
         <div className="h-14 px-4 bg-white border-b border-neutral-200/80 flex items-center justify-between shrink-0 z-10 shadow-2xs">
           {/* Left: Flow Title & Flow Properties */}
           <div className="flex items-center gap-2 min-w-0">
+            {/* Mobile Navigation Drawer Trigger */}
+            <div className="flex md:hidden shrink-0">
+              <button
+                type="button"
+                onClick={openMobileSidebar}
+                className="h-8 w-8 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                aria-label="Open Navigation Menu"
+              >
+                <Menu size={16} />
+              </button>
+            </div>
+
             {/* Toggle Left Panel (Conversations) */}
             <Tooltip content={isLeftPaneOpen ? "Sembunyikan Panel Alur" : "Tampilkan Panel Alur"}>
               <button

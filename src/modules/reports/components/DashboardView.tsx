@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Flex, Box, Text, Heading, Button, SegmentedControl, Callout } from "@radix-ui/themes";
-import { RefreshCw, Calendar, AlertCircle, Loader2 } from "lucide-react";
+import { Flex, Box, Text, Heading, Button, SegmentedControl, Callout, IconButton, Select } from "@radix-ui/themes";
+import { RefreshCw, Calendar, AlertCircle, Loader2, Menu } from "lucide-react";
+import { useSidebar } from "@/components/layout/SidebarContext";
 import { getDashboardMetricsAction } from "../actions";
 import type { ReportTimeRange, DashboardMetricsResult } from "../types";
 import { KpiCardsGrid } from "./KpiCardsGrid";
@@ -12,6 +13,7 @@ import { AgentLeaderboard } from "./AgentLeaderboard";
 import { ExportButton } from "./ExportButton";
 
 export function DashboardView() {
+  const { openMobileSidebar } = useSidebar();
   const [timeRange, setTimeRange] = useState<ReportTimeRange>("30d");
   const [metrics, setMetrics] = useState<DashboardMetricsResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,35 +43,80 @@ export function DashboardView() {
   return (
     <div className="flex flex-col gap-5 w-full">
       {/* Executive Control Header */}
-      <div className="p-4 sm:p-5 bg-white border border-neutral-200/80 rounded-2xl shadow-xs flex flex-col gap-4 w-full">
+      <div className="p-3.5 sm:p-5 bg-white border border-neutral-200/80 rounded-2xl shadow-xs flex flex-col gap-2 sm:gap-4 w-full">
         {/* Title & Quick Actions */}
         <Flex
           justify="between"
-          align={{ initial: "start", md: "center" }}
-          direction={{ initial: "column", md: "row" }}
-          gap="4"
+          align={{ initial: "start", sm: "center" }}
+          direction={{ initial: "column", sm: "row" }}
+          gap="2"
         >
-          <div className="flex flex-col gap-1">
-            <Flex align="center" gap="2">
-              <div className="w-2 h-6 bg-emerald-600 rounded-full shrink-0" />
-              <Heading as="h1" size="5" weight="bold" className="text-neutral-900 tracking-tight">
-                Dashboard Customer Care
-              </Heading>
-            </Flex>
-            <Text as="p" size="2" className="text-neutral-500 pl-4">
-              Performa penanganan komplain pelanggan, pemenuhan SLA, dan beban kerja agen
-            </Text>
-          </div>
+          {/* Top Title Row with Mobile Hamburger & Refresh */}
+          <Flex justify="between" align="center" className="w-full sm:w-auto">
+            <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+              <Flex
+                align="center"
+                justify="center"
+                display={{ initial: "flex", md: "none" }}
+                style={{ flexShrink: 0 }}
+              >
+                <IconButton
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  onClick={openMobileSidebar}
+                  aria-label="Open Navigation Menu"
+                  style={{
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "28px",
+                    height: "28px",
+                    marginLeft: "-4px",
+                  }}
+                >
+                  <Menu size={18} />
+                </IconButton>
+              </Flex>
 
-          {/* Right Action Cluster */}
-          <Flex align="center" wrap="wrap" gap="2">
+              <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
+                <div className="w-2 h-5 bg-emerald-600 rounded-full shrink-0" />
+                <Heading as="h1" size={{ initial: "4", sm: "5" }} weight="bold" className="text-neutral-900 tracking-tight" style={{ lineHeight: 1 }}>
+                  Dashboard Customer Care
+                </Heading>
+              </Flex>
+            </Flex>
+
+            {/* Mobile Top-Right Refresh Button */}
+            <div className="inline-flex sm:hidden">
+              <Button
+                size="1"
+                variant="surface"
+                color="gray"
+                disabled={isLoading}
+                onClick={() => void fetchMetrics(timeRange)}
+                className="cursor-pointer"
+                title="Muat ulang metrik"
+              >
+                <RefreshCw size={13} className={isLoading ? "animate-spin" : ""} />
+              </Button>
+            </div>
+          </Flex>
+
+          <Text as="p" size="1" className="text-neutral-500 pl-4 sm:hidden text-xs">
+            Performa penanganan komplain pelanggan, pemenuhan SLA, dan beban kerja agen
+          </Text>
+
+          {/* Right Action Cluster (Desktop Only - Periode info, Refresh, Export) */}
+          <Flex align="center" wrap="wrap" gap="2" className="hidden sm:flex justify-end">
             {metrics && (
               <Flex
                 align="center"
                 gap="2"
-                className="px-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-lg text-xs text-neutral-600 font-medium"
+                className="px-2.5 py-1.5 bg-neutral-50 border border-neutral-200 rounded-lg text-xs text-neutral-600 font-medium"
               >
-                <Calendar size={14} className="text-neutral-500 shrink-0" />
+                <Calendar size={13} className="text-neutral-500 shrink-0" />
                 <span>
                   Periode: <strong className="text-neutral-800">{metrics.dateFrom}</strong> s/d{" "}
                   <strong className="text-neutral-800">{metrics.dateTo}</strong>
@@ -87,23 +134,23 @@ export function DashboardView() {
               title="Muat ulang metrik"
             >
               <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span>Refresh</span>
             </Button>
 
             <ExportButton timeRange={timeRange} />
           </Flex>
         </Flex>
 
-        {/* Clean Filter Segmented Bar */}
+        {/* Clean Filter Segmented Bar (Desktop Only) */}
         <Flex
           justify="between"
           align="center"
           wrap="wrap"
           gap="3"
-          className="pt-3 border-t border-neutral-100"
+          className="hidden sm:flex pt-3 border-t border-neutral-100"
         >
-          <Flex align="center" wrap="wrap" gap="3">
-            <span className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-neutral-500 uppercase tracking-wider shrink-0">
               Rentang Waktu:
             </span>
             <SegmentedControl.Root
@@ -117,7 +164,7 @@ export function DashboardView() {
               <SegmentedControl.Item value="this_month">Bulan Ini</SegmentedControl.Item>
               <SegmentedControl.Item value="all">Semua Waktu</SegmentedControl.Item>
             </SegmentedControl.Root>
-          </Flex>
+          </div>
 
           <Text size="1" className="text-neutral-400 italic text-[11px]">
             Data diperbarui secara langsung dari aktivitas live chat & tiket CRM

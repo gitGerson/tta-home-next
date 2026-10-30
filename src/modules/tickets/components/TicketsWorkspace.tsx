@@ -30,7 +30,9 @@ import {
   Archive,
   ChevronLeft,
   ChevronRight,
+  Menu,
 } from "lucide-react";
+import { useSidebar } from "@/components/layout/SidebarContext";
 import {
   listTicketsAction,
   getTicketMetricsAction,
@@ -93,6 +95,7 @@ const SEQUENTIAL_STATUS_FLOW: Record<
 };
 
 export function TicketsWorkspace() {
+  const { openMobileSidebar } = useSidebar();
   const [tickets, setTickets] = useState<TicketDTO[]>([]);
   const [metrics, setMetrics] = useState<TicketMetricsDTO>({
     total: 0,
@@ -296,35 +299,88 @@ export function TicketsWorkspace() {
   return (
     <Box p={{ initial: "4", sm: "6" }} className="w-full space-y-5">
       {/* Workspace Header */}
-      <Flex justify="between" align="start" className="flex-col sm:flex-row gap-3">
-        <Box>
-          <Flex align="center" className="flex items-center gap-3">
-            <Ticket size={24} className="text-emerald-600 shrink-0 mr-1" />
-            <Heading as="h1" size="5" weight="bold" className="text-neutral-900">
-              Customer Support Tickets
-            </Heading>
-            <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft" className="ml-1">
-              {isWsConnected ? "Live" : "Connecting..."}
-            </Badge>
-          </Flex>
-          <Text size="2" color="gray" className="mt-1">
-            Track, assign, and resolve customer complaints, product defects, and restaurant inquiries.
-          </Text>
-        </Box>
+      <Flex direction="column" gap="1.5">
+        <Flex justify="between" align="center" className="w-full" gap="2">
+          <Flex align="center" gap="2" style={{ minWidth: 0, flex: 1 }}>
+            <Flex
+              align="center"
+              justify="center"
+              display={{ initial: "flex", md: "none" }}
+              style={{ flexShrink: 0 }}
+            >
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                onClick={openMobileSidebar}
+                aria-label="Open Navigation Menu"
+                style={{
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "28px",
+                  height: "28px",
+                  marginLeft: "-4px",
+                }}
+              >
+                <Menu size={18} />
+              </IconButton>
+            </Flex>
 
-        <IconButton
-          variant="soft"
-          color="gray"
-          size="2"
-          onClick={() => {
-            fetchTickets();
-            fetchMetrics();
-          }}
-          disabled={isLoading}
-          title="Refresh Tickets"
-        >
-          <RotateCw size={15} className={isLoading ? "animate-spin" : ""} />
-        </IconButton>
+            <Flex align="center" gap="2" style={{ minWidth: 0, flex: 1 }}>
+              <Ticket size={20} className="text-emerald-600 shrink-0" />
+              <Heading
+                as="h1"
+                size={{ initial: "4", sm: "5" }}
+                weight="bold"
+                className="text-neutral-900 truncate"
+                style={{ lineHeight: 1 }}
+              >
+                <span className="inline sm:hidden">Support Tickets</span>
+                <span className="hidden sm:inline">Customer Support Tickets</span>
+              </Heading>
+
+              {/* Live Dot on Mobile, Full Badge on Desktop */}
+              <span
+                title={isWsConnected ? "Live" : "Connecting..."}
+                className="sm:hidden shrink-0"
+                style={{
+                  width: "7px",
+                  height: "7px",
+                  borderRadius: "9999px",
+                  backgroundColor: isWsConnected ? "var(--jade-9)" : "var(--gray-7)",
+                  display: "inline-block",
+                }}
+              />
+              <div className="hidden sm:inline-flex shrink-0">
+                <Badge size="1" color={isWsConnected ? "green" : "gray"} variant="soft">
+                  {isWsConnected ? "Live" : "Connecting..."}
+                </Badge>
+              </div>
+            </Flex>
+          </Flex>
+
+          {/* Repositioned Refresh Button: Top Right! */}
+          <IconButton
+            variant="soft"
+            color="gray"
+            size="2"
+            onClick={() => {
+              fetchTickets();
+              fetchMetrics();
+            }}
+            disabled={isLoading}
+            title="Refresh Tickets"
+            style={{ flexShrink: 0 }}
+          >
+            <RotateCw size={15} className={isLoading ? "animate-spin" : ""} />
+          </IconButton>
+        </Flex>
+
+        <Text size="2" color="gray">
+          Track, assign, and resolve customer complaints, product defects, and restaurant inquiries.
+        </Text>
       </Flex>
 
       {/* Metrics Row */}
@@ -494,7 +550,8 @@ export function TicketsWorkspace() {
 
       {/* Tickets Table */}
       <Box className="border border-neutral-200 rounded-xl overflow-hidden bg-white shadow-xs">
-        <Table.Root variant="surface">
+        <div className="overflow-x-auto w-full scrollbar-thin">
+          <Table.Root variant="surface" className="min-w-[720px]">
           <Table.Header>
             <Table.Row className="bg-neutral-50/80">
               <Table.ColumnHeaderCell className="w-44 whitespace-nowrap">Ticket #</Table.ColumnHeaderCell>
@@ -709,6 +766,7 @@ export function TicketsWorkspace() {
             )}
           </Table.Body>
         </Table.Root>
+        </div>
 
         {/* Pagination & Count footer */}
         {totalCount > 0 && (

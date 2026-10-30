@@ -39,7 +39,8 @@ export function AgentLeaderboard({ agents }: AgentLeaderboardProps) {
       </Flex>
 
       {/* Agents Table */}
-      <Table.Root variant="surface" size="2">
+      <div className="overflow-x-auto w-full scrollbar-thin">
+        <Table.Root variant="surface" size="2" className="min-w-[560px]">
         <Table.Header>
           <Table.Row>
             <Table.ColumnHeaderCell>Nama Agen</Table.ColumnHeaderCell>
@@ -147,6 +148,7 @@ export function AgentLeaderboard({ agents }: AgentLeaderboardProps) {
           )}
         </Table.Body>
       </Table.Root>
+      </div>
 
       {/* Pagination Footer (Always visible when agents exist) */}
       {agents.length > 0 && (
