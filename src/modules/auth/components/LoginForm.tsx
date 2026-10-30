@@ -70,9 +70,10 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
           className="left-section"
           style={{ minHeight: "100vh" }}
         >
-          <Box width="100%" maxWidth="672px">
+          <Box width="100%">
             <Heading as="h1" mb="4" className="tea-title">
-              Tong Tji CRM
+              <span className="block whitespace-nowrap">Tong Tji</span>
+              <span className="block whitespace-nowrap">Customer Relationship Management (CRM)</span>
             </Heading>
 
             <Box mb="4">
@@ -118,7 +119,7 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
         >
           <Box width="100%" maxWidth="384px">
             {/* Logos */}
-            <Flex justify="center" mb="3">
+            {/* <Flex justify="center" mb="3">
               <Image
                 src="/assets/logo.png"
                 alt="Tong Tji Logo"
@@ -127,7 +128,7 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
                 style={{ objectFit: "contain" }}
                 priority
               />
-            </Flex>
+            </Flex> */}
 
             <Flex justify="center" mb="6">
               <Image

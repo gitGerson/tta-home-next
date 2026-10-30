@@ -110,9 +110,10 @@ body {
 
 .tea-title {
   color: #fff !important;
-  font-size: 2.75rem !important;
-  line-height: 1.2 !important;
+  font-size: clamp(1.65rem, 2.55vw, 2.5rem) !important;
+  line-height: 1.25 !important;
   font-weight: 700 !important;
+  white-space: nowrap !important;
   text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.35);
   animation: teaSlideInLeft 0.8s ease-out;
 }
