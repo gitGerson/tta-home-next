@@ -9,7 +9,6 @@ import {
   Badge,
   IconButton,
   Avatar,
-  SegmentedControl,
   ScrollArea,
   Tooltip,
 } from "@radix-ui/themes";
@@ -354,35 +353,74 @@ export function ConversationListPane({
           )}
         </TextField.Root>
 
-        {/* Radix SegmentedControl Filters */}
+        {/* Filter Tabs (Proportional Flex Segmented Bar — prevents clipping on narrow pane) */}
         <Box mt="3">
-          <SegmentedControl.Root
-            size="1"
-            value={activeFilter}
-            onValueChange={(val) => onFilterChange(val as FilterTabKey)}
-            radius="medium"
-            style={{ width: "100%" }}
+          <div
+            role="tablist"
+            aria-label="Filter conversations by status"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              width: "100%",
+              padding: "3px",
+              borderRadius: "var(--radius-3)",
+              backgroundColor: "var(--gray-a3)",
+              border: "1px solid var(--gray-a4)",
+              gap: "2px",
+              boxSizing: "border-box",
+            }}
           >
-            {filterTabs.map((tab) => (
-              <SegmentedControl.Item key={tab.key} value={tab.key}>
-                <Flex align="center" justify="center" gap="1">
+            {filterTabs.map((tab) => {
+              const isTabActive = activeFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isTabActive}
+                  onClick={() => onFilterChange(tab.key)}
+                  style={{
+                    flex: "1 1 auto",
+                    minWidth: 0,
+                    height: "26px",
+                    padding: "0 6px",
+                    borderRadius: "calc(var(--radius-3) - 2px)",
+                    border: isTabActive ? "1px solid var(--gray-a5)" : "1px solid transparent",
+                    backgroundColor: isTabActive ? "var(--color-surface)" : "transparent",
+                    color: isTabActive ? "var(--gray-12)" : "var(--gray-11)",
+                    boxShadow: isTabActive ? "0 1px 2px rgba(0, 0, 0, 0.06)" : "none",
+                    fontSize: "11.5px",
+                    fontWeight: isTabActive ? 600 : 500,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "4px",
+                    whiteSpace: "nowrap",
+                    cursor: "pointer",
+                    transition: "all 140ms ease",
+                  }}
+                >
                   <span>{tab.label}</span>
                   {tab.count > 0 && (
                     <span
                       style={{
                         fontSize: "10px",
-                        fontWeight: 600,
+                        fontWeight: 700,
                         fontVariantNumeric: "tabular-nums",
-                        opacity: activeFilter === tab.key ? 1 : 0.65,
+                        padding: "0 4px",
+                        borderRadius: "9999px",
+                        backgroundColor: isTabActive ? "var(--jade-a3)" : "var(--gray-a4)",
+                        color: isTabActive ? "var(--jade-11)" : "var(--gray-11)",
+                        lineHeight: "15px",
                       }}
                     >
                       {tab.count}
                     </span>
                   )}
-                </Flex>
-              </SegmentedControl.Item>
-            ))}
-          </SegmentedControl.Root>
+                </button>
+              );
+            })}
+          </div>
         </Box>
       </Box>
 
