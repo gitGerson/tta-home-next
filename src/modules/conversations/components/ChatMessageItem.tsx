@@ -4,6 +4,7 @@ import { useState, useEffect, memo } from "react";
 import Image from "next/image";
 import { Clock, Bot, FileText, Download, X, ExternalLink } from "lucide-react";
 import { getMaskedMediaUrl } from "../utils/media";
+import { sanitizeHtml } from "@/lib/sanitize";
 import type { MessageDTO } from "../types";
 
 interface ChatMessageItemProps {
@@ -314,7 +315,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                         ? "text-white [&_p]:text-white [&_span]:text-white [&_strong]:text-white [&_em]:text-white [&_code]:bg-emerald-800/60 [&_code]:text-emerald-100 [&_a]:text-emerald-100 [&_a]:underline hover:[&_a]:text-white"
                         : "[&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
                     }`}
-                    dangerouslySetInnerHTML={{ __html: message.content }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(message.content) }}
                   />
                 ) : (
                   <p className={`whitespace-pre-wrap ${isAgent ? "text-white" : ""}`}>

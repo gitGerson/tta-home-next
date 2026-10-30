@@ -15,6 +15,7 @@ import type {
 } from "../types";
 import { CustomerTncModal } from "./CustomerTncModal";
 import { getMaskedMediaUrl } from "../utils/media";
+import { sanitizeHtml } from "@/lib/sanitize";
 import { isSameDay, formatDateDivider } from "../utils/format";
 import {
   SendHorizontal,
@@ -674,7 +675,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                       {isHtml ? (
                         <div
                           className={`tiptap-content ${isMe ? "text-white [&_p]:text-white [&_span]:text-white" : ""}`}
-                          dangerouslySetInnerHTML={{ __html: msg.content }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(msg.content) }}
                         />
                       ) : (
                         <p className={`whitespace-pre-wrap ${isMe ? "text-white" : ""}`}>{msg.content}</p>

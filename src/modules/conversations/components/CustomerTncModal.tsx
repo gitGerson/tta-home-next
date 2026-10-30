@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, X, CheckCircle2 } from "lucide-react";
+import { sanitizeHtml } from "@/lib/sanitize";
 import type { TncConfigDTO } from "../types";
 import { DEFAULT_TNC_CONFIG } from "../services/tnc.service";
 
@@ -59,7 +60,7 @@ export function CustomerTncModal({
           <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs">
             <div
               className="tnc-customer-prose text-xs leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: contentHtml }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(contentHtml) }}
             />
           </div>
         </div>
