@@ -1,4 +1,4 @@
-stages:
+ stages:
   - deploy
 
 deploy-staging:
@@ -34,7 +34,7 @@ deploy-production:
 deploy-dev:
   stage: deploy
   only:
-    - dev
+    - development
   before_script:
     - git config --global http.sslVerify false
     - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
