@@ -8,13 +8,19 @@ export async function POST(req: NextRequest) {
     const rawBody = await req.text();
     const signature = req.headers.get("x-home-signature") || req.headers.get("x-signature");
 
-    // Verify signature if configured
+    // Enforce HMAC SHA-256 signature verification
     const webhookSecret = process.env.HOME_WEBHOOK_SECRET;
-    if (webhookSecret && signature) {
-      const isValid = verifyHomeWebhookSignature(rawBody, signature, webhookSecret);
-      if (!isValid) {
+    if (process.env.NODE_ENV === "production" || webhookSecret) {
+      if (!webhookSecret) {
+        console.error("[HOME Webhook] HOME_WEBHOOK_SECRET is not configured on server");
         return NextResponse.json(
-          { error: "Invalid webhook signature" },
+          { error: "Webhook authentication configuration error on server" },
+          { status: 500 }
+        );
+      }
+      if (!signature || !verifyHomeWebhookSignature(rawBody, signature, webhookSecret)) {
+        return NextResponse.json(
+          { error: "Unauthorized: Invalid or missing webhook signature" },
           { status: 401 }
         );
       }
@@ -58,4 +64,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

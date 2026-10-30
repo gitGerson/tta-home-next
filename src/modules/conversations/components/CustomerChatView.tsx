@@ -165,6 +165,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   useEffect(() => {
     if (!sessionId) return;
 
+    // Subscribes with customer opaque room token for authorized websocket access
     const unsubscribe = realtimeClient.subscribe<MessageDTO>(
       `session:${sessionId}`,
       (event) => {
@@ -205,13 +206,14 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
           });
           setTimeout(() => scrollToBottom(true), 40);
         }
-      }
+      },
+      token
     );
 
     return () => {
       unsubscribe();
     };
-  }, [sessionId, scrollToBottom]);
+  }, [sessionId, token, scrollToBottom]);
 
   const handleAcceptConsent = async () => {
     setIsConsenting(true);

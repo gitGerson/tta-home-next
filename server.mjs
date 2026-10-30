@@ -5,6 +5,7 @@ import next from 'next';
 import { WebSocketServer, WebSocket } from 'ws';
 import Redis from 'ioredis';
 import { jwtVerify } from 'jose';
+import { isAuthorizedForScope } from './server/realtime-auth.mjs';
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.WS_HOST || process.env.HOSTNAME || '0.0.0.0';
@@ -116,9 +117,12 @@ server.on('upgrade', async (request, socket, head) => {
         }
       }
 
+      const customerToken = url.searchParams.get('token') || null;
+
       wss.handleUpgrade(request, socket, head, (ws) => {
         ws.user = user;
         ws.userId = user?.userId ?? null;
+        ws.customerToken = customerToken;
         ws.isAlive = true;
         ws.subscribedScopes = new Set();
         wss.emit('connection', ws, request);
@@ -144,15 +148,30 @@ wss.on('connection', (ws) => {
     ws.isAlive = true;
   });
 
-  ws.on('message', (messageRaw) => {
+  ws.on('message', async (messageRaw) => {
     try {
       const data = JSON.parse(messageRaw.toString());
       const action = data.action || data.type;
       const targetScope = data.scope || data.room;
 
       if (action === 'subscribe' && targetScope) {
-        addToScope(targetScope, ws);
-        ws.send(JSON.stringify({ type: 'subscribed', scope: targetScope }));
+        const authorized = await isAuthorizedForScope(ws, targetScope, data.token);
+        if (authorized) {
+          addToScope(targetScope, ws);
+          ws.send(JSON.stringify({ type: 'subscribed', scope: targetScope }));
+        } else {
+          // Send standard error message frame
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: ws.user
+                ? 'Forbidden: Insufficient permissions for this scope'
+                : 'Unauthorized: Agent login or valid room token required for this scope',
+              code: ws.user ? 'FORBIDDEN_SCOPE' : 'UNAUTHORIZED_SCOPE',
+              scope: targetScope,
+            })
+          );
+        }
       } else if (action === 'unsubscribe' && targetScope) {
         removeFromScope(targetScope, ws);
         ws.send(JSON.stringify({ type: 'unsubscribed', scope: targetScope }));
@@ -182,7 +201,7 @@ wss.on('connection', (ws) => {
   );
 });
 
-// Redis Subscriber setup for cross-process event broadcasting
+// Redis subscriber relay for multi-process / cluster broadcasting
 async function startRedisSubscription() {
   try {
     const redisSub = new Redis({
@@ -191,9 +210,7 @@ async function startRedisSubscription() {
       password: REDIS_PASSWORD,
       db: REDIS_DB,
       lazyConnect: true,
-      retryStrategy(times) {
-        return Math.min(times * 200, 3000);
-      },
+      maxRetriesPerRequest: 1,
     });
 
     await redisSub.connect();

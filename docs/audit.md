@@ -16,7 +16,7 @@ A comprehensive static and architectural security audit was conducted across the
 * **Strict RFC 4515 LDAP escaping** preventing LDAP Injection.
 * **Server-side authorization guards** on Server Actions and Route Handlers.
 
-Critical vulnerabilities identified during the initial assessment are being resolved iteratively. Below is the live tracking status of all findings:
+Critical and high vulnerabilities identified during the initial assessment are being resolved iteratively. Below is the live tracking status of all findings:
 
 ### Vulnerability Summary Table
 
@@ -24,8 +24,8 @@ Critical vulnerabilities identified during the initial assessment are being reso
 |---|---|---|---|---|---|
 | **SEC-01** | 🔴 **CRITICAL** | SSRF | Unrestricted Server-Side Request Forgery on Media Preview Route | [`app/api/conversations/media/preview/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/conversations/media/preview/route.ts) | ✅ **RESOLVED** |
 | **SEC-02** | 🔴 **CRITICAL** | Stored XSS | Raw Unsanitized HTML Rendering in Chat Streams via `dangerouslySetInnerHTML` | [`src/modules/conversations/components/ChatMessageItem.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/ChatMessageItem.tsx) & [`CustomerChatView.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/CustomerChatView.tsx) | ✅ **RESOLVED** |
-| **SEC-03** | 🟠 **HIGH** | Broken Access Control | Unauthenticated WebSocket Topic Subscription on `/ws` | [`server.mjs`](file:///d:/TongTji/Project/tta-crm/server.mjs#L110-L156) | ⏳ **OPEN** |
-| **SEC-04** | 🟠 **HIGH** | Authentication Bypass | Webhook Signature Verification Bypass for HOME and Unconditional Fallback for Qontak | [`app/api/webhooks/home/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts#L12-L21) & [`webhook.service.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts#L223-L227) | ⏳ **OPEN** |
+| **SEC-03** | 🟠 **HIGH** | Broken Access Control | Unauthenticated WebSocket Topic Subscription on `/ws` | [`server.mjs`](file:///d:/TongTji/Project/tta-crm/server.mjs) & [`server/realtime-auth.mjs`](file:///d:/TongTji/Project/tta-crm/server/realtime-auth.mjs) | ✅ **RESOLVED** |
+| **SEC-04** | 🟠 **HIGH** | Authentication Bypass | Webhook Signature Verification Bypass for HOME and Unconditional Fallback for Qontak | [`app/api/webhooks/home/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts) & [`webhook.service.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts) | ✅ **RESOLVED** |
 | **SEC-05** | 🟡 **MEDIUM** | Cryptographic Weakness | Low Entropy (40-bit / 10-hex chars) on Customer Session Tokens | [`conversation.repository.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/repositories/conversation.repository.ts#L64) | ⏳ **OPEN** |
 | **SEC-06** | 🟡 **MEDIUM** | Insecure Defaults | Hardcoded Fallback Secrets for `SESSION_SECRET` in Production | [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts#L10) & [`src/lib/auth.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts#L10) | ⏳ **OPEN** |
 | **SEC-07** | 🟡 **MEDIUM** | TLS Verification | Disabled TLS Certificate Verification (`rejectUnauthorized: false`) in LDAP Client | [`src/lib/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts#L84-L109) | ⏳ **OPEN** |
@@ -86,29 +86,26 @@ Critical vulnerabilities identified during the initial assessment are being reso
 ### 🟠 SEC-03: Broken Access Control on WebSocket Subscriptions
 
 * **Vulnerability Type:** Broken Object Level Authorization (CWE-285, CWE-862)
-* **Affected File:** [`server.mjs#L110-L156`](file:///d:/TongTji/Project/tta-crm/server.mjs#L110-L156)
-* **Status:** ⏳ **OPEN**
+* **Affected Files:**
+  * [`server.mjs`](file:///d:/TongTji/Project/tta-crm/server.mjs)
+  * [`server/realtime-auth.mjs`](file:///d:/TongTji/Project/tta-crm/server/realtime-auth.mjs)
+  * [`src/realtime/client.ts`](file:///d:/TongTji/Project/tta-crm/src/realtime/client.ts)
+  * [`src/modules/conversations/components/CustomerChatView.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/CustomerChatView.tsx)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  1. When a client upgrades to `/ws`, if the JWT verification fails or no token is provided, the server catches the error and still proceeds with the connection upgrade (`ws.user = null`).
-  2. In the `message` event handler:
-     ```javascript
-     if (action === 'subscribe' && targetScope) {
-       addToScope(targetScope, ws);
-       ws.send(JSON.stringify({ type: 'subscribed', scope: targetScope }));
-     }
-     ```
-     Any connected socket—including anonymous/unauthenticated ones—can subscribe to any scope (such as `conversations:list`, `session:<sessionId>`, or `ticket:<ticketId>`).
+  Previously, any connected socket—including anonymous ones without an agent JWT—could send `{ action: "subscribe", scope: "..." }` and be added to any topic set (`conversations:list`, `tickets:list`, `session:<id>`), intercepting live messages and internal data without authorization.
 * **Attack Scenario:**
-  An unauthorized external actor can open a WebSocket connection to `wss://crm.tongtji.com/ws` and send:
-  ```json
-  { "action": "subscribe", "scope": "conversations:list" }
-  ```
-  The server adds the connection and streams confidential customer messages, live chat updates, and agent status broadcasts directly to the attacker.
-* **Remediation:**
-  1. Deny WebSocket upgrade requests that lack a valid authenticated agent JWT or customer room token.
-  2. Enforce scope authorization before executing `addToScope`:
-     * Global scopes (`conversations:list`, `tickets:list`, `dashboard:metrics`) must require an authenticated agent session (`ws.user != null`).
-     * Session-specific scopes (`session:<id>`) must require either an agent session or a customer whose room token matches the requested session.
+  An unauthorized external actor could open a WebSocket connection to `wss://crm.tongtji.com/ws` and subscribe to `conversations:list` or `session:123`, listening to live customer chats, messages, and agent status broadcasts in real time.
+* **Remediation & Resolution Details:**
+  1. **Scope Authorization Guard (`server/realtime-auth.mjs`):**
+     * **Agent-Only Scopes** (`conversations:list`, `tickets:list`, `forms:templates`, `dashboard:metrics`): Restricted strictly to authenticated agent sessions (`ws.user`).
+     * **User-Specific Scope** (`user:<userId>`): Restricted strictly to matching authenticated `userId`.
+     * **Customer Session Scope** (`session:<sessionId>`): Allowed for agents, but for public/customer sockets, verified against Prisma to confirm the `sessionToken` matches the room associated with `sessionId`.
+  2. **Real-time Client Token Propagation:**
+     * Updated [`src/realtime/client.ts`](file:///d:/TongTji/Project/tta-crm/src/realtime/client.ts) to accept optional `token` in `subscribe(scope, listener, token)` and retain it across reconnects.
+     * Updated [`CustomerChatView.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/CustomerChatView.tsx) to pass the customer room token when subscribing to `session:${sessionId}`.
+  3. **Standard Error Frames:** Unauthorized subscription attempts receive standard error messages (`{ type: "error", message: "...", code: "UNAUTHORIZED_SCOPE" }`) and are not added to topic sets.
+  4. **Verified:** Tested in [`tests/security-high.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-high.test.ts).
 
 ---
 
@@ -116,40 +113,22 @@ Critical vulnerabilities identified during the initial assessment are being reso
 
 * **Vulnerability Type:** Authentication Bypass (CWE-287)
 * **Affected Files:**
-  * [`app/api/webhooks/home/route.ts#L12-L21`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts#L12-L21)
-  * [`src/modules/webhook/services/webhook.service.ts#L223-L227`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts#L223-L227)
-* **Status:** ⏳ **OPEN**
+  * [`app/api/webhooks/home/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts)
+  * [`src/modules/webhook/services/webhook.service.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  * **HOME Work Order Webhook:**
-    ```typescript
-    const webhookSecret = process.env.HOME_WEBHOOK_SECRET;
-    if (webhookSecret && signature) {
-      const isValid = verifyHomeWebhookSignature(rawBody, signature, webhookSecret);
-      if (!isValid) return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
-    }
-    ```
-    If an attacker sends a POST request with **no signature header** (`x-home-signature` omitted), `signature` is falsy, causing the entire `if` block to be skipped. The forged payload is processed without verification!
-  * **Qontak Webhook:**
-    ```typescript
-    const expected = (env.QONTAK_WEBHOOK_TOKEN || "").trim();
-    if (!expected) {
-      return true; // Allows unauthenticated requests if token is omitted from env
-    }
-    ```
+  * **HOME Work Order Webhook:** Previously checked `if (webhookSecret && signature)`. If an attacker sent a POST request with **no signature header** (`x-home-signature` omitted), the verification was bypassed completely!
+  * **Qontak Webhook:** Previously returned `true` if `QONTAK_WEBHOOK_TOKEN` was unset in `.env`, allowing public unauthenticated requests in all environments.
 * **Attack Scenario:**
-  An attacker can spoof status updates for HOME Work Orders to mark tickets as `Resolved` or `Closed`, or trigger automated opening replies by hitting `/api/webhooks/home` with no signature headers.
-* **Remediation:**
-  1. In `app/api/webhooks/home/route.ts`, enforce signature presence unconditionally:
-     ```typescript
-     const webhookSecret = process.env.HOME_WEBHOOK_SECRET;
-     if (!webhookSecret) {
-       return NextResponse.json({ error: "Server webhook configuration error" }, { status: 500 });
-     }
-     if (!signature || !verifyHomeWebhookSignature(rawBody, signature, webhookSecret)) {
-       return NextResponse.json({ error: "Unauthorized: Invalid or missing webhook signature" }, { status: 401 });
-     }
-     ```
-  2. For Qontak, require `QONTAK_WEBHOOK_TOKEN` in production environments and fail closed if not set.
+  An attacker could spoof status updates for HOME Work Orders to mark tickets as `Resolved` or `Closed`, or trigger automated opening replies by hitting `/api/webhooks/home` with no signature headers.
+* **Remediation & Resolution Details:**
+  1. **Mandatory HOME Webhook Signature:**
+     * In [`app/api/webhooks/home/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts), required signature verification unconditionally whenever `HOME_WEBHOOK_SECRET` is set or in production environments.
+     * Requests lacking `x-home-signature` or carrying invalid HMAC SHA-256 signatures are immediately rejected with HTTP 401 Unauthorized.
+     * If `HOME_WEBHOOK_SECRET` is missing in production, returns HTTP 500 configuration error instead of bypassing auth.
+  2. **Strict Qontak Webhook Callback Token:**
+     * In [`src/modules/webhook/services/webhook.service.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts), enforced fail-closed behavior in production if `QONTAK_WEBHOOK_TOKEN` is unset or blank.
+  3. **Verified:** Tested in [`tests/security-high.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-high.test.ts).
 
 ---
 
@@ -241,6 +220,7 @@ Critical vulnerabilities identified during the initial assessment are being reso
 2. **RFC 4515 LDAP Injection Prevention:** User inputs passed into LDAP search filters are sanitized through `escapeLdapFilter()`, neutralizing characters such as `*`, `(`, `)`, `\`, and null bytes.
 3. **Robust Password Hashing:** Node.js native `crypto.scrypt` with random 16-byte salts and `crypto.timingSafeEqual` prevents timing side-channel attacks during authentication.
 4. **Server-Side Authorization Boundary:** Every Server Action explicitly validates `hasPermission(session.userId, ...)` on the server prior to performing mutations.
+5. **Real-time Scope Authorization:** WebSocket subscriptions are verified by user role and customer token before admitting connections to data streams.
 
 ---
 
@@ -248,14 +228,14 @@ Critical vulnerabilities identified during the initial assessment are being reso
 
 ```mermaid
 flowchart TD
-    subgraph Phase1["Phase 1: Immediate Hotfixes (Day 1)"]
+    subgraph Phase1["Phase 1: Critical & High Hotfixes (Completed)"]
         F1["SEC-01: Remove SSRF fallback in media/preview [RESOLVED]"]:::done
         F2["SEC-02: Sanitize HTML chat messages with DOMPurify [RESOLVED]"]:::done
-        F3["SEC-04: Fix signature check bypass in HOME webhook"]
+        F3["SEC-04: Fix signature check bypass in HOME webhook [RESOLVED]"]:::done
+        F4["SEC-03: Scope authorization in WebSocket server.mjs [RESOLVED]"]:::done
     end
 
-    subgraph Phase2["Phase 2: Authentication & Transport (Day 2-3)"]
-        F4["SEC-03: Scope authorization in WebSocket server.mjs"]
+    subgraph Phase2["Phase 2: Authentication & Cryptography (Next)"]
         F5["SEC-05: Increase sessionToken entropy to 16 bytes"]
         F6["SEC-06: Strict production enforcement for SESSION_SECRET"]
     end

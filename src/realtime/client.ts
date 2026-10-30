@@ -8,6 +8,7 @@ class RealtimeClient {
   private socket: WebSocket | null = null;
   private state: ConnectionState = "OFFLINE";
   private scopes = new Set<string>();
+  private scopeTokens = new Map<string, string>();
   private listeners = new Map<string, Set<EventListener>>();
   private stateListeners = new Set<StateListener>();
   private processedEventIds = new Set<string>();
@@ -47,9 +48,10 @@ class RealtimeClient {
       this.socket.onopen = () => {
         this.reconnectAttempts = 0;
         this.setState("CONNECTED");
-        // Resubscribe to active scopes
+        // Resubscribe to active scopes with their auth tokens
         for (const scope of this.scopes) {
-          this.send({ action: "subscribe", scope });
+          const token = this.scopeTokens.get(scope);
+          this.send({ action: "subscribe", scope, token });
         }
       };
 
@@ -104,8 +106,15 @@ class RealtimeClient {
     }
   }
 
-  public subscribe<T = unknown>(scope: string, listener: EventListener<T>): () => void {
+  public subscribe<T = unknown>(
+    scope: string,
+    listener: EventListener<T>,
+    token?: string
+  ): () => void {
     this.scopes.add(scope);
+    if (token) {
+      this.scopeTokens.set(scope, token);
+    }
 
     if (!this.listeners.has(scope)) {
       this.listeners.set(scope, new Set());
@@ -113,7 +122,7 @@ class RealtimeClient {
     this.listeners.get(scope)!.add(listener as EventListener);
 
     if (this.state === "CONNECTED") {
-      this.send({ action: "subscribe", scope });
+      this.send({ action: "subscribe", scope, token: token || this.scopeTokens.get(scope) });
     } else if (this.state === "OFFLINE") {
       this.connect();
     }
@@ -125,6 +134,7 @@ class RealtimeClient {
         if (scopeListeners.size === 0) {
           this.listeners.delete(scope);
           this.scopes.delete(scope);
+          this.scopeTokens.delete(scope);
           if (this.state === "CONNECTED") {
             this.send({ action: "unsubscribe", scope });
           }
@@ -192,4 +202,3 @@ class RealtimeClient {
 
 // Global shared client instance for the browser session
 export const realtimeClient = new RealtimeClient();
-

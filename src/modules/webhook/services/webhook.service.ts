@@ -220,8 +220,12 @@ export const webhookService = {
   },
 
   verifyCallbackToken(request: Request): boolean {
-    const expected = (env.QONTAK_WEBHOOK_TOKEN || "").trim();
+    const expected = (process.env.QONTAK_WEBHOOK_TOKEN || env.QONTAK_WEBHOOK_TOKEN || "").trim();
     if (!expected) {
+      if (process.env.NODE_ENV === "production" || env.NODE_ENV === "production") {
+        console.error("[Qontak Webhook] QONTAK_WEBHOOK_TOKEN is not configured in production");
+        return false;
+      }
       // If no webhook token is set in env, allow only when auto-reply is not strictly requiring token
       return true;
     }
