@@ -8,6 +8,7 @@ import {
   Badge,
   Callout,
   IconButton,
+  Avatar,
 } from "@radix-ui/themes";
 import {
   MessageSquare,
@@ -58,6 +59,18 @@ function getStatusBadgeColor(
   }
 }
 
+function getInitials(name?: string | null, phone?: string | null): string {
+  if (name && name.trim()) {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return name.trim().slice(0, 2).toUpperCase();
+  }
+  if (phone && phone.trim().length >= 2) {
+    return phone.trim().slice(-2);
+  }
+  return "WA";
+}
+
 export function ChatStreamPane({
   selectedSession,
   onSessionUpdated,
@@ -72,9 +85,26 @@ export function ChatStreamPane({
   const [resolveConfirmOpen, setResolveConfirmOpen] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
-  // Column 3 Drawer & Transfer Modal state
-  const [isInfoPaneOpen, setIsInfoPaneOpen] = useState(true);
+  // Column 3 Drawer & Transfer Modal state (Desktop vs Mobile separation)
+  const [isDesktopInfoOpen, setIsDesktopInfoOpen] = useState(true);
+  const [isMobileInfoOpen, setIsMobileInfoOpen] = useState(false);
+  const [isLgScreen, setIsLgScreen] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const checkLg = () => setIsLgScreen(window.innerWidth >= 1024);
+    checkLg();
+    window.addEventListener("resize", checkLg);
+    return () => window.removeEventListener("resize", checkLg);
+  }, []);
+
+  const sessionId = selectedSession?.id ?? null;
+
+  // Ensure mobile info drawer is closed whenever a new session is selected
+  useEffect(() => {
+    setIsMobileInfoOpen(false);
+  }, [sessionId]);
 
   const handleTransferSuccess = (updated: ConversationSessionDTO) => {
     setSessionDetail(updated);
@@ -100,8 +130,6 @@ export function ChatStreamPane({
       });
     }
   }, []);
-
-  const sessionId = selectedSession?.id ?? null;
 
   // Fetch full conversation detail when selectedSession changes
   useEffect(() => {
@@ -341,64 +369,140 @@ export function ChatStreamPane({
       >
         {/* Top Chat Header */}
       <Box
-        px="4"
-        py="3"
+        px={{ initial: "3", sm: "4" }}
         style={{
           backgroundColor: "var(--color-surface)",
           borderBottom: "1px solid var(--gray-a4)",
+          minHeight: "56px",
+          height: "56px",
+          display: "flex",
+          alignItems: "center",
+          flexShrink: 0,
         }}
       >
-        <Flex justify="between" align="center" gap="3" wrap="wrap">
-          <Flex align="center" gap="3" style={{ minWidth: 0 }}>
+        <Flex justify="between" align="center" gap="2" style={{ width: "100%", height: "100%" }}>
+          <Flex align="center" gap={{ initial: "2", sm: "2.5" }} style={{ minWidth: 0, flex: 1 }}>
             {onBackMobile && (
-              <Box display={{ initial: "block", md: "none" }}>
+              <Flex
+                align="center"
+                justify="center"
+                display={{ initial: "flex", md: "none" }}
+                style={{ flexShrink: 0 }}
+              >
                 <IconButton
                   variant="ghost"
+                  size="2"
                   color="gray"
                   onClick={onBackMobile}
                   aria-label="Back to conversation list"
+                  style={{
+                    cursor: "pointer",
+                    width: "32px",
+                    height: "32px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginLeft: "-6px",
+                    borderRadius: "8px",
+                  }}
                 >
                   <ArrowLeft size={18} />
                 </IconButton>
-              </Box>
+              </Flex>
             )}
 
-            <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
-              <Flex align="center" gap="2" wrap="wrap">
-                <Text size="3" weight="bold">
+            <Avatar
+              size="2"
+              radius="full"
+              fallback={getInitials(customerDisplay, active.customer.phoneNumber)}
+              color="teal"
+              variant="soft"
+              highContrast
+              style={{
+                flexShrink: 0,
+                width: "34px",
+                height: "34px",
+              }}
+            />
+
+            <Flex direction="column" justify="center" gap="1px" style={{ minWidth: 0, flex: 1 }}>
+              {/* Row 1: Name and Badges */}
+              <Flex align="center" gap="1.5" style={{ minWidth: 0 }}>
+                <Text
+                  size="2"
+                  weight="bold"
+                  truncate
+                  style={{
+                    maxWidth: "140px",
+                    lineHeight: "18px",
+                    color: "var(--gray-12)",
+                  }}
+                >
                   {customerDisplay}
                 </Text>
                 <Badge
                   size="1"
                   variant="soft"
                   color={getStatusBadgeColor(active.status)}
+                  style={{
+                    flexShrink: 0,
+                    fontSize: "10px",
+                    fontWeight: 600,
+                    height: "17px",
+                    padding: "0 5px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
                 >
                   {active.status}
                 </Badge>
                 {active.serviceCategory && (
-                  <Badge size="1" variant="surface" color="gray">
+                  <Badge
+                    size="1"
+                    variant="surface"
+                    color="gray"
+                    style={{
+                      flexShrink: 0,
+                      fontSize: "10px",
+                      fontWeight: 500,
+                      height: "17px",
+                      padding: "0 5px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                    }}
+                  >
                     {active.serviceCategory}
                   </Badge>
                 )}
               </Flex>
 
-              <Flex align="center" gap="3" wrap="wrap">
+              {/* Row 2: Phone & Agent on a single line */}
+              <Flex align="center" gap="1.5" style={{ minWidth: 0, overflow: "hidden" }}>
                 {customerDisplay !== formattedPhone && (
-                  <Flex align="center" gap="1">
-                    <Phone size={12} style={{ color: "var(--gray-9)" }} />
+                  <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
+                    <Phone size={11} style={{ color: "var(--gray-9)", flexShrink: 0 }} />
                     <Text
                       size="1"
                       color="gray"
-                      style={{ fontVariantNumeric: "tabular-nums" }}
+                      style={{
+                        fontVariantNumeric: "tabular-nums",
+                        fontSize: "11px",
+                        lineHeight: "15px",
+                      }}
                     >
                       {formattedPhone}
                     </Text>
                   </Flex>
                 )}
+                {customerDisplay !== formattedPhone && active.assignedAgent && (
+                  <Text size="1" color="gray" style={{ opacity: 0.5, flexShrink: 0, lineHeight: "15px" }}>
+                    •
+                  </Text>
+                )}
                 {active.assignedAgent && (
-                  <Flex align="center" gap="1">
-                    <UserCheck size={12} style={{ color: "var(--jade-11)" }} />
-                    <Text size="1" color="gray">
+                  <Flex align="center" gap="1" style={{ minWidth: 0 }}>
+                    <UserCheck size={11} style={{ color: "var(--jade-11)", flexShrink: 0 }} />
+                    <Text size="1" color="gray" truncate style={{ fontSize: "11px", lineHeight: "15px" }}>
                       Assigned to{" "}
                       <span style={{ color: "var(--gray-12)", fontWeight: 500 }}>
                         {active.assignedAgent.name}
@@ -411,15 +515,30 @@ export function ChatStreamPane({
           </Flex>
 
           {/* Header Actions */}
-          <Flex align="center" gap="2">
+          <Flex align="center" style={{ flexShrink: 0 }}>
             {/* Toggle Customer Context Panel (Column 3) */}
             <IconButton
               size="2"
-              variant={isInfoPaneOpen ? "solid" : "soft"}
+              variant={(isLgScreen ? isDesktopInfoOpen : isMobileInfoOpen) ? "solid" : "soft"}
               color="gray"
-              onClick={() => setIsInfoPaneOpen(!isInfoPaneOpen)}
-              title={isInfoPaneOpen ? "Close customer context" : "Open customer context"}
-              style={{ cursor: "pointer" }}
+              onClick={() => {
+                if (isLgScreen) {
+                  setIsDesktopInfoOpen(!isDesktopInfoOpen);
+                } else {
+                  setIsMobileInfoOpen(!isMobileInfoOpen);
+                }
+              }}
+              title={(isLgScreen ? isDesktopInfoOpen : isMobileInfoOpen) ? "Close customer context" : "Open customer context"}
+              aria-label={(isLgScreen ? isDesktopInfoOpen : isMobileInfoOpen) ? "Close customer context" : "Open customer context"}
+              style={{
+                cursor: "pointer",
+                width: "32px",
+                height: "32px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: "8px",
+              }}
             >
               <PanelRight size={16} />
             </IconButton>
@@ -546,13 +665,13 @@ export function ChatStreamPane({
     <Box
       display={{ initial: "none", lg: "block" }}
       style={{
-        width: isInfoPaneOpen ? "340px" : "0px",
+        width: isDesktopInfoOpen ? "340px" : "0px",
         minWidth: 0,
         height: "100%",
         flexShrink: 0,
         overflow: "hidden",
-        opacity: isInfoPaneOpen ? 1 : 0,
-        pointerEvents: isInfoPaneOpen ? "auto" : "none",
+        opacity: isDesktopInfoOpen ? 1 : 0,
+        pointerEvents: isDesktopInfoOpen ? "auto" : "none",
         transition: "width 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease",
         contain: "layout paint",
       }}
@@ -560,7 +679,7 @@ export function ChatStreamPane({
       <div style={{ width: "340px", height: "100%" }}>
         <CustomerContextDrawer
           session={active}
-          onClose={() => setIsInfoPaneOpen(false)}
+          onClose={() => setIsDesktopInfoOpen(false)}
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
         />
@@ -571,46 +690,49 @@ export function ChatStreamPane({
     <Box
       display={{ initial: "block", lg: "none" }}
       style={{
-        position: "absolute",
+        position: "fixed",
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        zIndex: 50,
-        pointerEvents: isInfoPaneOpen ? "auto" : "none",
-        visibility: isInfoPaneOpen ? "visible" : "hidden",
+        zIndex: 60,
+        pointerEvents: isMobileInfoOpen ? "auto" : "none",
+        visibility: isMobileInfoOpen ? "visible" : "hidden",
         transition: "visibility 200ms ease",
       }}
     >
       {/* Backdrop */}
       <div
-        onClick={() => setIsInfoPaneOpen(false)}
+        onClick={() => setIsMobileInfoOpen(false)}
         style={{
-          position: "absolute",
+          position: "fixed",
           inset: 0,
           backgroundColor: "rgba(0, 0, 0, 0.4)",
-          opacity: isInfoPaneOpen ? 1 : 0,
+          opacity: isMobileInfoOpen ? 1 : 0,
           transition: "opacity 200ms ease",
         }}
       />
       {/* Sliding Drawer */}
       <div
         style={{
-          position: "absolute",
+          position: "fixed",
           top: 0,
           right: 0,
           bottom: 0,
           width: "100%",
           maxWidth: "360px",
+          height: "100dvh",
+          maxHeight: "100dvh",
           backgroundColor: "var(--color-surface)",
           boxShadow: "-4px 0 20px rgba(0,0,0,0.15)",
-          transform: isInfoPaneOpen ? "translateX(0)" : "translateX(100%)",
+          transform: isMobileInfoOpen ? "translateX(0)" : "translateX(100%)",
           transition: "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+          zIndex: 61,
         }}
       >
         <CustomerContextDrawer
           session={active}
-          onClose={() => setIsInfoPaneOpen(false)}
+          onClose={() => setIsMobileInfoOpen(false)}
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
         />

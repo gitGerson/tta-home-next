@@ -248,7 +248,7 @@ export function ChatComposer({
     editorProps: {
       attributes: {
         class:
-          "tiptap tiptap-content max-w-none focus:outline-none min-h-[42px] max-h-[160px] overflow-y-auto px-1 py-1 text-sm text-gray-800 leading-relaxed scrollbar-thin",
+          "tiptap tiptap-content max-w-none focus:outline-none min-h-[38px] sm:min-h-[42px] max-h-[160px] overflow-y-auto px-1 py-1 text-sm text-gray-800 leading-relaxed scrollbar-thin",
       },
       handleDOMEvents: {
         paste: (_view, event) => {
@@ -565,7 +565,7 @@ export function ChatComposer({
   }
 
   return (
-    <div className="p-3 bg-[#f8fafc] border-t border-gray-100 flex flex-col gap-1.5 shrink-0">
+    <div className="p-2 sm:p-3 bg-[#f8fafc] border-t border-gray-100 flex flex-col gap-1.5 shrink-0">
       {/* Canned Response Autocomplete Dropdown (Triggered by '/') */}
       {cannedQuery !== null && filteredCanned.length > 0 && (
         <div className="relative z-30">
@@ -797,7 +797,7 @@ export function ChatComposer({
         )}
 
         {/* TipTap Editor Content */}
-        <div className="min-h-[42px] px-1 [&_.tiptap_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.tiptap_p.is-editor-empty:first-child::before]:text-gray-400 [&_.tiptap_p.is-editor-empty:first-child::before]:float-left [&_.tiptap_p.is-editor-empty:first-child::before]:h-0 [&_.tiptap_p.is-editor-empty:first-child::before]:pointer-events-none">
+        <div className="min-h-[38px] sm:min-h-[42px] px-1 [&_.tiptap_p.is-editor-empty:first-child::before]:content-['Type_a_reply...'] sm:[&_.tiptap_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.tiptap_p.is-editor-empty:first-child::before]:text-gray-400 [&_.tiptap_p.is-editor-empty:first-child::before]:float-left [&_.tiptap_p.is-editor-empty:first-child::before]:h-0 [&_.tiptap_p.is-editor-empty:first-child::before]:pointer-events-none">
           <EditorContent editor={editor} />
         </div>
 
@@ -880,7 +880,7 @@ export function ChatComposer({
       </div>
 
       {/* Caption under editor */}
-      <p className="text-[10.5px] text-gray-400 pl-2 select-none">
+      <p className="text-[10.5px] text-gray-400 pl-2 select-none hidden sm:block">
         Use <span className="font-semibold text-emerald-600">@</span> to mention •{" "}
         <span className="font-semibold text-gray-500">Enter</span> to send •{" "}
         <span className="font-semibold text-gray-500">Shift+Enter</span> for new line

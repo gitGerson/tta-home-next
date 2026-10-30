@@ -180,8 +180,15 @@ export function CustomerContextDrawer({
       <Tabs.Root
         value={activeTab}
         onValueChange={(val) => setActiveTab(val as "summary" | "tickets")}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+          overflow: "hidden",
+        }}
       >
-        <Box px="4" pt="2" style={{ borderBottom: "1px solid var(--gray-a3)" }}>
+        <Box px="4" pt="2" style={{ borderBottom: "1px solid var(--gray-a3)", flexShrink: 0 }}>
           <Tabs.List size="1">
             <Tabs.Trigger value="summary">
               <Flex align="center" gap="1">
@@ -198,7 +205,7 @@ export function CustomerContextDrawer({
           </Tabs.List>
         </Box>
 
-        <ScrollArea type="auto" scrollbars="vertical" style={{ flex: 1 }}>
+        <ScrollArea type="auto" scrollbars="vertical" style={{ flex: 1, minHeight: 0 }}>
           <Tabs.Content value="summary">
             <Box p="4">
               <Flex direction="column" gap="4">

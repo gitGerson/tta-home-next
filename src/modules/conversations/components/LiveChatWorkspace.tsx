@@ -109,7 +109,8 @@ export function LiveChatWorkspace() {
     <Flex
       style={{
         width: "100%",
-        height: "100vh",
+        height: "100dvh",
+        maxHeight: "100dvh",
         overflow: "hidden",
         backgroundColor: "var(--gray-1)",
       }}
@@ -120,9 +121,9 @@ export function LiveChatWorkspace() {
           initial: selectedSession ? "none" : "block",
           md: "block",
         }}
+        width={{ initial: "100%", md: "350px" }}
+        minWidth={{ initial: "0px", md: "320px" }}
         style={{
-          width: "350px",
-          minWidth: "320px",
           maxWidth: "100%",
           height: "100%",
           flexShrink: 0,

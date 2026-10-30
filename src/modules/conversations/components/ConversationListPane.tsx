@@ -20,7 +20,9 @@ import {
   User as UserIcon,
   Image as ImageIcon,
   FileText as FileIcon,
+  Menu,
 } from "lucide-react";
+import { useSidebar } from "@/components/layout/SidebarContext";
 import type { ConversationSessionDTO, MessageDTO } from "../types";
 import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
 
@@ -220,6 +222,8 @@ export function ConversationListPane({
   isRefreshing,
   isRealtimeConnected,
 }: ConversationListPaneProps) {
+  const { openMobileSidebar } = useSidebar();
+
   // Global expanded state for all badges across the conversation list
   const [isAllBadgesExpanded, setIsAllBadgesExpanded] = useState<boolean>(false);
 
@@ -298,21 +302,50 @@ export function ConversationListPane({
         }}
       >
         <Flex justify="between" align="center" mb="3">
-          <Flex align="center" gap="2">
-            <MessageSquare size={17} style={{ color: "var(--jade-11)" }} />
-            <Text size="3" weight="bold">
-              Live Chat Customers
-            </Text>
-            <span
-              title={isRealtimeConnected ? "Real-time connected" : "Real-time offline"}
-              style={{
-                width: "7px",
-                height: "7px",
-                borderRadius: "9999px",
-                backgroundColor: isRealtimeConnected ? "var(--jade-9)" : "var(--gray-7)",
-                display: "inline-block",
-              }}
-            />
+          <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+            <Flex
+              align="center"
+              justify="center"
+              display={{ initial: "flex", md: "none" }}
+              style={{ flexShrink: 0 }}
+            >
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                onClick={openMobileSidebar}
+                aria-label="Open Navigation Menu"
+                style={{
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "28px",
+                  height: "28px",
+                  marginLeft: "-4px",
+                }}
+              >
+                <Menu size={18} />
+              </IconButton>
+            </Flex>
+
+            <Flex align="center" gap="2" style={{ flexShrink: 0 }}>
+              <MessageSquare size={18} style={{ color: "var(--jade-11)", flexShrink: 0 }} />
+              <Text size="3" weight="bold" style={{ lineHeight: 1 }}>
+                Live Chat Customers
+              </Text>
+              <span
+                title={isRealtimeConnected ? "Real-time connected" : "Real-time offline"}
+                style={{
+                  width: "7px",
+                  height: "7px",
+                  borderRadius: "9999px",
+                  backgroundColor: isRealtimeConnected ? "var(--jade-9)" : "var(--gray-7)",
+                  display: "inline-block",
+                  flexShrink: 0,
+                }}
+              />
+            </Flex>
           </Flex>
 
           <IconButton

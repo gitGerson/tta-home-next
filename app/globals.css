@@ -65,11 +65,17 @@ body {
 }
 
 .tiptap-content p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
+  content: "Type a reply...";
   float: left;
   color: #9ca3af;
   pointer-events: none;
   height: 0;
+}
+
+@media (min-width: 640px) {
+  .tiptap-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+  }
 }
 
 /* Optimized Customer T&C & Rich Editor Typography (matched to text-xs / 12px) */
