@@ -57,6 +57,10 @@ const envSchema = z.object({
   LDAP_SSL: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
   LDAP_TLS: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
   LDAP_SASL: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
+  LDAP_REJECT_UNAUTHORIZED: z.preprocess((val) => {
+    if (val === undefined || val === "") return true;
+    return val === "true" || val === true;
+  }, z.boolean()).default(true),
 
   // Optional External Integrations (validated only when supplied)
   QONTAK_API_BASE_URL: z.string().url().default("https://service-chat.qontak.com/api/open"),
@@ -75,6 +79,21 @@ const envSchema = z.object({
   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: z.string().optional().default(""),
   NEXT_PUBLIC_FIREBASE_APP_ID: z.string().optional().default(""),
   NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().optional().default(""),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV === "production") {
+    const knownInsecure = [
+      "dev-session-secret-change-in-production",
+      "tta-crm-super-secret-default-key-32chars",
+      "change-this-to-a-secure-random-32-byte-hex-string",
+    ];
+    if (data.SESSION_SECRET.length < 32 || knownInsecure.includes(data.SESSION_SECRET)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SESSION_SECRET"],
+        message: "SESSION_SECRET must be at least 32 characters long and cannot be a default placeholder in production.",
+      });
+    }
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

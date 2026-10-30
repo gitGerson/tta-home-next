@@ -10,6 +10,7 @@ export interface LdapConnectionConfig {
   useSsl: boolean;
   useTls: boolean;
   useSasl: boolean;
+  rejectUnauthorized?: boolean;
 }
 
 export interface LdapConfig {
@@ -37,6 +38,7 @@ export const ldapConfig: LdapConfig = {
       useSsl: env.LDAP_SSL,
       useTls: env.LDAP_TLS,
       useSasl: env.LDAP_SASL,
+      rejectUnauthorized: env.LDAP_REJECT_UNAUTHORIZED,
     },
   },
 };

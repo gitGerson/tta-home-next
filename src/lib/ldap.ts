@@ -81,7 +81,7 @@ function createLdapClient(connectionConfig: LdapConnectionConfig): Client {
 
   if (connectionConfig.useSsl) {
     clientOptions.tlsOptions = {
-      rejectUnauthorized: false,
+      rejectUnauthorized: connectionConfig.rejectUnauthorized ?? true,
     };
   }
 
@@ -106,7 +106,7 @@ export async function authenticateLdapUser(
 
   try {
     if (config.useTls) {
-      await adminClient.startTLS({ rejectUnauthorized: false });
+      await adminClient.startTLS({ rejectUnauthorized: config.rejectUnauthorized ?? true });
     }
 
     // Step 1: Bind as admin/service account if configured to search directory
@@ -160,7 +160,7 @@ export async function authenticateLdapUser(
     const userClient = createLdapClient(config);
     try {
       if (config.useTls) {
-        await userClient.startTLS({ rejectUnauthorized: false });
+        await userClient.startTLS({ rejectUnauthorized: config.rejectUnauthorized ?? true });
       }
 
       if (ldapConfig.logging) {

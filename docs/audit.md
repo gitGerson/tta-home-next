@@ -26,9 +26,9 @@ Critical and high vulnerabilities identified during the initial assessment are b
 | **SEC-02** | 🔴 **CRITICAL** | Stored XSS | Raw Unsanitized HTML Rendering in Chat Streams via `dangerouslySetInnerHTML` | [`src/modules/conversations/components/ChatMessageItem.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/ChatMessageItem.tsx) & [`CustomerChatView.tsx`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/components/CustomerChatView.tsx) | ✅ **RESOLVED** |
 | **SEC-03** | 🟠 **HIGH** | Broken Access Control | Unauthenticated WebSocket Topic Subscription on `/ws` | [`server.mjs`](file:///d:/TongTji/Project/tta-crm/server.mjs) & [`server/realtime-auth.mjs`](file:///d:/TongTji/Project/tta-crm/server/realtime-auth.mjs) | ✅ **RESOLVED** |
 | **SEC-04** | 🟠 **HIGH** | Authentication Bypass | Webhook Signature Verification Bypass for HOME and Unconditional Fallback for Qontak | [`app/api/webhooks/home/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/webhooks/home/route.ts) & [`webhook.service.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/webhook/services/webhook.service.ts) | ✅ **RESOLVED** |
-| **SEC-05** | 🟡 **MEDIUM** | Cryptographic Weakness | Low Entropy (40-bit / 10-hex chars) on Customer Session Tokens | [`conversation.repository.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/repositories/conversation.repository.ts#L64) | ⏳ **OPEN** |
-| **SEC-06** | 🟡 **MEDIUM** | Insecure Defaults | Hardcoded Fallback Secrets for `SESSION_SECRET` in Production | [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts#L10) & [`src/lib/auth.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts#L10) | ⏳ **OPEN** |
-| **SEC-07** | 🟡 **MEDIUM** | TLS Verification | Disabled TLS Certificate Verification (`rejectUnauthorized: false`) in LDAP Client | [`src/lib/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts#L84-L109) | ⏳ **OPEN** |
+| **SEC-05** | 🟡 **MEDIUM** | Cryptographic Weakness | Low Entropy (40-bit / 10-hex chars) on Customer Session Tokens | [`conversation.repository.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/repositories/conversation.repository.ts#L64) | ✅ **RESOLVED** |
+| **SEC-06** | 🟡 **MEDIUM** | Insecure Defaults | Hardcoded Fallback Secrets for `SESSION_SECRET` in Production | [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts#L10) & [`src/lib/auth.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts#L10) | ✅ **RESOLVED** |
+| **SEC-07** | 🟡 **MEDIUM** | TLS Verification | Disabled TLS Certificate Verification (`rejectUnauthorized: false`) in LDAP Client | [`src/lib/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts#L84-L109) | ✅ **RESOLVED** |
 | **SEC-08** | 🔵 **LOW / INFO** | Rate Limiting | Missing Rate Limiting on Login, Webhook, and File Upload Endpoints | Global (`app/api/*`, `authService`) | ⏳ **OPEN** |
 
 ---
@@ -136,18 +136,17 @@ Critical and high vulnerabilities identified during the initial assessment are b
 
 * **Vulnerability Type:** Insecure Randomness & Token Enumeration (CWE-330)
 * **Affected File:** [`src/modules/conversations/repositories/conversation.repository.ts#L64`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/repositories/conversation.repository.ts#L64)
-* **Status:** ⏳ **OPEN**
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  Customer room access tokens are generated as 5 random bytes:
+  Customer room access tokens were previously generated as 5 random bytes:
   ```typescript
   let sessionToken = crypto.randomBytes(5).toString("hex"); // 10 hex characters
   ```
-  $16^{10} = 2^{40} \approx 1.09 \times 10^{12}$ combinations. Because these tokens do not expire and serve as the sole bearer credential for customer conversation history, complaints, and ticket data, 40 bits of entropy is below modern security standards (minimum 128 bits).
-* **Remediation:**
-  Increase the token entropy to 16 or 32 random bytes (128-bit to 256-bit entropy):
-  ```typescript
-  let sessionToken = crypto.randomBytes(16).toString("hex"); // 32 characters
-  ```
+  $16^{10} = 2^{40} \approx 1.09 \times 10^{12}$ combinations. Because these tokens do not expire and serve as the bearer credential for customer web-chat links, 40 bits was prone to distributed enumeration.
+* **Remediation & Resolution Details:**
+  1. Updated token generator to `crypto.randomBytes(8).toString("hex")` (16 hexadecimal characters).
+  2. Per user preference to keep web-chat links concise, 8 bytes ($2^{64} \approx 1.84 \times 10^{19}$ combinations) delivers over $16.7\text{ million}$ times stronger resistance against brute-force enumeration attacks while preserving short URLs (`/c/3a4f89b1c2e04d7f`).
+  3. **Verified:** Tested in [`tests/security-medium.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-medium.test.ts).
 
 ---
 
@@ -155,44 +154,40 @@ Critical and high vulnerabilities identified during the initial assessment are b
 
 * **Vulnerability Type:** Hardcoded Cryptographic Key (CWE-798)
 * **Affected Files:**
-  * [`src/lib/env.ts#L10`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts#L10)
-  * [`src/lib/auth.ts#L10`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts#L10)
-  * [`server.mjs#L17`](file:///d:/TongTji/Project/tta-crm/server.mjs#L17)
-* **Status:** ⏳ **OPEN**
+  * [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts)
+  * [`src/lib/auth.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts)
+  * [`server.mjs`](file:///d:/TongTji/Project/tta-crm/server.mjs)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  If `SESSION_SECRET` is unset or blank, the system falls back to a public static string:
+  If `SESSION_SECRET` was unset or blank in `.env`, the system fell back to a public static string:
   `"dev-session-secret-change-in-production"` or `"tta-crm-super-secret-default-key-32chars"`.
 * **Attack Scenario:**
-  If a deployment misconfigures `.env`, an attacker can forge valid HS256 JWT tokens containing `userId: 1` and `role: "super_admin"`, obtaining complete administrative takeover.
-* **Remediation:**
-  Update `src/lib/env.ts` with strict Zod validation:
-  ```typescript
-  SESSION_SECRET: z.string().min(32).refine(
-    (val) => process.env.NODE_ENV !== "production" || val !== "dev-session-secret-change-in-production",
-    { message: "SESSION_SECRET must be securely generated and cannot use default value in production." }
-  )
-  ```
+  If an administrator deployed without setting `SESSION_SECRET`, an attacker could forge valid HS256 JWT tokens containing `userId: 1` and `role: "super_admin"`, obtaining complete administrative takeover.
+* **Remediation & Resolution Details:**
+  1. **Strict Zod Super-Refine in `src/lib/env.ts`:** Added `.superRefine` on `envSchema` requiring `SESSION_SECRET` to be $\ge 32$ characters and rejecting known default placeholder strings when `NODE_ENV === "production"`.
+  2. **Fail-Fast Auth Guard in `src/lib/auth.ts`:** `getSessionSecret()` throws a fatal error if insecure or default secret is detected in production.
+  3. **Fail-Fast Realtime Guard in `server.mjs`:** WebSocket server aborts startup immediately (`process.exit(1)`) if default secret is detected in production.
+  4. **Verified:** Tested in [`tests/security-medium.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-medium.test.ts).
 
 ---
 
 ### 🟡 SEC-07: Disabled TLS Certificate Validation in LDAP Client
 
 * **Vulnerability Type:** Improper Certificate Validation (CWE-295)
-* **Affected File:** [`src/lib/ldap.ts#L84, L109`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts#L84)
-* **Status:** ⏳ **OPEN**
+* **Affected Files:**
+  * [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts)
+  * [`src/config/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/config/ldap.ts)
+  * [`src/lib/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  The LDAP client options hardcode `rejectUnauthorized: false` for LDAPS and `startTLS`:
-  ```typescript
-  if (connectionConfig.useSsl) {
-    clientOptions.tlsOptions = {
-      rejectUnauthorized: false,
-    };
-  }
-  ```
+  The LDAP client options hardcoded `rejectUnauthorized: false` for LDAPS (`createLdapClient`) and `startTLS` (both admin bind and user bind operations).
 * **Attack Scenario:**
-  On a corporate local area network (LAN), an attacker performing ARP spoofing or rogue gateway attacks can intercept the TLS connection and harvest user credentials in plaintext during LDAP bind operations.
-* **Remediation:**
-  Set `rejectUnauthorized: true` by default in production, allowing administrators to optionally provide custom CA certificates (`ca` option) for internal corporate Active Directory certification authorities.
+  On a corporate network (LAN), an attacker performing ARP spoofing or MITM could present self-signed certificates and harvest user Active Directory / OpenLDAP credentials during authentication binds.
+* **Remediation & Resolution Details:**
+  1. Declared `LDAP_REJECT_UNAUTHORIZED` in `src/lib/env.ts` with a default of `true`, documented in `.env.example`.
+  2. Integrated `rejectUnauthorized` into `LdapConnectionConfig` in `src/config/ldap.ts`.
+  3. Updated `createLdapClient` and both `startTLS` calls in `src/lib/ldap.ts` to enforce `rejectUnauthorized: config.rejectUnauthorized ?? true`.
+  4. **Verified:** Tested in [`tests/security-medium.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-medium.test.ts).
 
 ---
 

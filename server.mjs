@@ -14,8 +14,19 @@ const port = parseInt(
   10
 );
 
+const knownInsecureSecrets = [
+  'dev-session-secret-change-in-production',
+  'tta-crm-super-secret-default-key-32chars',
+  'change-this-to-a-secure-random-32-byte-hex-string',
+];
+const rawSessionSecret = process.env.SESSION_SECRET || '';
+if (!dev && (!rawSessionSecret || rawSessionSecret.length < 32 || knownInsecureSecrets.includes(rawSessionSecret))) {
+  console.error('FATAL: Insecure or default SESSION_SECRET in production. Exiting.');
+  process.exit(1);
+}
+
 const JWT_SECRET = new TextEncoder().encode(
-  process.env.SESSION_SECRET || 'tta-crm-super-secret-default-key-32chars'
+  rawSessionSecret || 'tta-crm-super-secret-default-key-32chars'
 );
 
 const REDIS_HOST = process.env.REDIS_HOST || '127.0.0.1';

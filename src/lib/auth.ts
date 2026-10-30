@@ -6,8 +6,18 @@ import { env } from "@/lib/env";
 export const SESSION_COOKIE_NAME = "auth_session";
 
 function getSessionSecret(): Uint8Array {
+  const secret = process.env.SESSION_SECRET || env.SESSION_SECRET;
+  const isProd = (process.env.NODE_ENV || env.NODE_ENV) === "production";
+  const knownInsecure = [
+    "dev-session-secret-change-in-production",
+    "tta-crm-super-secret-default-key-32chars",
+    "change-this-to-a-secure-random-32-byte-hex-string",
+  ];
+  if (isProd && (!secret || secret.length < 32 || knownInsecure.includes(secret))) {
+    throw new Error("FATAL: Insecure or default SESSION_SECRET in production.");
+  }
   return new TextEncoder().encode(
-    env.SESSION_SECRET || "tta-crm-super-secret-default-key-32chars"
+    secret || "tta-crm-super-secret-default-key-32chars"
   );
 }
 
