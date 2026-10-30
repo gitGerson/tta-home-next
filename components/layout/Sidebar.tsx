@@ -42,7 +42,8 @@ export function Sidebar() {
     <aside
       style={{
         width: collapsed ? "64px" : "240px",
-        minHeight: "100vh",
+        height: "100dvh",
+        maxHeight: "100dvh",
         backgroundColor: "var(--color-surface)",
         borderRight: "1px solid var(--gray-a3)",
         display: "flex",
@@ -50,7 +51,8 @@ export function Sidebar() {
         transition: `width ${transitionDuration} ${easeCurve}`,
         willChange: "width",
         overflow: "visible",
-        position: "relative",
+        position: "sticky",
+        top: 0,
         flexShrink: 0,
         zIndex: 40,
       }}

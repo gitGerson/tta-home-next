@@ -14,8 +14,10 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
   return (
     <Flex
       style={{
-        minHeight: "100vh",
+        height: "100dvh",
+        maxHeight: "100dvh",
         width: "100%",
+        overflow: "hidden",
         backgroundColor: "var(--gray-1)",
       }}
     >
@@ -24,6 +26,7 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
         style={{
           flex: 1,
           minWidth: 0,
+          height: "100dvh",
           overflowY: "auto",
           backgroundColor: "var(--gray-1)",
         }}
