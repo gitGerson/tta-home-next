@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Box, Flex, Text, Tooltip } from "@radix-ui/themes";
 import { logoutAction } from "@/modules/auth/actions";
+import { PwaNotificationController } from "@/modules/notifications/components/PwaNotificationController";
 
 interface NavItem {
   title: string;
@@ -30,7 +31,7 @@ const navItems: NavItem[] = [
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 
-export function Sidebar() {
+export function Sidebar({ userId }: { userId?: number | null }) {
   const [collapsed, setCollapsed] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const pathname = usePathname();
@@ -306,13 +307,16 @@ export function Sidebar() {
         })}
       </Flex>
 
-      {/* Footer / Logout */}
-      <Box
+      {/* Footer / PWA & Notifications + Logout */}
+      <Flex
+        direction="column"
+        gap="1"
         p="3"
         style={{
           borderTop: "1px solid var(--gray-a3)",
         }}
       >
+        <PwaNotificationController collapsed={collapsed} userId={userId} />
         <form action={logoutAction} style={{ width: "100%" }}>
           <Tooltip
             content="Sign Out"
@@ -383,7 +387,7 @@ export function Sidebar() {
             </button>
           </Tooltip>
         </form>
-      </Box>
+      </Flex>
     </aside>
   );
 }

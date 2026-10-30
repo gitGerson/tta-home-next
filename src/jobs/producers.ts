@@ -106,13 +106,29 @@ export async function enqueueOutboxEvent(
 
 /**
  * Enqueue an agent push notification job.
+ * If no BullMQ notification worker is currently attached (e.g. single-process local dev),
+ * also dispatches directly in the background so notifications work out-of-the-box.
  */
 export async function enqueueNotification(
   rawPayload: NotificationDispatchJobPayload
 ): Promise<boolean> {
   const payload = notificationDispatchJobSchema.parse(rawPayload);
   try {
-    await getNotificationsQueue().add(JOB_NAMES.NOTIFICATION_DISPATCH, payload);
+    const queue = getNotificationsQueue();
+    await queue.add(JOB_NAMES.NOTIFICATION_DISPATCH, payload);
+
+    try {
+      const workersCount = await queue.getWorkersCount();
+      if (workersCount === 0) {
+        const { notificationService } = await import(
+          "@/modules/notifications/services/notification.service"
+        );
+        void notificationService.dispatchPushToUser(payload);
+      }
+    } catch {
+      // Non-blocking worker count check
+    }
+
     return true;
   } catch (err) {
     console.warn(

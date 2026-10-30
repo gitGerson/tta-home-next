@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { Box, Flex } from "@radix-ui/themes";
 import { realtimeClient } from "@/realtime/client";
 import { listConversationsAction } from "../actions";
@@ -12,8 +13,12 @@ import { ChatStreamPane } from "./ChatStreamPane";
 import type { ConversationSessionDTO } from "../types";
 
 export function LiveChatWorkspace() {
+  const searchParams = useSearchParams();
+  const deepLinkSessionId = searchParams.get("sessionId");
   const [sessions, setSessions] = useState<ConversationSessionDTO[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
+    deepLinkSessionId || null
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterTabKey>("ALL");
   const [isLoading, setIsLoading] = useState(true);
@@ -47,6 +52,14 @@ export function LiveChatWorkspace() {
       ignore = true;
     };
   }, []);
+
+  // Synchronize selectedSessionId when deep-linked via ?sessionId=...
+  useEffect(() => {
+    if (deepLinkSessionId) {
+      setSelectedSessionId(deepLinkSessionId);
+      setActiveFilter("ALL");
+    }
+  }, [deepLinkSessionId]);
 
   // Subscribe to real-time connection state and conversation list updates
   useEffect(() => {

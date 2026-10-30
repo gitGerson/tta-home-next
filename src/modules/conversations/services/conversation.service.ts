@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
-import { enqueueQontakResolveRetry } from "@/jobs/producers";
+import { enqueueNotification, enqueueQontakResolveRetry } from "@/jobs/producers";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
@@ -400,6 +400,26 @@ export const conversationService = {
       },
     });
 
+    if (params.targetAgentId && params.targetAgentId !== params.actorId) {
+      const customerLabel =
+        current.room.customerIdentity.name ||
+        current.room.customerIdentity.phoneNumber ||
+        "Pelanggan";
+      void enqueueNotification({
+        recipientUserId: params.targetAgentId,
+        title: `Transfer Chat dari ${params.actorName}`,
+        body: cleanReason
+          ? `${customerLabel}: ${cleanReason}`
+          : `Percakapan dengan ${customerLabel} telah ditransfer kepada Anda.`,
+        deepLink: `/live-chat?sessionId=${encodeURIComponent(params.sessionId)}`,
+        metadata: {
+          kind: "session_transferred",
+          sessionId: params.sessionId,
+          transferredBy: params.actorName,
+        },
+      });
+    }
+
     return updatedDetail;
   },
 
@@ -570,6 +590,27 @@ export const conversationService = {
       entityId: session.id,
       payload: { sessionId: session.id },
     });
+
+    if (session.status === "ACTIVE" && session.assignedAgentId) {
+      const customerLabel =
+        room.customerIdentity.name ||
+        room.customerIdentity.phoneNumber ||
+        "Pelanggan";
+      void enqueueNotification({
+        recipientUserId: session.assignedAgentId,
+        title: `Pesan Baru dari ${customerLabel}`,
+        body:
+          params.content.length > 120
+            ? `${params.content.slice(0, 117)}...`
+            : params.content,
+        deepLink: `/live-chat?sessionId=${encodeURIComponent(session.id)}`,
+        metadata: {
+          kind: "customer_message",
+          sessionId: session.id,
+          messageId: dto.id,
+        },
+      });
+    }
 
     // Progress chatbot flow if session is in BOT mode or customer selected an option/button
     if (session.status === "BOT" || params.metadata?.sourceNodeId || params.metadata?.handleId) {

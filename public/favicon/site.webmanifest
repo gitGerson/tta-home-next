@@ -1,20 +1,54 @@
 {
+  "id": "/",
   "name": "Tong Tji Customer Care CRM",
   "short_name": "TTA CRM",
+  "description": "Internal Customer Relationship Management & Live Chat Workspace — Tong Tji",
+  "start_url": "/live-chat",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#15803d",
+  "background_color": "#ffffff",
   "icons": [
     {
       "src": "/favicon/android-chrome-192x192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
       "src": "/favicon/android-chrome-512x512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ],
-  "theme_color": "#15803d",
-  "background_color": "#ffffff",
-  "display": "standalone"
+  "shortcuts": [
+    {
+      "name": "Live Chat",
+      "short_name": "Live Chat",
+      "description": "Open Live Chat Agent Workspace",
+      "url": "/live-chat",
+      "icons": [
+        {
+          "src": "/favicon/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Tickets",
+      "short_name": "Tickets",
+      "description": "Open Customer Complaint Tickets",
+      "url": "/tickets",
+      "icons": [
+        {
+          "src": "/favicon/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
-

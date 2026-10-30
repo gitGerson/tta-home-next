@@ -21,7 +21,7 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
         backgroundColor: "var(--gray-1)",
       }}
     >
-      <Sidebar />
+      <Sidebar userId={session.userId} />
       <Box
         style={{
           flex: 1,

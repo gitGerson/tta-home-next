@@ -54,6 +54,9 @@ export const PERMISSIONS = {
   // Reporting & SLA Analytics
   REPORTS_READ: "reports.read",
   REPORTS_EXPORT: "reports.export",
+
+  // Push Notifications & PWA Devices
+  NOTIFICATIONS_MANAGE: "notifications.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -185,6 +188,12 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.REPORTS_EXPORT,
     description: "Export complaint tickets and performance reports to CSV/Excel",
+  },
+
+  // Push Notifications & PWA Devices
+  {
+    name: PERMISSIONS.NOTIFICATIONS_MANAGE,
+    description: "Manage device push notification registrations and test notifications",
   },
 ];
 

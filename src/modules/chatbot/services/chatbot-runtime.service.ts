@@ -9,7 +9,7 @@ import { assignmentService } from "@/modules/assignments/services/assignment.ser
 import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
-import { enqueueQontakResolveRetry } from "@/jobs/producers";
+import { enqueueNotification, enqueueQontakResolveRetry } from "@/jobs/producers";
 
 function mapMessageDTO(raw: {
   id: string;
@@ -252,6 +252,22 @@ export const chatbotRuntimeService = {
         latestMessage: dto,
       },
     });
+
+    // 3b. If a live agent was assigned via Round-Robin, enqueue FCM/PWA push notification
+    if (isAssign && assignedAgent) {
+      const categoryLabel = nodeData.specialization || "General";
+      void enqueueNotification({
+        recipientUserId: assignedAgent.id,
+        title: `Chat Baru Ditugaskan (${categoryLabel})`,
+        body: `Pelanggan menunggu bantuan Anda di ruang Live Chat.`,
+        deepLink: `/live-chat?sessionId=${encodeURIComponent(sessionId)}`,
+        metadata: {
+          kind: "session_assigned",
+          sessionId,
+          serviceCategory: categoryLabel,
+        },
+      });
+    }
 
     // 4. If this node is terminal RESOLVE, hit Qontak Resolve Room API asynchronously
     if (isResolve) {

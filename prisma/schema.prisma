@@ -158,10 +158,27 @@ model User {
   escalatedWorkOrders WorkOrder[]        @relation("WorkOrderEscalator")
   createdFlows     ChatbotFlow[]         @relation("FlowCreator")
   releasedSnapshots ChatbotFlowSnapshot[] @relation("SnapshotReleaser")
+  deviceTokens     DeviceToken[]
   createdAt        DateTime              @default(now()) @map("created_at")
   updatedAt        DateTime              @updatedAt @map("updated_at")
 
   @@map("users")
+}
+
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     Int      @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique @db.VarChar(512)
+  platform   String   @default("web") @db.VarChar(64) // "web" | "pwa"
+  userAgent  String?  @map("user_agent") @db.VarChar(500)
+  isActive   Boolean  @default(true) @map("is_active")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, isActive])
+  @@map("device_tokens")
 }
 
 model Role {

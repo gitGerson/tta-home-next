@@ -65,6 +65,16 @@ const envSchema = z.object({
   QONTAK_API_TOKEN: z.string().optional(),
   HOME_API_BASE_URL: z.string().url().optional(),
   HOME_API_TOKEN: z.string().optional(),
+
+  // Firebase Cloud Messaging (FCM Push Notifications - Server & Client Optional)
+  FIREBASE_PROJECT_ID: z.string().optional().default(""),
+  FIREBASE_CLIENT_EMAIL: z.string().optional().default(""),
+  FIREBASE_PRIVATE_KEY: z.string().optional().default(""),
+  NEXT_PUBLIC_FIREBASE_API_KEY: z.string().optional().default(""),
+  NEXT_PUBLIC_FIREBASE_PROJECT_ID: z.string().optional().default(""),
+  NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: z.string().optional().default(""),
+  NEXT_PUBLIC_FIREBASE_APP_ID: z.string().optional().default(""),
+  NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

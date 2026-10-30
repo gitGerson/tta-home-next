@@ -9,6 +9,7 @@ import { workOrderService } from "@/modules/work-orders/services/work-order.serv
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { publishRealtimeEvent } from "@/realtime/publisher";
+import { notificationService } from "@/modules/notifications/services/notification.service";
 
 export interface MinimalQueueJob {
   id?: string;
@@ -22,6 +23,7 @@ export interface ProcessorDependencies {
   resolveRoomOnQontak: typeof resolveQontakRoom;
   logWebhookEvent: typeof webhookRepository.createWebhookEvent;
   publishRealtime: typeof publishRealtimeEvent;
+  dispatchNotification?: typeof notificationService.dispatchPushToUser;
 }
 
 const defaultDeps: ProcessorDependencies = {
@@ -30,6 +32,8 @@ const defaultDeps: ProcessorDependencies = {
   resolveRoomOnQontak: resolveQontakRoom,
   logWebhookEvent: (data) => webhookRepository.createWebhookEvent(data),
   publishRealtime: publishRealtimeEvent,
+  dispatchNotification: (payload) =>
+    notificationService.dispatchPushToUser(payload),
 };
 
 /**
@@ -122,16 +126,30 @@ export async function processOutboxJob(
  * - notification.dispatch
  */
 export async function processNotificationJob(
-  job: MinimalQueueJob
-): Promise<{ sent: boolean; recipientUserId: number; title: string }> {
+  job: MinimalQueueJob,
+  deps: ProcessorDependencies = defaultDeps
+): Promise<{
+  sent: boolean;
+  recipientUserId: number;
+  title: string;
+  fcmSentCount?: number;
+  activeTokenCount?: number;
+}> {
   const payload = notificationDispatchJobSchema.parse(job.data);
+  const dispatch =
+    deps.dispatchNotification ??
+    ((p) => notificationService.dispatchPushToUser(p));
+
+  const res = await dispatch(payload);
   console.info(
-    `[Worker:Notifications] Dispatched notification "${payload.title}" to user #${payload.recipientUserId}`
+    `[Worker:Notifications] Dispatched notification "${payload.title}" to user #${payload.recipientUserId} (activeTokens=${res.activeTokenCount}, fcmSent=${res.fcmSentCount})`
   );
   return {
     sent: true,
     recipientUserId: payload.recipientUserId,
     title: payload.title,
+    fcmSentCount: res.fcmSentCount,
+    activeTokenCount: res.activeTokenCount,
   };
 }
 

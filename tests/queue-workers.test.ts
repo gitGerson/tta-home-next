@@ -243,14 +243,32 @@ describe("BullMQ Queue Worker Schemas & Processors", () => {
     });
 
     it("dispatches notification job cleanly", async () => {
-      const res = await processNotificationJob({
-        name: JOB_NAMES.NOTIFICATION_DISPATCH,
-        data: {
-          recipientUserId: 7,
-          title: "Pesan Baru",
-          body: "Pelanggan mengirim pesan",
+      const mockDeps: ProcessorDependencies = {
+        retryHomeWorkOrder: async () => ({ skipped: true }),
+        resolveRoomOnQontak: async () => ({ success: true, httpCode: 200, message: "OK" }),
+        logWebhookEvent: async () => ({} as never),
+        publishRealtime: async () => ({} as never),
+        dispatchNotification: async (payload) => ({
+          recipientUserId: payload.recipientUserId,
+          title: payload.title,
+          activeTokenCount: 1,
+          fcmSentCount: 1,
+          deactivatedTokenCount: 0,
+          realtimePublished: true,
+        }),
+      };
+
+      const res = await processNotificationJob(
+        {
+          name: JOB_NAMES.NOTIFICATION_DISPATCH,
+          data: {
+            recipientUserId: 7,
+            title: "Pesan Baru",
+            body: "Pelanggan mengirim pesan",
+          },
         },
-      });
+        mockDeps
+      );
 
       assert.equal(res.sent, true);
       assert.equal(res.recipientUserId, 7);
