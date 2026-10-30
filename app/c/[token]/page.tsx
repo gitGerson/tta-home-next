@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { conversationService } from "@/modules/conversations/services/conversation.service";
 import { CustomerChatView } from "@/modules/conversations/components/CustomerChatView";
+import { headers } from "next/headers";
+import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
 
 interface CustomerChatPageProps {
   params: Promise<{ token: string }>;
@@ -9,6 +11,35 @@ interface CustomerChatPageProps {
 
 async function CustomerChatContent({ params }: CustomerChatPageProps) {
   const { token } = await params;
+
+  const headerList = await headers();
+  const clientIp = getClientIp(headerList);
+
+  const rateLimit = await checkRateLimit({
+    key: `chat:${clientIp}`,
+    limit: 60,
+    windowSeconds: 60,
+  });
+
+  if (!rateLimit.success) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4 font-sans text-center">
+        <div className="bg-white rounded-3xl p-8 shadow-xl border border-gray-100 max-w-md w-full flex flex-col items-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-600 font-bold text-xl flex items-center justify-center border border-amber-100 shadow-inner">
+            ⏳
+          </div>
+          <h1 className="text-xl font-bold text-gray-900">Terlalu Banyak Permintaan</h1>
+          <p className="text-xs text-gray-500 leading-relaxed">
+            Sistem mendeteksi terlalu banyak permintaan dari perangkat Anda. Silakan tunggu sekitar{" "}
+            {rateLimit.resetSeconds} detik sebelum memuat ulang halaman ini.
+          </p>
+          <div className="mt-2 p-3 bg-gray-50 border border-gray-100 rounded-2xl text-[11px] text-gray-400 w-full">
+            Tong Tji Customer Care • Perlindungan Keamanan
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!token || token.trim().length === 0) {
     notFound();

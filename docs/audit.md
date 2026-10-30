@@ -29,7 +29,8 @@ Critical and high vulnerabilities identified during the initial assessment are b
 | **SEC-05** | 🟡 **MEDIUM** | Cryptographic Weakness | Low Entropy (40-bit / 10-hex chars) on Customer Session Tokens | [`conversation.repository.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/conversations/repositories/conversation.repository.ts#L64) | ✅ **RESOLVED** |
 | **SEC-06** | 🟡 **MEDIUM** | Insecure Defaults | Hardcoded Fallback Secrets for `SESSION_SECRET` in Production | [`src/lib/env.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/env.ts#L10) & [`src/lib/auth.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/auth.ts#L10) | ✅ **RESOLVED** |
 | **SEC-07** | 🟡 **MEDIUM** | TLS Verification | Disabled TLS Certificate Verification (`rejectUnauthorized: false`) in LDAP Client | [`src/lib/ldap.ts`](file:///d:/TongTji/Project/tta-crm/src/lib/ldap.ts#L84-L109) | ✅ **RESOLVED** |
-| **SEC-08** | 🔵 **LOW / INFO** | Rate Limiting | Missing Rate Limiting on Login, Webhook, and File Upload Endpoints | Global (`app/api/*`, `authService`) | ⏳ **OPEN** |
+| **SEC-08** | 🔵 **LOW / INFO** | Rate Limiting | Missing Rate Limiting on Login, Webhook, and File Upload Endpoints | Global (`app/api/*`, `authService`) | ✅ **RESOLVED** |
+| **SEC-09** | 🔵 **LOW / INFO** | Browser Hardening | Missing Global HTTP Security Headers (X-Frame-Options, Nosniff, Referrer, Permissions) | [`next.config.ts`](file:///d:/TongTji/Project/tta-crm/next.config.ts) | ✅ **RESOLVED** |
 
 ---
 
@@ -195,17 +196,44 @@ Critical and high vulnerabilities identified during the initial assessment are b
 
 * **Vulnerability Type:** Uncontrolled Resource Consumption (CWE-400 / CWE-799)
 * **Affected Endpoints:**
-  * Agent Login: `/login` (via `authService.authenticate`)
-  * Web-chat entry: `/c/[token]`
-  * Media upload: `/api/conversations/upload`
-* **Status:** ⏳ **OPEN**
+  * Agent Login: `/login` (via `loginAction` in [`src/modules/auth/actions.ts`](file:///d:/TongTji/Project/tta-crm/src/modules/auth/actions.ts))
+  * Media upload: `POST /api/conversations/upload` in [`app/api/conversations/upload/route.ts`](file:///d:/TongTji/Project/tta-crm/app/api/conversations/upload/route.ts)
+  * Web-chat entry: `GET /c/[token]` in [`app/c/[token]/page.tsx`](file:///d:/TongTji/Project/tta-crm/app/c/[token]/page.tsx)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
 * **Mechanics:**
-  The application currently has no IP-based or account-based rate limiter.
-* **Attack Scenario:**
-  * Password brute-forcing against the `admin` account.
-  * Distributed DoS or storage exhaustion by repeatedly uploading 10MB files to the private S3 bucket.
-* **Remediation:**
-  Integrate Redis-based rate limiting (e.g. using `ioredis` sliding window or token bucket algorithm) on public-facing endpoints.
+  The application previously had no IP-based or account-based rate limiter, leaving endpoints vulnerable to credential stuffing on agent logins, storage exhaustion on private S3 file uploads, and high-frequency token enumeration scans on customer chat URLs.
+* **Remediation & Resolution Details:**
+  1. **Centralized Redis Rate Limiter:**
+     * Implemented [`src/infrastructure/redis/rate-limiter.ts`](file:///d:/TongTji/Project/tta-crm/src/infrastructure/redis/rate-limiter.ts) using `cacheRedis` (`ioredis`), featuring atomic increment and TTL expiry.
+     * Features resilient **fail-open error handling**: if Redis encounters temporary downtime, requests are safely allowed with a console warning so customer care operations remain uninterrupted.
+     * Extracts client IPs reliably via `getClientIp(...)` from `x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip`.
+  2. **Agent Login Protection:**
+     * Rate limit: **5 attempts per 5 minutes** per IP.
+     * Returns a user-friendly error message with remaining wait time.
+  3. **Media Upload Protection:**
+     * Rate limit: **20 uploads per minute** per IP.
+     * Rejects excess uploads with HTTP 429 Too Many Requests and standard `Retry-After: <seconds>` header.
+  4. **Customer Chat Protection:**
+     * Rate limit: **60 page requests per minute** per IP.
+     * Displays a polite cooldown screen preventing automated database load.
+  5. **Verified:** Tested in [`tests/security-low.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-low.test.ts).
+
+---
+
+### 🔵 SEC-09: Global HTTP Browser Security Headers
+
+* **Vulnerability Type:** Protection Mechanism Failure (CWE-693)
+* **Affected File:** [`next.config.ts`](file:///d:/TongTji/Project/tta-crm/next.config.ts)
+* **Status:** ✅ **RESOLVED** (October 30, 2026)
+* **Mechanics:**
+  The application previously lacked standard browser security response headers, potentially exposing users to clickjacking, MIME type confusion, and unauthorized browser feature access.
+* **Remediation & Resolution Details:**
+  * Configured `headers()` in [`next.config.ts`](file:///d:/TongTji/Project/tta-crm/next.config.ts) applying across all paths `/:path*`:
+    * `X-Content-Type-Options: nosniff` (neutralizes MIME confusion attacks)
+    * `X-Frame-Options: SAMEORIGIN` (prevents UI clickjacking attacks)
+    * `Referrer-Policy: strict-origin-when-cross-origin` (protects sensitive path referrer leakage)
+    * `Permissions-Policy: camera=(), microphone=(), geolocation=()` (restricts unnecessary sensitive browser APIs)
+  * **Verified:** Tested in [`tests/security-low.test.ts`](file:///d:/TongTji/Project/tta-crm/tests/security-low.test.ts).
 
 ---
 
@@ -230,14 +258,15 @@ flowchart TD
         F4["SEC-03: Scope authorization in WebSocket server.mjs [RESOLVED]"]:::done
     end
 
-    subgraph Phase2["Phase 2: Authentication & Cryptography (Next)"]
-        F5["SEC-05: Increase sessionToken entropy to 16 bytes"]
-        F6["SEC-06: Strict production enforcement for SESSION_SECRET"]
+    subgraph Phase2["Phase 2: Authentication & Cryptography (Completed)"]
+        F5["SEC-05: Increase sessionToken entropy to 8 bytes [RESOLVED]"]:::done
+        F6["SEC-06: Strict production enforcement for SESSION_SECRET [RESOLVED]"]:::done
     end
 
-    subgraph Phase3["Phase 3: Hardening & Infrastructure (Week 1)"]
-        F7["SEC-07: Enable TLS verification in LDAP"]
-        F8["SEC-08: Add Redis rate limiting for auth & upload endpoints"]
+    subgraph Phase3["Phase 3: Hardening & Infrastructure (Completed)"]
+        F7["SEC-07: Enable TLS verification in LDAP [RESOLVED]"]:::done
+        F8["SEC-08: Add Redis rate limiting for auth, upload & chat [RESOLVED]"]:::done
+        F9["SEC-09: Add global HTTP security headers [RESOLVED]"]:::done
     end
 
     Phase1 --> Phase2 --> Phase3

@@ -4,11 +4,35 @@ import { getSession } from "@/lib/auth";
 import { storageAdapter } from "@/infrastructure/storage/adapter";
 import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
 import { env } from "@/lib/env";
+import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIp(request);
+
+    // Rate limit: 20 uploads per minute per IP
+    const rateLimit = await checkRateLimit({
+      key: `upload:${clientIp}`,
+      limit: 20,
+      windowSeconds: 60,
+    });
+
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Terlalu banyak permintaan unggah file. Silakan tunggu beberapa saat.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rateLimit.resetSeconds),
+          },
+        }
+      );
+    }
     const session = await getSession();
     const tokenHeader = request.headers.get("x-session-token");
     let isAuthorized = Boolean(session);

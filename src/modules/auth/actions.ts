@@ -2,15 +2,34 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { loginSchema } from "@/modules/auth/schemas/auth.schema";
 import { authService } from "@/modules/auth/services/auth.service";
 import { createSessionToken, setSessionCookie, clearSessionCookie } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
 import type { ActionResponse } from "@/modules/auth/types";
 
 export async function loginAction(
   _prevState: ActionResponse | null,
   formData: FormData
 ): Promise<ActionResponse> {
+  const headerList = await headers();
+  const clientIp = getClientIp(headerList);
+
+  // Rate limit: 5 attempts per 5 minutes per IP
+  const rateLimit = await checkRateLimit({
+    key: `login:${clientIp}`,
+    limit: 5,
+    windowSeconds: 300,
+  });
+
+  if (!rateLimit.success) {
+    return {
+      success: false,
+      message: `Terlalu banyak percobaan login. Silakan coba lagi dalam ${rateLimit.resetSeconds} detik.`,
+    };
+  }
+
   const rawData = {
     username: formData.get("username"),
     password: formData.get("password"),
