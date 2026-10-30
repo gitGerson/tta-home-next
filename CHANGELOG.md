@@ -22,6 +22,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 * **Tickets Header Collision:** Resolved overlap issue where the `[ ↻ ]` refresh button was rendered on top of the `Live` WebSocket badge on mobile screens.
 * **Chat Stream Pane Declaration Order:** Fixed variable initialization order for `sessionId` in `ChatStreamPane.tsx`.
 
+### Security
+* **SSRF Neutralization in Media Preview (SEC-01):** Removed arbitrary `fetch(urlParam)` proxy fallback in `app/api/conversations/media/preview/route.ts`. Enforced strict `conversations/` path prefix, path traversal protection (`..`, `//`), and forced `Content-Disposition: attachment` on SVG files to block SVG-embedded JavaScript execution.
+* **Stored XSS Sanitization (SEC-02):** Centralized HTML sanitization in `src/lib/sanitize.ts` using `isomorphic-dompurify`. Sanitized all rich-text message rendering in `ChatMessageItem.tsx`, customer web-chat bubbles (`CustomerChatView.tsx`), and T&C modals (`CustomerTncModal.tsx`).
+* **WebSocket Scope Authorization (SEC-03):** Implemented `isAuthorizedForScope` in `server.mjs` and `server/realtime-auth.mjs`. Enforced agent session authentication for internal CRM scopes, user-matching on notification streams, and customer session token validation against Prisma database records.
+* **External Webhook Signature Enforcement (SEC-04):** Closed signature verification bypass in HOME Work Order webhook (`app/api/webhooks/home/route.ts`), enforcing mandatory HMAC SHA-256 signatures with HTTP 401 on invalid/missing headers. Enforced fail-closed behavior for Qontak callback tokens in production (`src/modules/webhook/services/webhook.service.ts`).
+* **Customer Session Token Entropy (SEC-05):** Increased customer web-chat token generation from 5 random bytes (40-bit) to 8 bytes (64-bit / 16 hex characters) in `conversation.repository.ts`, delivering $16.7\text{ million}\times$ stronger brute-force resistance while keeping links concise.
+* **Production Session Secret Validation (SEC-06):** Added strict Zod `.superRefine` in `src/lib/env.ts` requiring $\ge 32$-character non-placeholder `SESSION_SECRET` in production, backed by runtime fail-fast guards in `src/lib/auth.ts` and `server.mjs`.
+* **LDAP TLS Certificate Validation (SEC-07):** Added configurable `LDAP_REJECT_UNAUTHORIZED` (default `true`) in `src/lib/env.ts`, `src/config/ldap.ts`, and enforced TLS certificate verification across `createLdapClient` and `startTLS` in `src/lib/ldap.ts`.
+* **Redis Rate Limiter on Public Endpoints (SEC-08):** Implemented atomic rate limiter in `src/infrastructure/redis/rate-limiter.ts` with graceful fail-open fallback. Applied rate limiting to agent login (5 attempts / 5 min), file uploads (20 uploads / min with HTTP 429 & `Retry-After`), and customer chat entry (60 requests / min).
+* **Global Browser Security Headers (SEC-09):** Configured standard HTTP security response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`) in `next.config.ts`.
+
 ---
 
 ## [0.3.0] - 2026-10-28
