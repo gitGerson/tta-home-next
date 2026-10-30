@@ -16,6 +16,16 @@ export function isFirebaseServerConfigured(): boolean {
   );
 }
 
+export function normalizeFirebasePrivateKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/,+$/, "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\n/g, "\n")
+    .trim();
+}
+
 /**
  * Generates and caches a short-lived Google OAuth2 access token for FCM HTTP v1
  * using the configured Service Account credentials.
@@ -26,8 +36,12 @@ export async function getFirebaseAccessToken(): Promise<string> {
     return cachedAccessToken.token;
   }
 
-  const clientEmail = env.FIREBASE_CLIENT_EMAIL.trim();
-  const privateKeyPem = env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n").trim();
+  const clientEmail = env.FIREBASE_CLIENT_EMAIL
+    .trim()
+    .replace(/,+$/, "")
+    .replace(/^["']|["']$/g, "")
+    .trim();
+  const privateKeyPem = normalizeFirebasePrivateKey(env.FIREBASE_PRIVATE_KEY);
 
   const privateKey = await importPKCS8(privateKeyPem, "RS256");
   const nowSec = Math.floor(nowMs / 1000);

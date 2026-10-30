@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, BellOff, Download, Loader2 } from "lucide-react";
 import { Flex, Text, Tooltip } from "@radix-ui/themes";
 import { realtimeClient } from "@/realtime/client";
+import { requestFcmBrowserToken } from "@/integrations/firebase/browser";
 import {
   registerDeviceTokenAction,
   unregisterDeviceTokenAction,
@@ -41,36 +42,16 @@ function getOrCreateLocalDeviceToken(): string {
   return token;
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
 async function resolvePushToken(
   swReg: ServiceWorkerRegistration | null
 ): Promise<string> {
-  const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY?.trim();
-  if (swReg && "pushManager" in swReg && vapidKey) {
-    try {
-      const existingSub = await swReg.pushManager.getSubscription();
-      if (existingSub) {
-        return JSON.stringify(existingSub.toJSON());
-      }
-      const sub = await swReg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-      });
-      return JSON.stringify(sub.toJSON());
-    } catch {
-      // Fallback to local device token if VAPID subscription fails
-    }
+  // 1. Try acquiring a real Firebase Cloud Messaging registration token if configured
+  const fcmToken = await requestFcmBrowserToken(swReg);
+  if (fcmToken) {
+    return fcmToken;
   }
+
+  // 2. Fallback to local PWA device token for WebSocket + Service Worker bridge
   return getOrCreateLocalDeviceToken();
 }
 

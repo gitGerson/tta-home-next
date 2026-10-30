@@ -87,7 +87,7 @@ export async function sendTestPushNotificationAction() {
     const result = await notificationService.dispatchPushToUser({
       recipientUserId: session.userId,
       title: "Tong Tji CRM — Notifikasi Aktif",
-      body: `Halo ${session.name || session.username}, perangkat Anda siap menerima notifikasi chat pelanggan.`,
+      body: `Halo @${session.username}, perangkat Anda siap menerima notifikasi chat pelanggan.`,
       deepLink: "/live-chat",
       metadata: {
         kind: "test_notification",
