@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { hasPermission, hasAnyPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
@@ -82,8 +83,30 @@ export async function listActiveFormTemplatesAction(): Promise<
 }
 
 export async function getFormTemplateByIdAction(
-  id: string
+  id: string,
+  sessionToken?: string
 ): Promise<ActionResponse<FormTemplateDTO | null>> {
+  // 1. If sessionToken is provided, authorize as customer with active room token
+  if (sessionToken && sessionToken.trim().length > 0) {
+    const room = await prisma.conversationRoom.findUnique({
+      where: { sessionToken: sessionToken.trim() },
+    });
+    if (!room) {
+      return { success: false, message: "Sesi percakapan tidak valid atau telah berakhir." };
+    }
+    try {
+      const template = await formTemplateService.getById(id);
+      if (!template || !template.isActive) {
+        return { success: false, message: "Formulir tidak ditemukan atau sudah tidak aktif." };
+      }
+      return { success: true, data: template };
+    } catch (error) {
+      const err = error as Error;
+      return { success: false, message: err.message || "Gagal memuat formulir." };
+    }
+  }
+
+  // 2. Otherwise authorize as agent/admin with session
   const session = await getSession();
   if (!session) {
     return { success: false, message: "Invalid session. Please log in again." };

@@ -61,7 +61,7 @@ export function CustomerFormFillModal({
       setFormData({});
       setUploadedFiles([]);
 
-      getFormTemplateByIdAction(templateId)
+      getFormTemplateByIdAction(templateId, sessionToken)
         .then((res) => {
           if (!ignore && res.success && res.data) {
             setTemplate(res.data);
