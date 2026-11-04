@@ -388,7 +388,7 @@ export const webhookService = {
     }
 
     // Ensure customer identity, conversation room, and session exist in CRM DB
-    const { room } = await conversationService.ensureCustomerRoomAndSession({
+    const { room, isExistingActiveSession } = await conversationService.ensureCustomerRoomAndSession({
       channelIntegrationId: channelId,
       accountUniqId,
       name: customerName,
@@ -398,9 +398,17 @@ export const webhookService = {
 
     const appBaseUrl = (env.APP_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
     const personalChatLink = `${appBaseUrl}/c/${room.sessionToken}`;
-    const messageText = settings.openingMessageTemplate.includes("{link}")
-      ? settings.openingMessageTemplate.replaceAll("{link}", personalChatLink)
-      : `${settings.openingMessageTemplate}\n${personalChatLink}`;
+
+    // Opsi A: If customer already had an active session (e.g. started via web-chat) and chats on WhatsApp,
+    // send a contextual reply pointing them back to their ongoing session.
+    let messageText: string;
+    if (isExistingActiveSession) {
+      messageText = `Halo! Anda saat ini memiliki sesi percakapan yang sedang berlangsung. Silakan lanjutkan obrolan Anda melalui tautan berikut:\n${personalChatLink}`;
+    } else {
+      messageText = settings.openingMessageTemplate.includes("{link}")
+        ? settings.openingMessageTemplate.replaceAll("{link}", personalChatLink)
+        : `${settings.openingMessageTemplate}\n${personalChatLink}`;
+    }
 
     const enabledAtReceipt = settings.autoReplyEnabled && settings.accessTokenConfigured;
 

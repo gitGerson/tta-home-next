@@ -20,6 +20,10 @@ import type {
   PaginatedResult,
 } from "./types";
 import { prisma } from "@/lib/prisma";
+import { formTemplateService } from "@/modules/forms/services/form-template.service";
+import type { FormTemplateDTO } from "@/modules/forms/types";
+import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
+import { publishRealtimeEvent } from "@/realtime/publisher";
 
 export async function listTicketsAction(
   input: TicketFilterInput = {}
@@ -391,7 +395,7 @@ export async function submitCustomerFormAction(input: {
 
     // 4. Save a system/activity chat message into the conversation session so both agent & customer see it!
     if (currentSession) {
-      await prisma.message.create({
+      const formSubmittedMsg = await prisma.message.create({
         data: {
           sessionId: currentSession.id,
           senderType: "SYSTEM",
@@ -405,6 +409,26 @@ export async function submitCustomerFormAction(input: {
           },
         },
       });
+
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${currentSession.id}`,
+        entityId: formSubmittedMsg.id,
+        payload: {
+          id: formSubmittedMsg.id,
+          sessionId: formSubmittedMsg.sessionId,
+          senderType: formSubmittedMsg.senderType,
+          senderId: formSubmittedMsg.senderId,
+          content: formSubmittedMsg.content,
+          mediaUrl: null,
+          metadata: formSubmittedMsg.metadata,
+          readAt: null,
+          createdAt: formSubmittedMsg.createdAt.toISOString(),
+        },
+      });
+
+      // 5. Trigger post-form chatbot handling (e.g. RESOLVE, ASSIGN, or advance to next node)
+      await chatbotRuntimeService.handleFormSubmission(currentSession.id, input.templateId);
     }
 
     return {
@@ -415,6 +439,100 @@ export async function submitCustomerFormAction(input: {
   } catch (error) {
     const err = error as Error;
     return { success: false, message: err.message || "Failed to submit form." };
+  }
+}
+
+/**
+ * Customer web chat: get submitted form details and ticket for viewing read-only
+ * Authorized by customer session token
+ */
+export async function getCustomerFormSubmissionAction(input: {
+  sessionToken: string;
+  templateId: string;
+  ticketId?: string;
+}): Promise<ActionResponse<{ ticket: TicketDTO; template: FormTemplateDTO }>> {
+  if (!input.sessionToken || !input.sessionToken.trim()) {
+    return { success: false, message: "Invalid session token." };
+  }
+
+  try {
+    const room = await prisma.conversationRoom.findUnique({
+      where: { sessionToken: input.sessionToken.trim() },
+      include: {
+        customerIdentity: true,
+        sessions: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+
+    if (!room || !room.customerIdentity) {
+      return { success: false, message: "Sesi percakapan tidak valid." };
+    }
+
+    const currentSession = room.sessions[0];
+    const customer = room.customerIdentity;
+
+    let ticket: TicketDTO | null = null;
+
+    if (input.ticketId) {
+      const found = await ticketService.getById(input.ticketId);
+      if (found && found.customerId === customer.id) {
+        ticket = found;
+      }
+    }
+
+    if (!ticket) {
+      // Find latest ticket by this customer for this template in the current session
+      const ticketRecord = await prisma.ticket.findFirst({
+        where: {
+          customerId: customer.id,
+          formTemplateId: input.templateId,
+          ...(currentSession?.id ? { sessionId: currentSession.id } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      if (ticketRecord) {
+        ticket = await ticketService.getById(ticketRecord.id);
+      }
+    }
+
+    // Fallback: search across any session for this customer and template
+    if (!ticket) {
+      const ticketRecord = await prisma.ticket.findFirst({
+        where: {
+          customerId: customer.id,
+          formTemplateId: input.templateId,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      if (ticketRecord) {
+        ticket = await ticketService.getById(ticketRecord.id);
+      }
+    }
+
+    if (!ticket) {
+      return { success: false, message: "Data pengaduan formulir belum ditemukan." };
+    }
+
+    const template = await formTemplateService.getById(input.templateId);
+    if (!template) {
+      return { success: false, message: "Formulir tidak ditemukan." };
+    }
+
+    return {
+      success: true,
+      data: {
+        ticket,
+        template,
+      },
+    };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Gagal memuat data formulir." };
   }
 }
 

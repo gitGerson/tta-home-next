@@ -139,8 +139,9 @@ export const chatbotRuntimeService = {
     const targetNode = resolveTargetNode(node, allNodes);
 
     const nodeData = targetNode.data;
-    const isAssign = nodeData.action === "ASSIGN";
-    const isResolve = nodeData.action === "RESOLVE";
+    const isFormNode = targetNode.type === "form";
+    const isAssign = !isFormNode && nodeData.action === "ASSIGN";
+    const isResolve = !isFormNode && nodeData.action === "RESOLVE";
 
     let messageContent = nodeData.text?.trim() || "";
     if (!messageContent) {
@@ -191,9 +192,6 @@ export const chatbotRuntimeService = {
       } else {
         const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
         assignedAgent = await assignmentService.findNextRoundRobinAgent(spec);
-        if (assignedAgent) {
-          messageContent = `${messageContent}\n\nPesan Anda telah tersambung dengan staf Customer Care kami, ${assignedAgent.name}.`;
-        }
       }
     }
 
@@ -231,14 +229,81 @@ export const chatbotRuntimeService = {
     });
 
     const dto = mapMessageDTO(createdMsg);
+    let latestDtoForList = dto;
 
-    // 3. Publish real-time events
+    // 3. Publish real-time events for bot message
     void publishRealtimeEvent({
       type: "conversation.message.created",
       scope: `session:${sessionId}`,
       entityId: dto.id,
       payload: dto,
     });
+
+    // 3a. If assigned to an agent, create a separate SYSTEM notice message (pill)
+    if (isAssign && assignedAgent) {
+      const handoverSysMsg = await prisma.message.create({
+        data: {
+          sessionId,
+          senderType: "SYSTEM",
+          senderId: "system_handover",
+          content: `Pesan Anda telah tersambung dengan staf Customer Care kami, ${assignedAgent.name}.`,
+        },
+      });
+
+      const handoverDto = mapMessageDTO(handoverSysMsg);
+      latestDtoForList = handoverDto;
+
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${sessionId}`,
+        entityId: handoverDto.id,
+        payload: handoverDto,
+      });
+    }
+
+    // 3b. If assign was triggered but no agent is available (status is QUEUED), create queue notice pill
+    if (isAssign && !assignedAgent) {
+      const queuedSysMsg = await prisma.message.create({
+        data: {
+          sessionId,
+          senderType: "SYSTEM",
+          senderId: "system_queue",
+          content: "⏳ Pesan Anda telah masuk dalam antrean Customer Care. Mohon menunggu sebentar, staf kami akan segera melayani Anda.",
+        },
+      });
+
+      const queuedDto = mapMessageDTO(queuedSysMsg);
+      latestDtoForList = queuedDto;
+
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${sessionId}`,
+        entityId: queuedDto.id,
+        payload: queuedDto,
+      });
+    }
+
+    // 3c. If node action is RESOLVE, create session resolved notice pill
+    if (isResolve) {
+      const resolveSysMsg = await prisma.message.create({
+        data: {
+          sessionId,
+          senderType: "SYSTEM",
+          senderId: "system_resolve",
+          content: "🔒 Sesi percakapan telah diselesaikan oleh sistem.",
+        },
+      });
+
+      const resolveDto = mapMessageDTO(resolveSysMsg);
+      latestDtoForList = resolveDto;
+
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${sessionId}`,
+        entityId: resolveDto.id,
+        payload: resolveDto,
+      });
+    }
 
     void publishRealtimeEvent({
       type: "conversation.session.updated",
@@ -249,7 +314,7 @@ export const chatbotRuntimeService = {
         status: nextStatus,
         assignedAgentId: assignedAgent ? assignedAgent.id : null,
         serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
-        latestMessage: dto,
+        latestMessage: latestDtoForList,
       },
     });
 
@@ -401,5 +466,223 @@ export const chatbotRuntimeService = {
     if (!nextNode) return null;
 
     return this.executeNode(sessionId, flow.id, nextNode, nodes, edges);
+  },
+
+  /**
+   * Called when a customer completes and submits a form.
+   * Executes the post-form action (RESOLVE, ASSIGN, or next node in graph).
+   */
+  async handleFormSubmission(sessionId: string, templateId: string) {
+    const session = await prisma.conversationSession.findUnique({
+      where: { id: sessionId },
+    });
+    if (!session || session.status === "RESOLVED" || session.status === "CLOSED") {
+      return null;
+    }
+
+    if (!session.flowId || !session.currentFlowNodeId) {
+      return null;
+    }
+
+    const flow = await prisma.chatbotFlow.findUnique({
+      where: { id: session.flowId },
+    });
+    if (!flow) return null;
+
+    const graphData = flow.graphData as unknown as FlowGraphData;
+    const nodes = (graphData?.nodes || []) as CustomFlowNode[];
+    const edges = (graphData?.edges || []) as Edge[];
+
+    const currentNode = nodes.find((n) => n.id === session.currentFlowNodeId);
+    if (!currentNode) return null;
+
+    const nodeData = currentNode.data;
+    const isAssign = nodeData.action === "ASSIGN";
+    const isResolve = nodeData.action === "RESOLVE";
+
+    if (isResolve) {
+      await prisma.conversationSession.update({
+        where: { id: sessionId },
+        data: {
+          status: "RESOLVED",
+          resolvedAt: new Date(),
+        },
+      });
+
+      const resolveSysMsg = await prisma.message.create({
+        data: {
+          sessionId,
+          senderType: "SYSTEM",
+          senderId: "system_resolve",
+          content: "🔒 Sesi percakapan telah diselesaikan oleh sistem.",
+        },
+      });
+
+      const resolveDto = mapMessageDTO(resolveSysMsg);
+
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${sessionId}`,
+        entityId: resolveDto.id,
+        payload: resolveDto,
+      });
+
+      void publishRealtimeEvent({
+        type: "conversation.session.updated",
+        scope: "conversations:list",
+        entityId: sessionId,
+        payload: {
+          sessionId,
+          status: "RESOLVED",
+          latestMessage: resolveDto,
+        },
+      });
+
+      // Outbound Qontak Resolve Room
+      void (async () => {
+        try {
+          const sessionWithRoom = await prisma.conversationSession.findUnique({
+            where: { id: sessionId },
+            select: {
+              qontakRoomId: true,
+              roomId: true,
+              room: {
+                select: {
+                  customerIdentity: {
+                    select: {
+                      channelIntegrationId: true,
+                      accountUniqId: true,
+                      name: true,
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+          const targetQontakRoomId =
+            sessionWithRoom?.qontakRoomId ||
+            (sessionWithRoom?.roomId
+              ? await conversationRepository.findLatestQontakRoomId(sessionWithRoom.roomId)
+              : null);
+
+          if (targetQontakRoomId) {
+            const res = await resolveQontakRoom(targetQontakRoomId);
+            if (!res.success) {
+              void enqueueQontakResolveRetry({
+                qontakRoomId: targetQontakRoomId,
+                sessionId,
+                channelId: sessionWithRoom?.room?.customerIdentity?.channelIntegrationId || "unknown",
+                senderNumber: sessionWithRoom?.room?.customerIdentity?.accountUniqId,
+                senderName: sessionWithRoom?.room?.customerIdentity?.name,
+                triggeredBy: "Chatbot Flow (Form Auto-Resolve)",
+              });
+            }
+          }
+        } catch (err) {
+          console.error(`[Qontak] Error in form auto-resolve for session ${sessionId}:`, err);
+        }
+      })();
+
+      return resolveDto;
+    }
+
+    if (isAssign) {
+      const isWithinHours = await officeHoursService.isCurrentTimeWithinOfficeHours();
+      let assignedAgent: { id: number; name: string } | null = null;
+
+      if (isWithinHours) {
+        const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
+        assignedAgent = await assignmentService.findNextRoundRobinAgent(spec);
+      }
+
+      const nextStatus = assignedAgent ? "ACTIVE" : "QUEUED";
+
+      await prisma.conversationSession.update({
+        where: { id: sessionId },
+        data: {
+          status: nextStatus,
+          assignedAgentId: assignedAgent ? assignedAgent.id : undefined,
+          serviceCategory: nodeData.specialization ? nodeData.specialization : undefined,
+        },
+      });
+
+      let latestDto: MessageDTO | null = null;
+
+      if (assignedAgent) {
+        const handoverSysMsg = await prisma.message.create({
+          data: {
+            sessionId,
+            senderType: "SYSTEM",
+            senderId: "system_handover",
+            content: `Pesan Anda telah tersambung dengan staf Customer Care kami, ${assignedAgent.name}.`,
+          },
+        });
+        latestDto = mapMessageDTO(handoverSysMsg);
+
+        void publishRealtimeEvent({
+          type: "conversation.message.created",
+          scope: `session:${sessionId}`,
+          entityId: latestDto.id,
+          payload: latestDto,
+        });
+
+        const categoryLabel = nodeData.specialization || "General";
+        void enqueueNotification({
+          recipientUserId: assignedAgent.id,
+          title: `Chat Baru Ditugaskan (${categoryLabel})`,
+          body: `Pelanggan telah mengisi formulir dan menunggu bantuan Anda.`,
+          deepLink: `/live-chat?sessionId=${encodeURIComponent(sessionId)}`,
+          metadata: {
+            kind: "session_assigned",
+            sessionId,
+            serviceCategory: categoryLabel,
+          },
+        });
+      } else {
+        const queuedSysMsg = await prisma.message.create({
+          data: {
+            sessionId,
+            senderType: "SYSTEM",
+            senderId: "system_queue",
+            content: "⏳ Formulir Anda telah kami terima. Anda telah masuk dalam antrean Customer Care, staf kami akan segera melayani Anda.",
+          },
+        });
+        latestDto = mapMessageDTO(queuedSysMsg);
+
+        void publishRealtimeEvent({
+          type: "conversation.message.created",
+          scope: `session:${sessionId}`,
+          entityId: latestDto.id,
+          payload: latestDto,
+        });
+      }
+
+      void publishRealtimeEvent({
+        type: "conversation.session.updated",
+        scope: "conversations:list",
+        entityId: sessionId,
+        payload: {
+          sessionId,
+          status: nextStatus,
+          assignedAgentId: assignedAgent ? assignedAgent.id : null,
+          serviceCategory: nodeData.specialization ? nodeData.specialization : undefined,
+          latestMessage: latestDto,
+        },
+      });
+
+      return latestDto;
+    }
+
+    // Advance along next edge if exists
+    const nextEdge = edges.find((e) => e.source === currentNode.id);
+    if (nextEdge) {
+      const nextNode = nodes.find((n) => n.id === nextEdge.target);
+      if (nextNode) {
+        return this.executeNode(sessionId, flow.id, nextNode, nodes, edges);
+      }
+    }
+
+    return null;
   },
 };

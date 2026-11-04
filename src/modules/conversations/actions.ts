@@ -255,6 +255,33 @@ export async function acceptCustomerConsentAction(token: string) {
   }
 }
 
+export async function startNewCustomerSessionAction(token: string): Promise<{
+  success: boolean;
+  message?: string;
+  data?: {
+    sessionId?: string;
+    messages?: MessageDTO[];
+  };
+}> {
+  if (!token || typeof token !== "string" || token.trim().length === 0) {
+    return { success: false, message: "Invalid session token." };
+  }
+
+  try {
+    const res = await conversationService.startNewCustomerSession(token.trim());
+    return {
+      success: true,
+      data: {
+        sessionId: res.sessionId,
+        messages: res.messages,
+      },
+    };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to start new conversation session." };
+  }
+}
+
 export async function getTncConfigAction(): Promise<ConversationActionResponse<TncConfigDTO>> {
   const session = await getSession();
   if (!session) {

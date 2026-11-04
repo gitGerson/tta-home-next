@@ -79,6 +79,7 @@ export const conversationService = {
     const { customer, room } = await conversationRepository.findOrCreateCustomerRoom(data);
     const existingSession = await conversationRepository.getActiveSession(room.id);
     let session = existingSession;
+    let isExistingActiveSession = false;
 
     if (!session) {
       const created = await conversationRepository.createSession(
@@ -99,12 +100,15 @@ export const conversationService = {
       );
 
       session = await conversationRepository.getActiveSession(room.id);
-    } else if (
-      data.qontakRoomId &&
-      (!session.qontakRoomId || session.qontakRoomId !== data.qontakRoomId)
-    ) {
-      await conversationRepository.updateSessionQontakRoomId(session.id, data.qontakRoomId);
-      session = await conversationRepository.getActiveSession(room.id);
+    } else {
+      isExistingActiveSession = true;
+      if (
+        data.qontakRoomId &&
+        (!session.qontakRoomId || session.qontakRoomId !== data.qontakRoomId)
+      ) {
+        await conversationRepository.updateSessionQontakRoomId(session.id, data.qontakRoomId);
+        session = await conversationRepository.getActiveSession(room.id);
+      }
     }
 
     if (session) {
@@ -116,7 +120,7 @@ export const conversationService = {
       });
     }
 
-    return { customer, room, session: session! };
+    return { customer, room, session: session!, isExistingActiveSession };
   },
 
   async listSessions(filter: SessionFilterInput = {}): Promise<ConversationSessionDTO[]> {
@@ -538,6 +542,40 @@ export const conversationService = {
       success: true,
       sessionId: activeSession?.id,
       newMessages,
+    };
+  },
+
+  async startNewCustomerSession(sessionToken: string) {
+    const room = await conversationRepository.findRoomByToken(sessionToken);
+    if (!room) throw new Error("Conversation room not found");
+
+    let activeSession = await conversationRepository.getActiveSession(room.id);
+    const newMessages: MessageDTO[] = [];
+
+    if (!activeSession) {
+      const created = await conversationRepository.createSession(room.id);
+      const sysMsg = await conversationRepository.createMessage({
+        sessionId: created.id,
+        senderType: "SYSTEM",
+        content: "Customer initiated a new conversation session via Web Chat.",
+      });
+      newMessages.push(mapMessageDTO(sysMsg));
+
+      const botMsg = await chatbotRuntimeService.startSessionChatbot(
+        created.id,
+        room.customerIdentity.channelIntegrationId
+      );
+      if (botMsg) {
+        newMessages.push(botMsg);
+      }
+
+      activeSession = await conversationRepository.getActiveSession(room.id);
+    }
+
+    return {
+      success: true,
+      sessionId: activeSession?.id,
+      messages: newMessages,
     };
   },
 

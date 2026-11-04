@@ -6,6 +6,7 @@ import { realtimeClient } from "@/realtime/client";
 import {
   acceptCustomerConsentAction,
   sendCustomerMessageAction,
+  startNewCustomerSessionAction,
 } from "../actions";
 import type {
   MessageDTO,
@@ -29,6 +30,8 @@ import {
   Download,
   ExternalLink,
   CheckCircle2,
+  RotateCcw,
+  Eye,
 } from "lucide-react";
 import { CustomerFormFillModal } from "@/modules/forms/components/CustomerFormFillModal";
 
@@ -110,7 +113,11 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   const [customer, setCustomer] = useState(initialData.customer);
   const [messages, setMessages] = useState<MessageDTO[]>(initialData.messages);
   const [sessionId, setSessionId] = useState<string | undefined>(initialData.session?.id);
-  const [hasConsented, setHasConsented] = useState(initialData.customer.hasAcceptedConsent);
+  const [hasConsented, setHasConsented] = useState(
+    initialData.session?.status === "RESOLVED" || initialData.session?.status === "CLOSED"
+      ? true
+      : initialData.customer.hasAcceptedConsent
+  );
   const [isSessionEnded, setIsSessionEnded] = useState(
     initialData.session?.status === "RESOLVED" || initialData.session?.status === "CLOSED"
   );
@@ -125,7 +132,12 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     fileName: string;
     maskedUrl: string;
   } | null>(null);
-  const [activeFormModal, setActiveFormModal] = useState<string | null>(null);
+  const [activeFormModal, setActiveFormModal] = useState<{
+    templateId: string;
+    mode: "fill" | "view";
+    ticketId?: string;
+  } | null>(null);
+  const [isStartingSession, setIsStartingSession] = useState(false);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -237,6 +249,39 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       }
     } finally {
       setIsConsenting(false);
+    }
+  };
+
+  const handleStartNewSession = async () => {
+    // Every time a new session starts, require fresh T&C consent
+    if (initialData.tncConfig?.isActive !== false) {
+      setHasConsented(false);
+      return;
+    }
+
+    // Fallback if T&C is globally disabled in settings
+    setIsStartingSession(true);
+    try {
+      const res = await acceptCustomerConsentAction(token);
+      if (res.success) {
+        setHasConsented(true);
+        setIsSessionEnded(false);
+        if (res.sessionId && res.sessionId !== sessionId) {
+          setSessionId(res.sessionId);
+        }
+        if (Array.isArray(res.newMessages) && res.newMessages.length > 0) {
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((m) => m.id));
+            const added = res.newMessages!.filter((m) => !existingIds.has(m.id));
+            return added.length > 0 ? [...prev, ...added] : prev;
+          });
+          setTimeout(() => scrollToBottom(true), 60);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to start new session:", err);
+    } finally {
+      setIsStartingSession(false);
     }
   };
 
@@ -459,9 +504,9 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
               <div key={itemKey} className="flex flex-col gap-2 my-1 w-full">
                 {dateDivider}
                 {sessionDivider}
-                <div className="flex justify-center">
-                  <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600">
-                    {msg.content}
+                <div className="flex justify-center select-none">
+                  <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans text-center">
+                    {msg.content} • {formatMessageTime(msg.createdAt)}
                   </span>
                 </div>
               </div>
@@ -844,17 +889,34 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                           </div>
                         </div>
                         {isAnsweredPrompt ? (
-                          <div className="w-full py-2 px-3 bg-white/80 text-emerald-900 border border-emerald-300/80 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 select-none">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Formulir Selesai</span>
+                          <div className="space-y-1.5 w-full">
+                            <div className="w-full py-2 px-3 bg-white/80 text-emerald-900 border border-emerald-300/80 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 select-none">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Formulir Selesai</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveFormModal({
+                                  templateId: String((msg.metadata as Record<string, unknown>).formTemplateId),
+                                  mode: "view",
+                                  ticketId: (msg.metadata as Record<string, unknown> | null)?.ticketId as string | undefined,
+                                })
+                              }
+                              className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:scale-98 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Lihat Data Pengaduan</span>
+                            </button>
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() =>
-                              setActiveFormModal(
-                                String((msg.metadata as Record<string, unknown>).formTemplateId)
-                              )
+                              setActiveFormModal({
+                                templateId: String((msg.metadata as Record<string, unknown>).formTemplateId),
+                                mode: "fill",
+                              })
                             }
                             className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                           >
@@ -963,63 +1025,93 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       </div>
 
       {/* Bottom Composer */}
-      <footer className="bg-white border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSendMessage();
-          }}
-          className="flex items-center gap-2"
-        >
-          {/* File Upload Button */}
+      {isSessionEnded ? (
+        <footer className="bg-gray-50/95 border-t border-gray-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 flex flex-col items-center justify-center text-center gap-2 select-none shadow-xs">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>Sesi Percakapan Telah Selesai</span>
+          </div>
+          <p className="text-[11px] text-gray-500 max-w-xs">
+            Terima kasih telah menghubungi Tong Tji Customer Care. Jika Anda membutuhkan bantuan lainnya, silakan mulai sesi baru.
+          </p>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading || isSending}
-            className="p-2 hover:bg-gray-100 text-gray-500 rounded-xl transition-colors cursor-pointer shrink-0"
-            title="Kirim Foto / Dokumen"
+            onClick={handleStartNewSession}
+            disabled={isStartingSession}
+            className="mt-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 active:scale-98 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
           >
-            {isUploading ? (
-              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+            {isStartingSession ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Memulai Sesi...</span>
+              </>
             ) : (
-              <Paperclip className="w-5 h-5" />
+              <>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Mulai Sesi Baru</span>
+              </>
             )}
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            accept="image/*,application/pdf"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void handleFileUpload(file);
-              e.target.value = "";
+        </footer>
+      ) : (
+        <footer className="bg-white border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSendMessage();
             }}
-          />
-
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Ketik pesan Anda di sini..."
-            disabled={isSending}
-            className="flex-1 bg-gray-50 border border-gray-200 focus:border-emerald-600/40 focus:ring-1 focus:ring-emerald-600/20 focus:outline-none px-3.5 py-2.5 rounded-xl text-xs sm:text-sm text-gray-800 placeholder-gray-400 transition-all"
-          />
-
-          <button
-            type="submit"
-            disabled={!inputText.trim() || isSending}
-            className="w-10 h-10 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white flex items-center justify-center shadow-sm cursor-pointer shrink-0 transition-all"
-            title="Kirim Pesan"
+            className="flex items-center gap-2"
           >
-            {isSending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <SendHorizontal className="w-4 h-4 -ml-0.5" />
-            )}
-          </button>
-        </form>
-      </footer>
+            {/* File Upload Button */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading || isSending}
+              className="p-2 hover:bg-gray-100 text-gray-500 rounded-xl transition-colors cursor-pointer shrink-0"
+              title="Kirim Foto / Dokumen"
+            >
+              {isUploading ? (
+                <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+              ) : (
+                <Paperclip className="w-5 h-5" />
+              )}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              accept="image/*,application/pdf"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleFileUpload(file);
+                e.target.value = "";
+              }}
+            />
+
+            <input
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Ketik pesan Anda di sini..."
+              disabled={isSending}
+              className="flex-1 bg-gray-50 border border-gray-200 focus:border-emerald-600/40 focus:ring-1 focus:ring-emerald-600/20 focus:outline-none px-3.5 py-2.5 rounded-xl text-xs sm:text-sm text-gray-800 placeholder-gray-400 transition-all"
+            />
+
+            <button
+              type="submit"
+              disabled={!inputText.trim() || isSending}
+              className="w-10 h-10 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white flex items-center justify-center shadow-sm cursor-pointer shrink-0 transition-all"
+              title="Kirim Pesan"
+            >
+              {isSending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <SendHorizontal className="w-4 h-4 -ml-0.5" />
+              )}
+            </button>
+          </form>
+        </footer>
+      )}
 
       {/* Lightbox Modal */}
       {previewImage && (
@@ -1132,8 +1224,10 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         <CustomerFormFillModal
           open={Boolean(activeFormModal)}
           onOpenChange={(open) => !open && setActiveFormModal(null)}
-          templateId={activeFormModal}
+          templateId={activeFormModal.templateId}
           sessionToken={token}
+          mode={activeFormModal.mode}
+          ticketId={activeFormModal.ticketId}
           onSuccess={() => {
             setTimeout(() => scrollToBottom(true), 150);
           }}
