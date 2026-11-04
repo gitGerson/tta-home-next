@@ -483,7 +483,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
 
           const dateDivider = isNewDay ? (
             <div key={`date_${itemKey}`} className="flex items-center justify-center my-3 select-none w-full">
-              <span className="text-[11px] font-medium text-gray-500 bg-gray-100/95 px-3 py-0.5 rounded-full border border-gray-200/90 shadow-2xs">
+              <span suppressHydrationWarning className="text-[11px] font-medium text-gray-500 bg-gray-100/95 px-3 py-0.5 rounded-full border border-gray-200/90 shadow-2xs">
                 {formatDateDivider(msg.createdAt)}
               </span>
             </div>
@@ -505,7 +505,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                 {dateDivider}
                 {sessionDivider}
                 <div className="flex justify-center select-none">
-                  <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans text-center">
+                  <span suppressHydrationWarning className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans text-center">
                     {msg.content} • {formatMessageTime(msg.createdAt)}
                   </span>
                 </div>
@@ -544,6 +544,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                   <span className="font-semibold text-gray-700">{author}</span>
                   <span>•</span>
                   <span
+                    suppressHydrationWarning
                     className="font-mono text-[10px] cursor-default"
                     title={new Date(msg.createdAt).toLocaleString("id-ID", {
                       weekday: "long",
@@ -580,7 +581,8 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                           onClick={() => setPreviewImage(img.url)}
                           className="max-h-72 w-auto max-w-[280px] sm:max-w-[320px] rounded-2xl object-cover hover:opacity-95 transition-opacity"
                         />
-                        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono select-none">
+                        <div suppressHydrationWarning
+                          className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono select-none">
                           {formatMessageTime(msg.createdAt)}
                         </div>
                       </div>

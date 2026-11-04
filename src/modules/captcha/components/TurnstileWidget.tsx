@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw, AlertCircle } from "lucide-react";
 
 declare global {
   interface Window {
@@ -11,10 +11,13 @@ declare global {
         options: {
           sitekey: string;
           callback?: (token: string) => void;
-          "error-callback"?: () => void;
+          "error-callback"?: (errorCode?: string) => void;
           "expired-callback"?: () => void;
           theme?: "light" | "dark" | "auto";
           size?: "normal" | "compact" | "flexible";
+          action?: string;
+          retry?: "auto" | "never";
+          "response-field"?: boolean;
         }
       ) => string;
       reset: (widgetId: string) => void;
@@ -40,6 +43,7 @@ export function TurnstileWidget({
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -52,11 +56,20 @@ export function TurnstileWidget({
           sitekey: siteKey,
           theme: "light",
           size: "flexible",
+          action: "customer_consent",
+          retry: "auto",
+          "response-field": false,
           callback: (token: string) => {
-            if (!ignore) onSuccess(token);
+            if (!ignore) {
+              setHasError(false);
+              onSuccess(token);
+            }
           },
           "error-callback": () => {
-            if (!ignore) onError?.();
+            if (!ignore) {
+              setHasError(true);
+              onError?.();
+            }
           },
           "expired-callback": () => {
             if (!ignore) onExpire?.();
@@ -66,6 +79,7 @@ export function TurnstileWidget({
         setIsLoaded(true);
       } catch (err) {
         console.error("Turnstile render error:", err);
+        if (!ignore) setHasError(true);
       }
     };
 
@@ -82,6 +96,12 @@ export function TurnstileWidget({
           script.defer = true;
           script.onload = () => {
             if (!ignore) renderWidget();
+          };
+          script.onerror = () => {
+            if (!ignore) {
+              setHasError(true);
+              onError?.();
+            }
           };
           document.head.appendChild(script);
         } else {
@@ -103,16 +123,42 @@ export function TurnstileWidget({
     };
   }, [siteKey, onSuccess, onError, onExpire]);
 
+  const handleRetry = () => {
+    setHasError(false);
+    if (widgetIdRef.current && window.turnstile) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   return (
     <div className="w-full flex flex-col items-center justify-center min-h-[66px] bg-slate-50/50 rounded-xl p-2 border border-slate-200/80">
-      {!isLoaded && (
+      {!isLoaded && !hasError && (
         <div className="flex items-center gap-2 text-slate-400 text-xs py-2">
           <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
           <span>Memuat verifikasi keamanan...</span>
         </div>
       )}
+
+      {hasError && (
+        <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200/80 my-1">
+          <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span>Verifikasi captcha gagal.</span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 underline ml-1 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Coba Lagi</span>
+          </button>
+        </div>
+      )}
+
       <div ref={containerRef} className="w-full flex justify-center" />
     </div>
   );
 }
-
