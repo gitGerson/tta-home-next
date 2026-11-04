@@ -16,8 +16,12 @@ export async function GET(request: NextRequest) {
       source,
     });
 
-  const redirectUrl = new URL(`/c/${sessionToken}`, request.url);
-  const response = NextResponse.redirect(redirectUrl, 307);
+  const response = new NextResponse(null, {
+    status: 307,
+    headers: {
+      Location: `/c/${sessionToken}`,
+    },
+  });
 
   response.cookies.set({
     name: "tta_inbound_token",
@@ -31,4 +35,3 @@ export async function GET(request: NextRequest) {
 
   return response;
 }
-
