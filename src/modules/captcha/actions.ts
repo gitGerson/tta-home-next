@@ -9,7 +9,7 @@ export async function getTurnstileConfigAction(): Promise<{
   const siteKey = turnstileService.getSiteKey();
   return {
     enabled: Boolean(siteKey),
-    siteKey: siteKey || "1x00000000000000000000AA", // fallback to Cloudflare testing always-pass sitekey
+    siteKey: siteKey || "",
   };
 }
 
@@ -23,4 +23,3 @@ export async function verifyTurnstileTokenAction(token: string): Promise<{
     message: result.message,
   };
 }
-

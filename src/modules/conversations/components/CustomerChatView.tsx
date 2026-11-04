@@ -136,8 +136,10 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     templateId: string;
     mode: "fill" | "view";
     ticketId?: string;
+    messageId?: string;
   } | null>(null);
   const [isStartingSession, setIsStartingSession] = useState(false);
+  const [submittedFormMap, setSubmittedFormMap] = useState<Record<string, string>>({});
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -871,6 +873,25 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
 
                   {/* Form Request Intake Card */}
                   {Boolean((msg.metadata as Record<string, unknown> | null)?.formTemplateId) && (() => {
+                    const formTemplateIdStr = String((msg.metadata as Record<string, unknown>).formTemplateId);
+                    const afterSlice = messages.slice(idx + 1);
+                    const nextFormIdx = afterSlice.findIndex(
+                      (after) =>
+                        after.senderType !== "SYSTEM" &&
+                        Boolean((after.metadata as Record<string, unknown> | null)?.formTemplateId)
+                    );
+                    const relevantSlice = nextFormIdx >= 0 ? afterSlice.slice(0, nextFormIdx) : afterSlice;
+                    const submissionMsg = relevantSlice.find(
+                      (after) =>
+                        (after.metadata as Record<string, unknown> | null)?.type === "FORM_SUBMISSION" &&
+                        (!((after.metadata as Record<string, unknown> | null)?.formTemplateId) ||
+                          String((after.metadata as Record<string, unknown> | null)?.formTemplateId) === formTemplateIdStr)
+                    );
+                    const resolvedTicketId =
+                      submittedFormMap[msg.id] ||
+                      ((submissionMsg?.metadata as Record<string, unknown> | null)?.ticketId as string | undefined) ||
+                      ((msg.metadata as Record<string, unknown> | null)?.ticketId as string | undefined);
+                    const isFormSubmitted = Boolean(submittedFormMap[msg.id]) || Boolean(submissionMsg);
                     const isAnsweredPrompt = messages.slice(idx + 1).some(
                       (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
                     );
@@ -890,7 +911,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                             </span>
                           </div>
                         </div>
-                        {isAnsweredPrompt ? (
+                        {isFormSubmitted || isAnsweredPrompt ? (
                           <div className="space-y-1.5 w-full">
                             <div className="w-full py-2 px-3 bg-white/80 text-emerald-900 border border-emerald-300/80 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 select-none">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -902,7 +923,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                                 setActiveFormModal({
                                   templateId: String((msg.metadata as Record<string, unknown>).formTemplateId),
                                   mode: "view",
-                                  ticketId: (msg.metadata as Record<string, unknown> | null)?.ticketId as string | undefined,
+                                  ticketId: resolvedTicketId,
                                 })
                               }
                               className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:scale-98 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
@@ -918,6 +939,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                               setActiveFormModal({
                                 templateId: String((msg.metadata as Record<string, unknown>).formTemplateId),
                                 mode: "fill",
+                                messageId: msg.id,
                               })
                             }
                             className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
@@ -1230,7 +1252,13 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
           sessionToken={token}
           mode={activeFormModal.mode}
           ticketId={activeFormModal.ticketId}
-          onSuccess={() => {
+          onSuccess={(ticket) => {
+            if (activeFormModal.messageId && ticket?.id) {
+              setSubmittedFormMap((prev) => ({
+                ...prev,
+                [activeFormModal.messageId!]: ticket.id,
+              }));
+            }
             setTimeout(() => scrollToBottom(true), 150);
           }}
         />

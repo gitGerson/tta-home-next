@@ -47,7 +47,7 @@ export function CustomerTncModal({
         if (!ignore) {
           setTurnstileConfig({
             enabled: false,
-            siteKey: "1x00000000000000000000AA",
+            siteKey: "",
           });
         }
       });
@@ -58,7 +58,7 @@ export function CustomerTncModal({
 
   const bothChecked = isTncChecked && isPrivacyChecked;
   // If turnstile is configured or sitekey is provided, require token
-  const isCaptchaRequired = Boolean(turnstileConfig?.siteKey);
+  const isCaptchaRequired = Boolean(turnstileConfig?.enabled && turnstileConfig?.siteKey);
   const isReadyToSubmit = bothChecked && (!isCaptchaRequired || Boolean(turnstileToken));
 
   return (
@@ -141,7 +141,7 @@ export function CustomerTncModal({
               </div>
 
               {/* Cloudflare Turnstile Widget (Shown after both checkboxes are checked) */}
-              {bothChecked && turnstileConfig && (
+              {bothChecked && turnstileConfig?.enabled && turnstileConfig.siteKey && (
                 <div className="animate-in fade-in duration-200">
                   <TurnstileWidget
                     siteKey={turnstileConfig.siteKey}
