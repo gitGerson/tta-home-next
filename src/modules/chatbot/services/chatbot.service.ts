@@ -149,7 +149,10 @@ export const chatbotService = {
       chatbotRepository.getAllFlowChannelBindings(),
     ]);
 
-    const channels = settings.whitelistedChannels || [];
+    const rawChannels = settings.whitelistedChannels || [];
+    const channels = rawChannels.some((c) => c.channelId === "WEB_INBOUND")
+      ? rawChannels
+      : [{ channelId: "WEB_INBOUND", alias: "Website Inbound Link (/inbound)" }, ...rawChannels];
     return channels.map((c) => ({
       channelId: c.channelId,
       alias: c.alias,
