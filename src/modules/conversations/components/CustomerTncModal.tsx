@@ -1,15 +1,18 @@
 "use client";
 
-import { Loader2, X, CheckCircle2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Loader2, X, CheckCircle2, ShieldCheck } from "lucide-react";
 import { sanitizeHtml } from "@/lib/sanitize";
 import type { TncConfigDTO } from "../types";
 import { DEFAULT_TNC_CONFIG } from "../services/tnc.service";
+import { TurnstileWidget } from "@/modules/captcha/components/TurnstileWidget";
+import { getTurnstileConfigAction } from "@/modules/captcha/actions";
 
 interface CustomerTncModalProps {
   config?: TncConfigDTO | null;
   mode?: "consent" | "preview";
   isSubmitting?: boolean;
-  onAccept?: () => void;
+  onAccept?: (turnstileToken?: string) => void;
   onClose?: () => void;
 }
 
@@ -26,6 +29,38 @@ export function CustomerTncModal({
   const acceptLabel =
     tnc.acceptButtonLabel?.trim() || DEFAULT_TNC_CONFIG.acceptButtonLabel;
 
+  const [isTncChecked, setIsTncChecked] = useState(false);
+  const [isPrivacyChecked, setIsPrivacyChecked] = useState(false);
+  const [turnstileConfig, setTurnstileConfig] = useState<{
+    enabled: boolean;
+    siteKey: string;
+  } | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ignore = false;
+    getTurnstileConfigAction()
+      .then((cfg) => {
+        if (!ignore) setTurnstileConfig(cfg);
+      })
+      .catch(() => {
+        if (!ignore) {
+          setTurnstileConfig({
+            enabled: false,
+            siteKey: "1x00000000000000000000AA",
+          });
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const bothChecked = isTncChecked && isPrivacyChecked;
+  // If turnstile is configured or sitekey is provided, require token
+  const isCaptchaRequired = Boolean(turnstileConfig?.siteKey);
+  const isReadyToSubmit = bothChecked && (!isCaptchaRequired || Boolean(turnstileToken));
+
   return (
     <div
       className="absolute inset-0 z-30 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3.5 sm:p-4 overflow-hidden"
@@ -33,15 +68,18 @@ export function CustomerTncModal({
       aria-modal="true"
       aria-labelledby="customer-tnc-title"
     >
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-md w-full h-[min(94%,560px)] max-h-[min(94%,560px)] flex flex-col overflow-hidden animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-md w-full h-[min(94%,620px)] max-h-[min(94%,620px)] flex flex-col overflow-hidden animate-fadeIn">
         {/* Minimal Centered Title Bar */}
         <div className="relative px-4 py-3.5 border-b border-slate-100 flex items-center justify-center shrink-0">
-          <h2
-            id="customer-tnc-title"
-            className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight text-center"
-          >
-            {title}
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <h2
+              id="customer-tnc-title"
+              className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight text-center"
+            >
+              {title}
+            </h2>
+          </div>
 
           {mode === "preview" && onClose && (
             <button
@@ -66,17 +104,59 @@ export function CustomerTncModal({
         </div>
 
         {/* Sticky Modal Footer */}
-        <div className="px-4 py-2.5 bg-white border-t border-slate-200/80 shrink-0 space-y-1.5">
+        <div className="px-4 py-3 bg-white border-t border-slate-200/80 shrink-0 space-y-2.5">
           {mode === "consent" ? (
             <>
-              <p className="text-[10.5px] text-slate-500 text-center leading-tight">
-                Setujui S&amp;K di atas untuk memulai sesi percakapan.
-              </p>
+              {/* Checkboxes for T&C and Privacy Policy */}
+              <div className="space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 select-none">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isTncChecked}
+                    onChange={(e) => {
+                      setIsTncChecked(e.target.checked);
+                      if (!e.target.checked) setTurnstileToken(null);
+                    }}
+                    className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] text-slate-700 leading-snug font-medium">
+                    Saya telah membaca dan menyetujui <span className="font-semibold text-slate-900">Syarat & Ketentuan Layanan</span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isPrivacyChecked}
+                    onChange={(e) => {
+                      setIsPrivacyChecked(e.target.checked);
+                      if (!e.target.checked) setTurnstileToken(null);
+                    }}
+                    className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] text-slate-700 leading-snug font-medium">
+                    Saya menyetujui <span className="font-semibold text-slate-900">Kebijakan Privasi</span> Tong Tji Customer Care
+                  </span>
+                </label>
+              </div>
+
+              {/* Cloudflare Turnstile Widget (Shown after both checkboxes are checked) */}
+              {bothChecked && turnstileConfig && (
+                <div className="animate-in fade-in duration-200">
+                  <TurnstileWidget
+                    siteKey={turnstileConfig.siteKey}
+                    onSuccess={(token) => setTurnstileToken(token)}
+                    onExpire={() => setTurnstileToken(null)}
+                    onError={() => setTurnstileToken(null)}
+                  />
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={onAccept}
-                disabled={isSubmitting}
-                className="w-full py-2 px-4 bg-[#15803d] hover:bg-[#166534] active:scale-[0.99] disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => onAccept?.(turnstileToken || undefined)}
+                disabled={!isReadyToSubmit || isSubmitting}
+                className="w-full py-2.5 px-4 bg-[#15803d] hover:bg-[#166534] active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

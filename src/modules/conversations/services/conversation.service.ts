@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { publishRealtimeEvent } from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
@@ -323,6 +324,216 @@ export const conversationService = {
     return this.getSessionDetail(sessionId);
   },
 
+  async autoResolveExpiredSession(sessionId: string): Promise<void> {
+    const current = await conversationRepository.getSessionWithMessages(sessionId, 1);
+    if (!current) return;
+    if (current.status === "RESOLVED" || current.status === "CLOSED") return;
+
+    await conversationRepository.resolveSession(sessionId);
+    const sysMsg = await conversationRepository.createMessage({
+      sessionId,
+      senderType: "SYSTEM",
+      content: "🔒 Sesi percakapan telah diselesaikan otomatis oleh sistem karena tidak ada aktivitas selama 24 jam.",
+    });
+
+    const sysDto = mapMessageDTO(sysMsg);
+
+    void publishRealtimeEvent({
+      type: "conversation.message.created",
+      scope: `session:${sessionId}`,
+      entityId: sysDto.id,
+      payload: sysDto,
+    });
+
+    void publishRealtimeEvent({
+      type: "conversation.session.updated",
+      scope: `session:${sessionId}`,
+      entityId: sessionId,
+      payload: {
+        sessionId,
+        status: "RESOLVED",
+        resolvedAt: new Date().toISOString(),
+      },
+    });
+
+    void publishRealtimeEvent({
+      type: "conversation.session.updated",
+      scope: "conversations:list",
+      entityId: sessionId,
+      payload: {
+        sessionId,
+        status: "RESOLVED",
+        latestMessage: sysDto,
+      },
+    });
+
+    // Trigger outbound Qontak Resolve Room API asynchronously if linked
+    const targetQontakRoomId =
+      current.qontakRoomId ||
+      (await conversationRepository.findLatestQontakRoomId(current.roomId));
+
+    if (targetQontakRoomId) {
+      resolveQontakRoom(targetQontakRoomId)
+        .then(async (res) => {
+          if (res.success) {
+            console.info(`[Qontak] Room ${targetQontakRoomId} auto-resolved successfully on Qontak.`);
+          } else {
+            console.warn(
+              `[Qontak] Auto-resolve room ${targetQontakRoomId} returned HTTP ${res.httpCode}: ${res.message}. Enqueueing retry job.`
+            );
+            void enqueueQontakResolveRetry({
+              qontakRoomId: targetQontakRoomId,
+              sessionId,
+              channelId: current.room.customerIdentity.channelIntegrationId,
+              senderNumber: current.room.customerIdentity.accountUniqId,
+              senderName: current.room.customerIdentity.name,
+              triggeredBy: "System (24h Inactivity Auto-Resolve)",
+            });
+          }
+
+          try {
+            await webhookRepository.createWebhookEvent({
+              event: "crm_resolve_qontak_room",
+              roomId: targetQontakRoomId,
+              channelId: current.room.customerIdentity.channelIntegrationId,
+              senderNumber: current.room.customerIdentity.accountUniqId,
+              senderName: current.room.customerIdentity.name,
+              status: res.success ? "accepted" : "failed",
+              detail: `Auto-resolved due to 24h inactivity: ${res.message || (res.success ? "Resolved in Qontak" : "Failed")}`,
+            });
+          } catch {
+            // Ignore audit log error
+          }
+        })
+        .catch((err) => {
+          console.error(
+            `[Qontak] Unexpected error auto-resolving room ${targetQontakRoomId}:`,
+            err
+          );
+        });
+    }
+  },
+
+  async resolveAllExpiredSessions(): Promise<number> {
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const activeSessions = await prisma.conversationSession.findMany({
+      where: {
+        status: { in: ["BOT", "QUEUED", "ACTIVE"] },
+        createdAt: { lte: twentyFourHoursAgo },
+      },
+      select: {
+        id: true,
+        createdAt: true,
+      },
+    });
+
+    let resolvedCount = 0;
+    for (const s of activeSessions) {
+      const latestMsg = await prisma.message.findFirst({
+        where: { sessionId: s.id },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+
+      const lastActivityTime = latestMsg ? latestMsg.createdAt.getTime() : s.createdAt.getTime();
+      if (Date.now() - lastActivityTime >= 24 * 60 * 60 * 1000) {
+        await this.autoResolveExpiredSession(s.id);
+        resolvedCount++;
+      }
+    }
+
+    return resolvedCount;
+  },
+
+  async resolveOrCreateInboundVisitorRoom(params: {
+    visitorToken?: string | null;
+    referrer?: string | null;
+    source?: string | null;
+  }): Promise<{ sessionToken: string; visitorToken: string; isNew: boolean }> {
+    let referrerDomain = "";
+    if (params.referrer) {
+      try {
+        const url = new URL(params.referrer);
+        referrerDomain = url.hostname;
+      } catch {
+        referrerDomain = params.referrer.replace(/^https?:\/\//i, "").split("/")[0] || "";
+      }
+    }
+    if (!referrerDomain && params.source) {
+      referrerDomain = params.source.trim();
+    }
+    if (!referrerDomain) {
+      referrerDomain = "tongtji.com";
+    }
+
+    if (params.visitorToken && params.visitorToken.trim().length > 0) {
+      const cleanToken = params.visitorToken.trim();
+      const existingCustomer = await prisma.customerIdentity.findUnique({
+        where: {
+          channelIntegrationId_accountUniqId: {
+            channelIntegrationId: "WEB_INBOUND",
+            accountUniqId: cleanToken,
+          },
+        },
+        include: {
+          room: {
+            include: {
+              sessions: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+              },
+            },
+          },
+        },
+      });
+
+      if (existingCustomer && existingCustomer.room) {
+        const latestSession = existingCustomer.room.sessions[0];
+        if (
+          latestSession &&
+          (latestSession.status === "BOT" ||
+            latestSession.status === "QUEUED" ||
+            latestSession.status === "ACTIVE")
+        ) {
+          const latestMsg = await prisma.message.findFirst({
+            where: { sessionId: latestSession.id },
+            orderBy: { createdAt: "desc" },
+            select: { createdAt: true },
+          });
+          const lastActivityTime = latestMsg
+            ? latestMsg.createdAt.getTime()
+            : latestSession.createdAt.getTime();
+
+          if (Date.now() - lastActivityTime >= 24 * 60 * 60 * 1000) {
+            await this.autoResolveExpiredSession(latestSession.id);
+          }
+        }
+
+        return {
+          sessionToken: existingCustomer.room.sessionToken,
+          visitorToken: cleanToken,
+          isNew: false,
+        };
+      }
+    }
+
+    const newVisitorToken = `web_${crypto.randomBytes(16).toString("hex")}`;
+    const displayName = `Pengunjung (${referrerDomain})`;
+
+    const { room } = await conversationRepository.findOrCreateCustomerRoom({
+      channelIntegrationId: "WEB_INBOUND",
+      accountUniqId: newVisitorToken,
+      name: displayName,
+    });
+
+    return {
+      sessionToken: room.sessionToken,
+      visitorToken: newVisitorToken,
+      isNew: true,
+    };
+  },
+
   async transferSession(params: {
     sessionId: string;
     targetAgentId?: number | null;
@@ -428,13 +639,38 @@ export const conversationService = {
   },
 
   async getCustomerChatData(sessionToken: string) {
-    const [room, tncConfig] = await Promise.all([
+    const [initialRoom, tncConfig] = await Promise.all([
       conversationRepository.findRoomByToken(sessionToken),
       tncService.getTncConfig(),
     ]);
-    if (!room) return null;
+    if (!initialRoom) return null;
 
-    const latestSession = room.sessions[0] || null;
+    let room = initialRoom;
+    let latestSession = room.sessions[0] || null;
+
+    if (
+      latestSession &&
+      (latestSession.status === "BOT" ||
+        latestSession.status === "QUEUED" ||
+        latestSession.status === "ACTIVE")
+    ) {
+      const sessionMessages = ((room as { allMessages?: { sessionId: string; createdAt: Date }[] }).allMessages || []).filter(
+        (m) => m.sessionId === latestSession!.id
+      );
+      const lastMsg = sessionMessages[sessionMessages.length - 1];
+      const lastActivityTime = lastMsg
+        ? new Date(lastMsg.createdAt).getTime()
+        : new Date(latestSession.createdAt).getTime();
+
+      if (Date.now() - lastActivityTime >= 24 * 60 * 60 * 1000) {
+        await this.autoResolveExpiredSession(latestSession.id);
+        const refreshed = await conversationRepository.findRoomByToken(sessionToken);
+        if (refreshed) {
+          room = refreshed;
+          latestSession = room.sessions[0] || null;
+        }
+      }
+    }
     const baseCustomer = mapCustomerDTO(room.customerIdentity);
     const hasSessionConsent = evaluateSessionConsent({
       tncIsActive: tncConfig.isActive,
@@ -590,6 +826,18 @@ export const conversationService = {
     if (!room) throw new Error("Conversation room not found");
 
     let session = room.sessions[0];
+    if (session && (session.status === "BOT" || session.status === "QUEUED" || session.status === "ACTIVE")) {
+      const lastMsg = await prisma.message.findFirst({
+        where: { sessionId: session.id },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      const lastActivityTime = lastMsg ? lastMsg.createdAt.getTime() : session.createdAt.getTime();
+      if (Date.now() - lastActivityTime >= 24 * 60 * 60 * 1000) {
+        await this.autoResolveExpiredSession(session.id);
+        session = undefined as unknown as typeof session;
+      }
+    }
     // If no session exists or previous was resolved/closed, create a new queued session
     if (!session || session.status === "RESOLVED" || session.status === "CLOSED") {
       const activeOrNew = await conversationRepository.getActiveSession(room.id);

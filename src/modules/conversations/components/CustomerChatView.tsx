@@ -227,10 +227,10 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     };
   }, [sessionId, token, scrollToBottom]);
 
-  const handleAcceptConsent = async () => {
+  const handleAcceptConsent = async (turnstileToken?: string) => {
     setIsConsenting(true);
     try {
-      const res = await acceptCustomerConsentAction(token);
+      const res = await acceptCustomerConsentAction(token, turnstileToken);
       if (res.success) {
         setHasConsented(true);
         setIsSessionEnded(false);

@@ -8,6 +8,7 @@ import {
   processNotificationJob,
 } from "../../src/jobs/processors";
 import { env } from "../../src/lib/env";
+import { conversationService } from "../../src/modules/conversations/services/conversation.service";
 
 console.log(`[Worker Process] Initializing BullMQ workers for ${env.APP_NAME}...`);
 
@@ -92,7 +93,35 @@ integrationsWorker.on("failed", (job, err) => {
 // Graceful shutdown handling
 const workers = [outboxWorker, notificationsWorker, integrationsWorker];
 
+// Periodic 24h Inactivity Auto-Resolve Check (runs every 15 minutes)
+const AUTO_RESOLVE_INTERVAL_MS = 15 * 60 * 1000;
+const autoResolveTimer = setInterval(async () => {
+  try {
+    const count = await conversationService.resolveAllExpiredSessions();
+    if (count > 0) {
+      console.log(`[Worker:AutoResolve] Auto-resolved ${count} inactive sessions.`);
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[Worker:AutoResolve] Error running auto-resolve:", msg);
+  }
+}, AUTO_RESOLVE_INTERVAL_MS);
+
+// Initial check after startup
+setTimeout(async () => {
+  try {
+    const count = await conversationService.resolveAllExpiredSessions();
+    if (count > 0) {
+      console.log(`[Worker:AutoResolve] Initial check auto-resolved ${count} inactive sessions.`);
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[Worker:AutoResolve] Initial check error:", msg);
+  }
+}, 10_000);
+
 async function shutdown(signal: string) {
+  clearInterval(autoResolveTimer);
   console.log(`[Worker Process] Received ${signal}. Closing all workers gracefully...`);
   await Promise.all(workers.map((w) => w.close()));
   await connection.quit();

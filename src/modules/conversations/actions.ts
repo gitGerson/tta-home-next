@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { conversationService } from "./services/conversation.service";
 import { tncService } from "./services/tnc.service";
+import { turnstileService } from "@/modules/captcha/services/turnstile.service";
 import {
   sendAgentMessageSchema,
   sessionFilterSchema,
@@ -237,9 +238,23 @@ export async function getCustomerChatDataAction(token: string) {
   }
 }
 
-export async function acceptCustomerConsentAction(token: string) {
+export async function acceptCustomerConsentAction(
+  token: string,
+  turnstileToken?: string
+) {
   if (!token || typeof token !== "string" || token.trim().length === 0) {
     return { success: false, message: "Invalid session token." };
+  }
+
+  // Verify Turnstile Captcha if token provided or secret configured
+  if (turnstileToken || turnstileService.isConfigured()) {
+    const cfResult = await turnstileService.verifyToken(turnstileToken || "");
+    if (!cfResult.success) {
+      return {
+        success: false,
+        message: cfResult.message || "Verifikasi Captcha tidak valid atau telah kadaluarsa.",
+      };
+    }
   }
 
   try {
