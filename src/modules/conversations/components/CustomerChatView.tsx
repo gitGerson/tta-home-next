@@ -579,7 +579,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                           height={240}
                           unoptimized
                           onClick={() => setPreviewImage(img.url)}
-                          className="max-h-72 w-auto max-w-[280px] sm:max-w-[320px] rounded-2xl object-cover hover:opacity-95 transition-opacity"
+                          className="max-h-72 h-auto w-auto max-w-[280px] sm:max-w-[320px] rounded-2xl object-cover hover:opacity-95 transition-opacity"
                         />
                         <div suppressHydrationWarning
                           className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono select-none">
@@ -710,7 +710,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                               width={280}
                               height={200}
                               unoptimized
-                              className="max-h-56 w-full rounded-xl object-cover hover:opacity-95 transition-opacity"
+                              className="max-h-56 h-auto w-full rounded-xl object-cover hover:opacity-95 transition-opacity"
                             />
                           </button>
                         </div>

@@ -42,8 +42,17 @@ export function TurnstileWidget({
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onSuccessRef = useRef(onSuccess);
+  const onErrorRef = useRef(onError);
+  const onExpireRef = useRef(onExpire);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+    onErrorRef.current = onError;
+    onExpireRef.current = onExpire;
+  }, [onSuccess, onError, onExpire]);
 
   useEffect(() => {
     let ignore = false;
@@ -62,17 +71,20 @@ export function TurnstileWidget({
           callback: (token: string) => {
             if (!ignore) {
               setHasError(false);
-              onSuccess(token);
+              onSuccessRef.current(token);
             }
           },
-          "error-callback": () => {
+          "error-callback": (errorCode?: string) => {
+            console.warn("[Turnstile] Challenge error code:", errorCode);
             if (!ignore) {
               setHasError(true);
-              onError?.();
+              onErrorRef.current?.();
             }
           },
           "expired-callback": () => {
-            if (!ignore) onExpire?.();
+            if (!ignore) {
+              onExpireRef.current?.();
+            }
           },
         });
         widgetIdRef.current = id;
@@ -100,7 +112,7 @@ export function TurnstileWidget({
           script.onerror = () => {
             if (!ignore) {
               setHasError(true);
-              onError?.();
+              onErrorRef.current?.();
             }
           };
           document.head.appendChild(script);
@@ -112,6 +124,10 @@ export function TurnstileWidget({
 
     return () => {
       ignore = true;
+      const existingScript = document.getElementById("cf-turnstile-script");
+      if (existingScript) {
+        existingScript.removeEventListener("load", renderWidget);
+      }
       if (widgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);
@@ -121,7 +137,7 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey, onSuccess, onError, onExpire]);
+  }, [siteKey]);
 
   const handleRetry = () => {
     setHasError(false);
