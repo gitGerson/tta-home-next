@@ -23,6 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { formTemplateService } from "@/modules/forms/services/form-template.service";
 import type { FormTemplateDTO } from "@/modules/forms/types";
 import { submitCustomerFormSchema } from "@/modules/forms/schemas/form-submission.schema";
+import { isHomeIntegrationEnabled } from "@/integrations/home/client";
 import { customerFormService, CustomerFormError } from "./services/customer-form.service";
 
 export async function listTicketsAction(
@@ -133,6 +134,36 @@ export async function getTicketsByCustomerIdAction(
   }
 }
 
+/**
+ * UI capabilities for the ticket detail view. Display only — every mutation
+ * re-checks permissions and lifecycle rules on the server.
+ */
+export async function getTicketCapabilitiesAction(): Promise<
+  ActionResponse<{ homeEnabled: boolean; canManage: boolean; canReopenClosed: boolean; canEscalate: boolean }>
+> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Invalid session." };
+  }
+
+  const [canManage, canAssign, canEscalate] = await Promise.all([
+    hasPermission(session.userId, PERMISSIONS.TICKETS_MANAGE),
+    hasPermission(session.userId, PERMISSIONS.TICKETS_ASSIGN),
+    hasPermission(session.userId, PERMISSIONS.WORK_ORDERS_MANAGE),
+  ]);
+  const homeEnabled = isHomeIntegrationEnabled();
+
+  return {
+    success: true,
+    data: {
+      homeEnabled,
+      canManage,
+      canReopenClosed: canManage && canAssign,
+      canEscalate: homeEnabled && canEscalate,
+    },
+  };
+}
+
 export async function updateTicketStatusAction(
   input: unknown
 ): Promise<ActionResponse<TicketDTO>> {
@@ -161,6 +192,9 @@ export async function updateTicketStatusAction(
       select: { name: true },
     });
 
+    // Supervisor (manage + assign) may reopen CLOSED tickets
+    const canReopenClosed = await hasPermission(session.userId, PERMISSIONS.TICKETS_ASSIGN);
+
     const updated = await ticketService.updateStatus(
       parsed.data.ticketId,
       parsed.data.status,
@@ -169,7 +203,8 @@ export async function updateTicketStatusAction(
         type: "AGENT",
         id: String(session.userId),
         name: user?.name || session.username,
-      }
+      },
+      { canReopenClosed }
     );
 
     revalidatePath("/tickets");

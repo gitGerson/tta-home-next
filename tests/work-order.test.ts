@@ -10,7 +10,9 @@ import {
   fetchDepartmentPics,
   createWorkOrder,
   verifyHomeWebhookSignature,
+  isMockMode,
 } from "../src/integrations/home/adapter";
+import { HOME_DISABLED_MESSAGE } from "../src/integrations/home/client";
 import { WorkOrderService } from "../src/modules/work-orders/services/work-order.service";
 
 test("Home schemas validate departments and input fields properly", () => {
@@ -79,6 +81,8 @@ test("Home schemas validate departments and input fields properly", () => {
 });
 
 test("Home adapter provides mock PICs and creates work orders in mock mode", async () => {
+  // Mock mode is opt-in (HOME_MOCK=true) and only outside production
+  process.env.HOME_MOCK = "true";
   // Test fetching PICs
   const picsProduksi = await fetchDepartmentPics("PRODUKSI");
   assert.ok(picsProduksi.length > 0, "Produksi should return active PICs");
@@ -131,6 +135,7 @@ test("Home webhook signature verification validates HMAC SHA256", () => {
 });
 
 test("WorkOrderService enforces mandatory PIC selection", async () => {
+  process.env.HOME_INTEGRATION_ENABLED = "true";
   const service = new WorkOrderService();
 
   await assert.rejects(
@@ -150,4 +155,40 @@ test("WorkOrderService enforces mandatory PIC selection", async () => {
       message: "Pilihan PIC (Person In Charge) aktif wajib ditentukan sebelum eskalasi ke HOME.",
     }
   );
+});
+
+test("HOME integration disabled: escalation and PIC lookup are refused", async () => {
+  const previous = process.env.HOME_INTEGRATION_ENABLED;
+  process.env.HOME_INTEGRATION_ENABLED = "false";
+  try {
+    const service = new WorkOrderService();
+    await assert.rejects(
+      service.escalateTicket(
+        { ticketId: "t-1", department: "PRODUKSI", picId: "pic", picName: "PIC" },
+        { id: 1, name: "Admin", email: "admin@tongtji.com" }
+      ),
+      { message: HOME_DISABLED_MESSAGE }
+    );
+    await assert.rejects(service.getDepartmentPics("PRODUKSI"), { message: HOME_DISABLED_MESSAGE });
+    const retry = await service.processQueuedRetry("t-1", { id: 1, name: "Admin", email: "a@b.c" });
+    assert.equal(retry.skipped, true);
+    assert.equal(retry.reason, "home_integration_disabled");
+  } finally {
+    process.env.HOME_INTEGRATION_ENABLED = previous;
+  }
+});
+
+test("HOME mock mode never activates in production or from a missing API key", () => {
+  const prevMock = process.env.HOME_MOCK;
+  const prevEnv = process.env.NODE_ENV;
+  try {
+    process.env.HOME_MOCK = "false";
+    assert.equal(isMockMode(), false, "missing key must not imply mock");
+    process.env.HOME_MOCK = "true";
+    (process.env as Record<string, string>).NODE_ENV = "production";
+    assert.equal(isMockMode(), false, "mock is never allowed in production");
+  } finally {
+    process.env.HOME_MOCK = prevMock;
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+  }
 });

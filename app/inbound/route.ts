@@ -1,37 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { conversationService } from "@/modules/conversations/services/conversation.service";
+import {
+  conversationService,
+  INBOUND_VISITOR_COOKIE,
+} from "@/modules/conversations/services/conversation.service";
 
+/**
+ * Website entry point for web chat.
+ *
+ * GET must never write to the database: bots, crawlers, link previews
+ * (WhatsApp/Facebook unfurl) and browser prefetch all issue GETs.
+ * - Returning visitor (cookie maps to a room) -> straight to their chat.
+ * - New visitor -> /inbound/start, where a human clicks "Mulai Chat"
+ *   (Turnstile + rate limit) to create the room via a Server Action.
+ */
 export async function GET(request: NextRequest) {
-  const referer = request.headers.get("referer");
-  const searchParams = request.nextUrl.searchParams;
-  const source = searchParams.get("ref") || searchParams.get("source") || null;
+  const visitorToken = request.cookies.get(INBOUND_VISITOR_COOKIE)?.value || null;
+  const sessionToken = await conversationService.findInboundVisitorRoom(visitorToken);
 
-  const cookieStore = request.cookies;
-  const existingVisitorToken = cookieStore.get("tta_inbound_token")?.value || null;
+  if (sessionToken) {
+    return NextResponse.redirect(new URL(`/c/${sessionToken}`, request.url), 307);
+  }
 
-  const { sessionToken, visitorToken } =
-    await conversationService.resolveOrCreateInboundVisitorRoom({
-      visitorToken: existingVisitorToken,
-      referrer: referer,
-      source,
-    });
-
-  const response = new NextResponse(null, {
-    status: 307,
-    headers: {
-      Location: `/c/${sessionToken}`,
-    },
-  });
-
-  response.cookies.set({
-    name: "tta_inbound_token",
-    value: visitorToken,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 30 * 24 * 60 * 60, // 30 days
-  });
-
-  return response;
+  const startUrl = new URL("/inbound/start", request.url);
+  const ref = request.nextUrl.searchParams.get("ref") || request.nextUrl.searchParams.get("source");
+  if (ref) startUrl.searchParams.set("ref", ref.slice(0, 120));
+  return NextResponse.redirect(startUrl, 307);
 }

@@ -1,7 +1,30 @@
+import { prisma } from "@/lib/prisma";
 import { agentRepository } from "../repositories/agent.repository";
 import { officeHoursService } from "@/modules/office-hours/services/office-hours.service";
 import type { AgentDTO, CandidateUserDTO, SaveAgentInput, AgentSpecialization } from "../types";
 import type { DailyScheduleItem } from "@/modules/office-hours/types";
+
+export interface RoundRobinCandidate {
+  id: number;
+  name: string;
+  activeCount: number;
+  lastAssignedAt: Date | null;
+}
+
+/**
+ * Pure selection rule: fewest active chats, then least recently assigned
+ * (never-assigned first), then lowest id for determinism.
+ */
+export function pickRoundRobinAgent<T extends RoundRobinCandidate>(candidates: T[]): T | null {
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => {
+    if (a.activeCount !== b.activeCount) return a.activeCount - b.activeCount;
+    const aTime = a.lastAssignedAt ? a.lastAssignedAt.getTime() : -Infinity;
+    const bTime = b.lastAssignedAt ? b.lastAssignedAt.getTime() : -Infinity;
+    if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+    return a.id - b.id;
+  })[0];
+}
 
 export class AssignmentService {
   /**
@@ -78,44 +101,56 @@ export class AssignmentService {
   }
 
   /**
-   * Core In-Hours Atomic Round-Robin Agent Selector.
-   * Finds the next eligible agent for the specified specialization who is currently on-shift.
+   * Atomic in-hours round-robin: pick an agent and assign the session in one
+   * transaction while holding row locks on the candidate agents, so two
+   * concurrent handovers can never both see the same "least busy" agent.
+   *
+   * Order: fewest ACTIVE sessions -> least recently assigned -> lowest id.
+   * Returns null when no eligible on-shift agent exists (session stays QUEUED).
+   * If the session was already claimed meanwhile, returns its current agent.
    */
-  async findNextRoundRobinAgent(
+  async assignNextAgentToSession(
+    sessionId: string,
     specialization: "PRODUK" | "KULINER"
   ): Promise<{ id: number; name: string } | null> {
-    const candidates = await agentRepository.findEligibleAgentsForSpecialization(specialization);
+    return prisma.$transaction(
+      async (tx) => {
+        const candidates = await agentRepository.lockEligibleAgentsForAssignment(tx, specialization);
 
-    if (candidates.length === 0) {
-      return null;
-    }
+        const onShift: RoundRobinCandidate[] = [];
+        for (const agent of candidates) {
+          const schedule = (agent.workingHours as unknown as DailyScheduleItem[] | null) || null;
+          if (await officeHoursService.isCurrentTimeWithinOfficeHours(schedule, agent.timezone || "Asia/Jakarta")) {
+            onShift.push(agent);
+          }
+        }
 
-    // Filter agents currently within their working hours
-    const onShiftAgents: typeof candidates = [];
+        const selected = pickRoundRobinAgent(onShift);
+        if (!selected) return null;
 
-    for (const agent of candidates) {
-      const schedule = (agent.workingHours as unknown as DailyScheduleItem[] | null) || null;
-      const isOnShift = await officeHoursService.isCurrentTimeWithinOfficeHours(
-        schedule,
-        agent.timezone || "Asia/Jakarta"
-      );
+        // Conditional claim: only an unassigned BOT/QUEUED session can be taken
+        const claimed = await tx.conversationSession.updateMany({
+          where: { id: sessionId, assignedAgentId: null, status: { in: ["BOT", "QUEUED"] } },
+          data: { assignedAgentId: selected.id, status: "ACTIVE" },
+        });
 
-      if (isOnShift) {
-        onShiftAgents.push(agent);
-      }
-    }
+        if (claimed.count === 0) {
+          const current = await tx.conversationSession.findUnique({
+            where: { id: sessionId },
+            select: { assignedAgent: { select: { id: true, name: true } } },
+          });
+          return current?.assignedAgent ?? null;
+        }
 
-    if (onShiftAgents.length === 0) {
-      return null;
-    }
+        await tx.user.update({
+          where: { id: selected.id },
+          data: { lastAssignedAt: new Date() },
+        });
 
-    // Select agent with lowest active session count (load-balanced round-robin)
-    // The query already sorted by activeSessionsCount ASC, id ASC
-    const selected = onShiftAgents[0];
-    return {
-      id: selected.id,
-      name: selected.name,
-    };
+        return { id: selected.id, name: selected.name };
+      },
+      { timeout: 15_000 }
+    );
   }
 }
 

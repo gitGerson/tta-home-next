@@ -38,7 +38,7 @@ export const createTicketSchema = z.object({
 export const updateTicketStatusSchema = z.object({
   ticketId: z.string().min(1, "Ticket ID is required"),
   status: ticketStatusSchema,
-  notes: z.string().max(1000).optional(),
+  notes: z.string().trim().max(1000).optional(),
 });
 
 export const updateTicketPrioritySchema = z.object({

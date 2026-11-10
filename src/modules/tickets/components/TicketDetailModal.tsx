@@ -27,6 +27,7 @@ import {
   Loader2,
   Building2,
   CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
@@ -34,7 +35,9 @@ import {
   updateTicketStatusAction,
   updateTicketPriorityAction,
   addTicketNoteAction,
+  getTicketCapabilitiesAction,
 } from "../actions";
+import { getManualNextStatuses, isReopen } from "../status-rules";
 import { EscalateToHomeModal } from "@/modules/work-orders/components/EscalateToHomeModal";
 import { getWorkOrderDetailsAction } from "@/modules/work-orders/actions";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
@@ -59,36 +62,36 @@ const STATUS_CONFIG: Record<
   CLOSED: { label: "Closed", color: "gray" },
 };
 
-const SEQUENTIAL_STATUS_FLOW: Record<
+// Button presentation for each manual target status (allowed targets come from status-rules)
+const NEXT_STATUS_BUTTON: Record<
   TicketStatusType,
-  {
-    nextStatus: TicketStatusType;
-    label: string;
-    buttonColor: "amber" | "purple" | "green" | "gray";
-  } | null
+  { label: string; buttonColor: "amber" | "purple" | "green" | "gray" }
 > = {
-  NEW: {
-    nextStatus: "IN_PROGRESS",
-    label: "In Progress",
-    buttonColor: "amber",
-  },
-  IN_PROGRESS: {
-    nextStatus: "ESCALATED",
-    label: "Escalate to HOME",
-    buttonColor: "purple",
-  },
-  ESCALATED: {
-    nextStatus: "RESOLVED",
-    label: "Resolve",
-    buttonColor: "green",
-  },
-  RESOLVED: {
-    nextStatus: "CLOSED",
-    label: "Close Ticket",
-    buttonColor: "gray",
-  },
-  CLOSED: null,
+  NEW: { label: "New", buttonColor: "gray" },
+  IN_PROGRESS: { label: "In Progress", buttonColor: "amber" },
+  ESCALATED: { label: "Escalate to HOME", buttonColor: "purple" },
+  RESOLVED: { label: "Resolve", buttonColor: "green" },
+  CLOSED: { label: "Close Ticket", buttonColor: "gray" },
 };
+
+type TicketCapabilities = {
+  homeEnabled: boolean;
+  canManage: boolean;
+  canReopenClosed: boolean;
+  canEscalate: boolean;
+};
+
+const NO_CAPABILITIES: TicketCapabilities = {
+  homeEnabled: false,
+  canManage: false,
+  canReopenClosed: false,
+  canEscalate: false,
+};
+
+/** Work orders created while HOME ran in mock mode never reached HOME. */
+function isSimulatedWorkOrder(homeWoId: string | null): boolean {
+  return Boolean(homeWoId && homeWoId.startsWith("WO-HOME-"));
+}
 
 export function TicketDetailModal({
   open,
@@ -105,6 +108,21 @@ export function TicketDetailModal({
   const [pendingPriority, setPendingPriority] = useState<TicketPriorityType | null>(null);
   const [isEscalateModalOpen, setIsEscalateModalOpen] = useState(false);
   const [workOrder, setWorkOrder] = useState<WorkOrderDTO | null>(null);
+  const [caps, setCaps] = useState<TicketCapabilities>(NO_CAPABILITIES);
+  const [reopenNote, setReopenNote] = useState("");
+
+  // Server-provided capabilities (display only; the server re-checks every change)
+  useEffect(() => {
+    let isMounted = true;
+    getTicketCapabilitiesAction()
+      .then((res) => {
+        if (isMounted && res.success && res.data) setCaps(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Sync state with incoming prop
   const [prevTicket, setPrevTicket] = useState(ticket);
@@ -143,7 +161,9 @@ export function TicketDetailModal({
 
   if (!currentTicket) return null;
 
-  const handleStatusChange = async (newStatus: TicketStatusType) => {
+  const pendingIsReopen = pendingStatus ? isReopen(currentTicket.status, pendingStatus) : false;
+
+  const handleStatusChange = async (newStatus: TicketStatusType, notes?: string) => {
     if (newStatus === currentTicket.status) return;
     setIsUpdatingStatus(true);
     setErrorMessage(null);
@@ -151,6 +171,7 @@ export function TicketDetailModal({
       const res = await updateTicketStatusAction({
         ticketId: currentTicket.id,
         status: newStatus,
+        ...(notes ? { notes } : {}),
       });
 
       if (res.success && res.data) {
@@ -280,46 +301,45 @@ export function TicketDetailModal({
               {STATUS_CONFIG[currentTicket.status].label}
             </Badge>
 
-            {(() => {
-              const nextFlow = SEQUENTIAL_STATUS_FLOW[currentTicket.status];
-              if (!nextFlow) return null;
-              return (
-                <Button
-                  size="1"
-                  variant="surface"
-                  color={nextFlow.buttonColor}
-                  className="cursor-pointer font-medium text-xs ml-1 shadow-2xs"
-                  disabled={isUpdatingStatus}
-                  onClick={() => {
-                    if (nextFlow.nextStatus === "ESCALATED") {
-                      setIsEscalateModalOpen(true);
-                    } else {
-                      setPendingStatus(nextFlow.nextStatus);
-                    }
-                  }}
-                >
-                  <ArrowRight size={12} className="mr-1" />
-                  {nextFlow.label}
-                </Button>
-              );
-            })()}
+            {/* Allowed next steps (shared lifecycle rules; server re-validates) */}
+            {caps.canManage &&
+              getManualNextStatuses(currentTicket.status, {
+                canReopenClosed: caps.canReopenClosed,
+              }).map((next) => {
+                const reopen = isReopen(currentTicket.status, next);
+                const view = NEXT_STATUS_BUTTON[next];
+                return (
+                  <Button
+                    key={next}
+                    size="1"
+                    variant={reopen ? "soft" : "surface"}
+                    color={reopen ? "gray" : view.buttonColor}
+                    className="cursor-pointer font-medium text-xs ml-1 shadow-2xs"
+                    disabled={isUpdatingStatus}
+                    onClick={() => {
+                      setReopenNote("");
+                      setPendingStatus(next);
+                    }}
+                  >
+                    {reopen ? <RotateCcw size={12} className="mr-1" /> : <ArrowRight size={12} className="mr-1" />}
+                    {reopen ? "Reopen" : view.label}
+                  </Button>
+                );
+              })}
 
-            {/* Manual Escalate Button if ticket not yet escalated or closed */}
-            {currentTicket.status !== "RESOLVED" &&
-              currentTicket.status !== "CLOSED" &&
-              currentTicket.status !== "ESCALATED" &&
-              currentTicket.status !== "IN_PROGRESS" && (
-                <Button
-                  size="1"
-                  variant="soft"
-                  color="purple"
-                  className="cursor-pointer font-medium text-xs ml-1"
-                  onClick={() => setIsEscalateModalOpen(true)}
-                >
-                  <Building2 size={12} className="mr-1" />
-                  Escalate to HOME
-                </Button>
-              )}
+            {/* Escalation only when the HOME integration is enabled */}
+            {caps.canEscalate && currentTicket.status === "IN_PROGRESS" && !workOrder && (
+              <Button
+                size="1"
+                variant="soft"
+                color="purple"
+                className="cursor-pointer font-medium text-xs ml-1"
+                onClick={() => setIsEscalateModalOpen(true)}
+              >
+                <Building2 size={12} className="mr-1" />
+                Escalate to HOME
+              </Button>
+            )}
           </Flex>
 
           <Flex align="center" gap="2">
@@ -470,8 +490,15 @@ export function TicketDetailModal({
                         ? "Ditolak HOME"
                         : workOrder.status === "IN_PROGRESS"
                         ? "Investigasi Berjalan"
+                        : workOrder.status === "PENDING"
+                        ? "Sedang Dikirim"
                         : "Terkirim ke HOME"}
                     </Badge>
+                    {isSimulatedWorkOrder(workOrder.homeWoId) && (
+                      <Badge size="1" variant="soft" color="gray">
+                        Simulasi (tidak terkirim ke HOME)
+                      </Badge>
+                    )}
                   </Flex>
                   <Text size="1" className="text-purple-800/80">
                     Departemen Tujuan: <strong>{workOrder.department}</strong>
@@ -479,7 +506,7 @@ export function TicketDetailModal({
                 </Box>
               </Flex>
 
-              {workOrder.status === "FAILED" && (
+              {workOrder.status === "FAILED" && caps.canEscalate && (
                 <Button
                   size="1"
                   color="purple"
@@ -717,11 +744,16 @@ export function TicketDetailModal({
       <ConfirmDialog
         open={Boolean(pendingStatus)}
         onOpenChange={(open) => !open && setPendingStatus(null)}
-        title="Confirm Status Change"
-        description={`Are you sure you want to change the status of ticket "${currentTicket.ticketNumber}" to ${
-          pendingStatus ? STATUS_CONFIG[pendingStatus].label : ""
-        }?`}
-        confirmLabel="Update Status"
+        title={pendingIsReopen ? "Reopen Ticket" : "Confirm Status Change"}
+        description={
+          pendingIsReopen
+            ? `Reopen ticket "${currentTicket.ticketNumber}" and move it back to In Progress? A reason is required for the audit trail.`
+            : `Are you sure you want to change the status of ticket "${currentTicket.ticketNumber}" to ${
+                pendingStatus ? STATUS_CONFIG[pendingStatus].label : ""
+              }?`
+        }
+        confirmLabel={pendingIsReopen ? "Reopen" : "Update Status"}
+        confirmDisabled={pendingIsReopen && !reopenNote.trim()}
         cancelLabel="Cancel"
         color={
           pendingStatus === "RESOLVED"
@@ -738,11 +770,28 @@ export function TicketDetailModal({
         onConfirm={async () => {
           if (pendingStatus) {
             const next = pendingStatus;
+            const note = pendingIsReopen ? reopenNote.trim() : undefined;
             setPendingStatus(null);
-            await handleStatusChange(next);
+            await handleStatusChange(next, note);
           }
         }}
-      />
+      >
+        {pendingIsReopen && (
+          <Flex direction="column" gap="1">
+            <Text as="label" htmlFor="reopen-reason" size="2" weight="medium">
+              Reason for reopening
+            </Text>
+            <TextArea
+              id="reopen-reason"
+              value={reopenNote}
+              onChange={(e) => setReopenNote(e.target.value)}
+              placeholder="e.g. Customer reported the issue happened again"
+              maxLength={1000}
+              rows={3}
+            />
+          </Flex>
+        )}
+      </ConfirmDialog>
 
       {/* Confirm Priority Change Modal */}
       <ConfirmDialog
@@ -767,8 +816,8 @@ export function TicketDetailModal({
           }
         }}
       />
-      {/* Escalate to HOME Modal */}
-      {currentTicket && (
+      {/* Escalate to HOME Modal (only when the integration is enabled) */}
+      {currentTicket && caps.canEscalate && (
         <EscalateToHomeModal
           open={isEscalateModalOpen}
           onOpenChange={setIsEscalateModalOpen}

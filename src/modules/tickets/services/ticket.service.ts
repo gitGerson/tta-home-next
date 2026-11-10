@@ -10,6 +10,7 @@ import type {
   PaginatedResult,
 } from "../types";
 import type { TicketStatus, TicketPriority, Prisma } from "@prisma/client";
+import { checkTicketTransition, isReopen } from "../status-rules";
 
 async function mapAttachmentDTO(raw: {
   id: string;
@@ -133,10 +134,8 @@ export const ticketService = {
       name: string;
     };
   }): Promise<TicketDTO> {
-    const ticketNumber = await ticketRepository.generateTicketNumber(data.category);
-
+    // Ticket number is allocated atomically inside the create transaction
     const created = await ticketRepository.create({
-      ticketNumber,
       customerId: data.customerId,
       sessionId: data.sessionId,
       formTemplateId: data.formTemplateId,
@@ -151,7 +150,6 @@ export const ticketService = {
         actorId: data.actor.id,
         actorName: data.actor.name,
         action: "CREATED",
-        notes: `Ticket created from form submission (${ticketNumber})`,
       },
     });
 
@@ -192,7 +190,8 @@ export const ticketService = {
       type: "AGENT" | "SYSTEM";
       id?: string | null;
       name: string;
-    } = { type: "SYSTEM", name: "System" }
+    } = { type: "SYSTEM", name: "System" },
+    options: { system?: boolean; canReopenClosed?: boolean } = {}
   ): Promise<TicketDTO> {
     const existing = await ticketRepository.findById(id);
     if (!existing) {
@@ -203,14 +202,30 @@ export const ticketService = {
       return mapTicketDTO(existing);
     }
 
+    // Lifecycle rules are enforced here, not only by the UI button order
+    const check = checkTicketTransition(existing.status, status, {
+      system: options.system,
+      canReopenClosed: options.canReopenClosed,
+      notes,
+    });
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+
+    const reopen = isReopen(existing.status, status);
     const updated = await ticketRepository.updateStatus(id, status, {
       actorType: actor.type,
       actorId: actor.id,
       actorName: actor.name,
       fromStatus: existing.status,
       toStatus: status,
+      action: reopen ? "REOPENED" : "STATUS_CHANGE",
       notes: notes || `Status changed from ${existing.status} to ${status}`,
     });
+    if (!updated) {
+      // Another agent changed the status between our read and write
+      throw new Error("Status tiket telah berubah oleh pengguna lain. Muat ulang tiket lalu coba lagi.");
+    }
 
     const dto = await mapTicketDTO(updated);
 

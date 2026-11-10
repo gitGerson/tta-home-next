@@ -13,6 +13,17 @@ export function getHomeApiKey(): string {
   return typeof key === "string" ? key.trim() : "";
 }
 
+/**
+ * HOME Work Order integration is out of the current MVP. Escalation, PIC
+ * lookup, retries and the status webhook are all disabled unless this flag is
+ * explicitly turned on (HOME_INTEGRATION_ENABLED=true).
+ */
+export function isHomeIntegrationEnabled(): boolean {
+  return (process.env.HOME_INTEGRATION_ENABLED || "").trim().toLowerCase() === "true";
+}
+
+export const HOME_DISABLED_MESSAGE = "Integrasi HOME belum aktif. Eskalasi Work Order tidak tersedia.";
+
 export function createHomeClient(timeoutMs = 12000): KyInstance {
   const prefix = getHomeBaseUrl();
   const apiKey = getHomeApiKey();

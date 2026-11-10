@@ -179,6 +179,7 @@ export const chatbotRuntimeService = {
     }
 
     let assignedAgent: { id: number; name: string } | null = null;
+    let shouldRoundRobin = false;
 
     if (isAssign) {
       const isWithinHours = await officeHoursService.isCurrentTimeWithinOfficeHours();
@@ -190,31 +191,27 @@ export const chatbotRuntimeService = {
           metadata.formTitle = generalConfig.outsideHoursFormTitle || "Formulir Pengaduan";
         }
       } else {
-        const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
-        assignedAgent = await assignmentService.findNextRoundRobinAgent(spec);
+        shouldRoundRobin = true;
       }
     }
 
-    const nextStatus = isResolve
-      ? "RESOLVED"
-      : isAssign
-      ? assignedAgent
-        ? "ACTIVE"
-        : "QUEUED"
-      : "BOT";
-
-    // 1. Update session state
+    // 1. Update session state (an ASSIGN node starts as QUEUED until an agent is claimed)
     await prisma.conversationSession.update({
       where: { id: sessionId },
       data: {
         flowId,
         currentFlowNodeId: targetNode.id,
-        status: nextStatus,
-        assignedAgentId: assignedAgent ? assignedAgent.id : undefined,
+        status: isResolve ? "RESOLVED" : isAssign ? "QUEUED" : "BOT",
         serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
         resolvedAt: isResolve ? new Date() : undefined,
       },
     });
+
+    // 1b. Atomic round-robin: pick + assign under a row lock (no double assignment)
+    if (shouldRoundRobin) {
+      const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
+      assignedAgent = await assignmentService.assignNextAgentToSession(sessionId, spec);
+    }
 
     // 2. Persist bot message
     const createdMsg = await prisma.message.create({
@@ -567,21 +564,19 @@ export const chatbotRuntimeService = {
       const isWithinHours = await officeHoursService.isCurrentTimeWithinOfficeHours();
       let assignedAgent: { id: number; name: string } | null = null;
 
-      if (isWithinHours) {
-        const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
-        assignedAgent = await assignmentService.findNextRoundRobinAgent(spec);
-      }
-
-      const nextStatus = assignedAgent ? "ACTIVE" : "QUEUED";
-
-      await prisma.conversationSession.update({
-        where: { id: sessionId },
+      // Queue first, then claim an agent atomically (pick + assign under a row lock)
+      await prisma.conversationSession.updateMany({
+        where: { id: sessionId, assignedAgentId: null },
         data: {
-          status: nextStatus,
-          assignedAgentId: assignedAgent ? assignedAgent.id : undefined,
+          status: "QUEUED",
           serviceCategory: nodeData.specialization ? nodeData.specialization : undefined,
         },
       });
+
+      if (isWithinHours) {
+        const spec = (nodeData.specialization as "PRODUK" | "KULINER") || "PRODUK";
+        assignedAgent = await assignmentService.assignNextAgentToSession(sessionId, spec);
+      }
 
       let latestDto: MessageDTO | null = null;
 

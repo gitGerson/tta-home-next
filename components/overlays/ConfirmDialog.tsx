@@ -12,6 +12,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   color?: "jade" | "red" | "amber" | "blue" | "purple" | "gray";
   busy?: boolean;
+  /** Disable the confirm button (e.g. a required reason is still empty). */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }
 
@@ -25,6 +27,7 @@ export function ConfirmDialog({
   cancelLabel = "Batal",
   color = "jade",
   busy = false,
+  confirmDisabled = false,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -40,7 +43,7 @@ export function ConfirmDialog({
             </Button>
           </AlertDialog.Cancel>
           <AlertDialog.Action>
-            <Button color={color} disabled={busy} onClick={onConfirm}>
+            <Button color={color} disabled={busy || confirmDisabled} onClick={onConfirm}>
               {busy ? "Memproses..." : confirmLabel}
             </Button>
           </AlertDialog.Action>

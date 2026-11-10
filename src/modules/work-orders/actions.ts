@@ -5,6 +5,7 @@ import { hasPermission, hasAnyPermission } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { workOrderService } from "./services/work-order.service";
+import { HOME_DISABLED_MESSAGE, isHomeIntegrationEnabled } from "@/integrations/home/client";
 import type { HomeDepartment, HomePicItem } from "@/integrations/home/types";
 import type { EscalateTicketInput, WorkOrderDTO } from "./types";
 import { z } from "zod";
@@ -39,6 +40,10 @@ export async function fetchDepartmentPicsAction(
     return { success: false, message: "Forbidden. Anda tidak memiliki izin eskalasi Work Order." };
   }
 
+  if (!isHomeIntegrationEnabled()) {
+    return { success: false, message: HOME_DISABLED_MESSAGE };
+  }
+
   const parsedDepartment = escalateSchema.shape.department.safeParse(department);
   if (!parsedDepartment.success) {
     return { success: false, message: "Departemen tidak valid." };
@@ -69,6 +74,10 @@ export async function escalateTicketToHomeAction(
       success: false,
       message: "Akses ditolak. Anda tidak memiliki izin untuk mengeskalasikan tiket ke HOME.",
     };
+  }
+
+  if (!isHomeIntegrationEnabled()) {
+    return { success: false, message: HOME_DISABLED_MESSAGE };
   }
 
   const parsed = escalateSchema.safeParse(input);

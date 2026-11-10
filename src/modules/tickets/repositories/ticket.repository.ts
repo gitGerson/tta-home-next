@@ -2,6 +2,26 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma, TicketStatus, TicketPriority } from "@prisma/client";
 import type { TicketFilterInput, PaginatedResult } from "../types";
 
+const TICKET_NUMBER_TIMEZONE = "Asia/Jakarta";
+
+/**
+ * Ticket number prefix for the current business day, e.g. "PR-20261110-".
+ * Uses Asia/Jakarta so numbering does not depend on the server's timezone.
+ */
+export function buildTicketPrefix(category: string = "GENERAL", now: Date = new Date()): string {
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TICKET_NUMBER_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(now)
+    .replace(/-/g, "");
+  const catUpper = (category || "GENERAL").toUpperCase();
+  const prefixCode = catUpper === "PRODUK" ? "PR" : catUpper === "KULINER" ? "CL" : "GN";
+  return `${prefixCode}-${ymd}-`;
+}
+
 export const ticketIncludeAll = {
   customer: {
     select: {
@@ -162,45 +182,38 @@ export const ticketRepository = {
     };
   },
 
-  async generateTicketNumber(category: string = "GENERAL"): Promise<string> {
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-    const catUpper = (category || "GENERAL").toUpperCase();
-    const prefixCode =
-      catUpper === "PRODUK" ? "PR" : catUpper === "KULINER" ? "CL" : "GN";
-    const prefix = `${prefixCode}-${yyyy}${mm}${dd}-`;
+  /**
+   * Allocate the next ticket number inside the caller's transaction.
+   * The UPDATE takes a row lock on the day's counter until commit, so
+   * concurrent submissions get distinct numbers; a rolled-back insert
+   * releases its number.
+   */
+  async nextTicketNumber(tx: Prisma.TransactionClient, category: string = "GENERAL"): Promise<string> {
+    const prefix = buildTicketPrefix(category);
 
-    // Find the latest ticket created today with this prefix
-    const latestToday = await prisma.ticket.findFirst({
-      where: {
-        ticketNumber: {
-          startsWith: prefix,
-        },
-      },
-      orderBy: {
-        ticketNumber: "desc",
-      },
-      select: {
-        ticketNumber: true,
-      },
-    });
-
-    let nextSeq = 1;
-    if (latestToday?.ticketNumber) {
-      const parts = latestToday.ticketNumber.split("-");
-      const lastDigits = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(lastDigits)) {
-        nextSeq = lastDigits + 1;
-      }
+    // Seed today's counter from existing tickets (keeps numbering continuous)
+    await tx.$executeRaw`
+      INSERT IGNORE INTO ticket_sequences (prefix, last_seq)
+      SELECT ${prefix}, COALESCE(MAX(CAST(SUBSTRING_INDEX(ticket_number, '-', -1) AS UNSIGNED)), 0)
+      FROM tickets
+      WHERE ticket_number LIKE ${`${prefix}%`}
+    `;
+    await tx.$executeRaw`UPDATE ticket_sequences SET last_seq = last_seq + 1 WHERE prefix = ${prefix}`;
+    const row = await tx.ticketSequence.findUnique({ where: { prefix }, select: { lastSeq: true } });
+    if (!row) {
+      throw new Error("Failed to allocate a ticket number.");
     }
 
-    return `${prefix}${String(nextSeq).padStart(4, "0")}`;
+    return `${prefix}${String(row.lastSeq).padStart(4, "0")}`;
+  },
+
+  /** Remove counters for past days (housekeeping; today's prefix is never touched). */
+  async pruneTicketSequences(olderThan: Date): Promise<number> {
+    const res = await prisma.ticketSequence.deleteMany({ where: { createdAt: { lt: olderThan } } });
+    return res.count;
   },
 
   async create(data: {
-    ticketNumber: string;
     customerId: string;
     sessionId?: string | null;
     formTemplateId?: string | null;
@@ -224,9 +237,10 @@ export const ticketRepository = {
     };
   }): Promise<TicketWithDetails> {
     return prisma.$transaction(async (tx) => {
+      const ticketNumber = await this.nextTicketNumber(tx, data.category);
       const created = await tx.ticket.create({
         data: {
-          ticketNumber: data.ticketNumber,
+          ticketNumber,
           customerId: data.customerId,
           sessionId: data.sessionId,
           formTemplateId: data.formTemplateId,
@@ -253,7 +267,7 @@ export const ticketRepository = {
               actorId: data.activity.actorId,
               actorName: data.activity.actorName,
               action: data.activity.action,
-              notes: data.activity.notes,
+              notes: data.activity.notes ?? `Ticket created from form submission (${ticketNumber})`,
               toStatus: "NEW",
             },
           },
@@ -274,33 +288,40 @@ export const ticketRepository = {
       actorName: string;
       fromStatus: TicketStatus;
       toStatus: TicketStatus;
+      action?: string;
       notes?: string;
     }
-  ): Promise<TicketWithDetails> {
+  ): Promise<TicketWithDetails | null> {
     return prisma.$transaction(async (tx) => {
       const now = new Date();
-      const updated = await tx.ticket.update({
-        where: { id },
+      const reopening = status === "IN_PROGRESS" &&
+        (activity.fromStatus === "RESOLVED" || activity.fromStatus === "CLOSED");
+
+      // Compare-and-set on the status we validated against: concurrent changes lose
+      const res = await tx.ticket.updateMany({
+        where: { id, status: activity.fromStatus },
         data: {
           status,
-          resolvedAt: status === "RESOLVED" ? now : undefined,
-          closedAt: status === "CLOSED" ? now : undefined,
-          activities: {
-            create: {
-              actorType: activity.actorType,
-              actorId: activity.actorId,
-              actorName: activity.actorName,
-              action: "STATUS_CHANGE",
-              fromStatus: activity.fromStatus,
-              toStatus: activity.toStatus,
-              notes: activity.notes,
-            },
-          },
+          resolvedAt: status === "RESOLVED" ? now : reopening ? null : undefined,
+          closedAt: status === "CLOSED" ? now : reopening ? null : undefined,
         },
-        include: ticketIncludeAll,
+      });
+      if (res.count === 0) return null;
+
+      await tx.ticketActivity.create({
+        data: {
+          ticketId: id,
+          actorType: activity.actorType,
+          actorId: activity.actorId,
+          actorName: activity.actorName,
+          action: activity.action || "STATUS_CHANGE",
+          fromStatus: activity.fromStatus,
+          toStatus: activity.toStatus,
+          notes: activity.notes,
+        },
       });
 
-      return updated;
+      return tx.ticket.findUnique({ where: { id }, include: ticketIncludeAll });
     });
   },
 

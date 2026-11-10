@@ -1,11 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
 import { ForbiddenError, hasAnyPermission, hasPermission } from "@/lib/access";
 import { getSessionActorContext } from "./services/session-access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
-import { conversationService } from "./services/conversation.service";
+import {
+  conversationService,
+  INBOUND_VISITOR_COOKIE,
+  INBOUND_VISITOR_COOKIE_MAX_AGE,
+} from "./services/conversation.service";
 import { tncService } from "./services/tnc.service";
 import { turnstileService } from "@/modules/captcha/services/turnstile.service";
 import {
@@ -401,6 +408,69 @@ export async function sendCustomerMessageAction(input: {
     const err = error as Error;
     return { success: false, message: err.message || "Failed to send message." };
   }
+}
+
+/**
+ * Start a web-chat conversation from the /inbound/start page.
+ * The only path that creates a WEB_INBOUND room: requires a human click,
+ * Turnstile (when configured) and a per-IP rate limit.
+ */
+export async function startInboundChatAction(input: {
+  turnstileToken?: string;
+  ref?: string | null;
+}): Promise<{ success: false; message: string }> {
+  const headerList = await headers();
+  const cookieStore = await cookies();
+
+  // Returning visitor: reuse the existing room, never create another
+  const existingToken = cookieStore.get(INBOUND_VISITOR_COOKIE)?.value || null;
+  const existingRoom = await conversationService.findInboundVisitorRoom(existingToken);
+  if (existingRoom) {
+    redirect(`/c/${existingRoom}`);
+  }
+
+  const clientIp = getClientIp(headerList);
+  const rateLimit = await checkRateLimit({
+    key: `inbound:${clientIp}`,
+    limit: 10,
+    windowSeconds: 3600,
+  });
+  if (!rateLimit.success) {
+    return {
+      success: false,
+      message: `Terlalu banyak percobaan. Silakan coba lagi dalam ${Math.ceil(rateLimit.resetSeconds / 60)} menit.`,
+    };
+  }
+
+  // Captcha: required whenever a site key is configured (always in production)
+  if (turnstileService.getSiteKey() || process.env.NODE_ENV === "production") {
+    const result = await turnstileService.verifyToken(input?.turnstileToken || "", clientIp);
+    if (!result.success) {
+      return {
+        success: false,
+        message: result.message || "Verifikasi Captcha tidak valid. Silakan coba lagi.",
+      };
+    }
+  }
+
+  const ref = typeof input?.ref === "string" ? input.ref.slice(0, 120) : null;
+  const { sessionToken, visitorToken } = await conversationService.resolveOrCreateInboundVisitorRoom({
+    visitorToken: null,
+    referrer: headerList.get("referer"),
+    source: ref,
+  });
+
+  cookieStore.set({
+    name: INBOUND_VISITOR_COOKIE,
+    value: visitorToken,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: INBOUND_VISITOR_COOKIE_MAX_AGE,
+  });
+
+  redirect(`/c/${sessionToken}`);
 }
 
 export async function transferConversationAction(

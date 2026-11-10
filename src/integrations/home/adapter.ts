@@ -87,10 +87,19 @@ const MOCK_PICS_BY_DEPARTMENT: Record<HomeDepartment, HomePicItem[]> = {
   ],
 };
 
-function isMockMode(): boolean {
-  const forceMock = process.env.HOME_MOCK === "true";
-  const hasApiKey = Boolean(getHomeApiKey());
-  return forceMock || !hasApiKey;
+/**
+ * Mock mode is opt-in for local development only (HOME_MOCK=true outside
+ * production). A missing API key no longer silently switches to mock: that
+ * produced fake WO IDs and marked tickets ESCALATED without contacting HOME.
+ */
+export function isMockMode(): boolean {
+  return process.env.HOME_MOCK === "true" && process.env.NODE_ENV !== "production";
+}
+
+function assertHomeConfigured(): void {
+  if (!getHomeApiKey()) {
+    throw new Error("HOME_API_KEY is not configured; cannot contact the HOME API.");
+  }
 }
 
 export async function fetchDepartmentPics(
@@ -102,33 +111,36 @@ export async function fetchDepartmentPics(
     return MOCK_PICS_BY_DEPARTMENT[department] || [];
   }
 
+  assertHomeConfigured();
+
+  // No silent fallback to sample PICs: an escalation must target a real PIC.
+  let raw: unknown;
   try {
     const client = createHomeClient();
-    const raw = await client
-      .get(`api/v1/departments/${encodeURIComponent(department)}/pics`)
-      .json();
-
-    const parsed = homePicListResponseSchema.safeParse(raw);
-    if (parsed.success) {
-      return parsed.data.data.filter((p) => p.active);
-    }
-
-    // Direct array fallback
-    const directParsed = z.array(homePicListResponseSchema.shape.data.element).safeParse(raw);
-    if (directParsed.success) {
-      return directParsed.data.filter((p) => p.active);
-    }
-
-    console.warn(`[HOME Adapter] Invalid PIC list format received from HOME API. Falling back to default list.`);
-    return MOCK_PICS_BY_DEPARTMENT[department] || [];
+    raw = await client.get(`api/v1/departments/${encodeURIComponent(department)}/pics`).json();
   } catch (err) {
-    console.warn(`[HOME Adapter] Failed to fetch PICs from HOME API: ${err instanceof Error ? err.message : String(err)}. Falling back to default list.`);
-    return MOCK_PICS_BY_DEPARTMENT[department] || [];
+    console.warn(`[HOME Adapter] Failed to fetch PICs from HOME API: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error("Gagal memuat daftar PIC dari HOME. Silakan coba lagi.");
   }
+
+  const parsed = homePicListResponseSchema.safeParse(raw);
+  if (parsed.success) {
+    return parsed.data.data.filter((p) => p.active);
+  }
+
+  // Direct array response
+  const directParsed = z.array(homePicListResponseSchema.shape.data.element).safeParse(raw);
+  if (directParsed.success) {
+    return directParsed.data.filter((p) => p.active);
+  }
+
+  console.warn("[HOME Adapter] Invalid PIC list format received from HOME API.");
+  throw new Error("Format daftar PIC dari HOME tidak valid.");
 }
 
 export async function createWorkOrder(
-  payload: CreateHomeWorkOrderInput
+  payload: CreateHomeWorkOrderInput,
+  options?: { idempotencyKey?: string }
 ): Promise<CreateHomeWorkOrderResult> {
   if (isMockMode()) {
     // Generate deterministic yet unique HOME WO ID
@@ -156,9 +168,12 @@ export async function createWorkOrder(
   }
 
   try {
+    assertHomeConfigured();
     const client = createHomeClient();
     const response = await client
       .post("api/v1/work-orders", {
+        // Lets HOME deduplicate a retried creation of the same escalation attempt
+        headers: options?.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined,
         json: {
           ticket_number: payload.ticketNumber,
           category: payload.category,

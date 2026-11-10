@@ -167,38 +167,81 @@ export const conversationRepository = {
   },
 
   /**
-   * Start a new session for a room and reset customer consent so T&C is shown for each new session.
+   * Return the room's active (BOT/QUEUED/ACTIVE) session, or start a new one.
+   *
+   * The room row is locked (SELECT ... FOR UPDATE) for the duration of the
+   * check-and-create, so concurrent callers for the same room (two quick
+   * customer messages, duplicate webhooks) serialize and only one session is
+   * ever created. `created` tells the caller whether to run new-session side
+   * effects (system message, chatbot start).
    */
-  async createSession(roomId: string, serviceCategory?: string, qontakRoomId?: string) {
+  async getOrCreateActiveSession(
+    roomId: string,
+    options: { serviceCategory?: string; qontakRoomId?: string } = {}
+  ) {
     return prisma.$transaction(async (tx) => {
-      const room = await tx.conversationRoom.findUnique({
-        where: { id: roomId },
-        select: { customerIdentityId: true },
-      });
+      await tx.$queryRaw`SELECT id FROM conversation_rooms WHERE id = ${roomId} FOR UPDATE`;
 
-      if (room?.customerIdentityId) {
-        await tx.customerIdentity.update({
-          where: { id: room.customerIdentityId },
-          data: {
-            hasAcceptedConsent: false,
-            consentAcceptedAt: null,
-          },
-        });
-      }
-
-      return tx.conversationSession.create({
-        data: {
-          roomId,
-          status: "QUEUED",
-          serviceCategory: serviceCategory || null,
-          qontakRoomId: qontakRoomId || null,
-        },
+      const existing = await tx.conversationSession.findFirst({
+        where: { roomId, status: { in: ["BOT", "QUEUED", "ACTIVE"] } },
+        orderBy: { createdAt: "desc" },
         include: {
           assignedAgent: {
             select: { id: true, name: true, username: true },
           },
         },
       });
+      if (existing) {
+        return { session: existing, created: false as const };
+      }
+
+      const session = await this.createSessionInTx(
+        tx,
+        roomId,
+        options.serviceCategory,
+        options.qontakRoomId
+      );
+      return { session, created: true as const };
+    });
+  },
+
+  /**
+   * Start a new session for a room and reset customer consent so T&C is shown for each new session.
+   * Callers must hold the room lock (use getOrCreateActiveSession).
+   */
+  async createSessionInTx(
+    tx: Prisma.TransactionClient,
+    roomId: string,
+    serviceCategory?: string,
+    qontakRoomId?: string
+  ) {
+    const room = await tx.conversationRoom.findUnique({
+      where: { id: roomId },
+      select: { customerIdentityId: true },
+    });
+
+    if (room?.customerIdentityId) {
+      await tx.customerIdentity.update({
+        where: { id: room.customerIdentityId },
+        data: {
+          hasAcceptedConsent: false,
+          consentAcceptedAt: null,
+        },
+      });
+    }
+
+    return tx.conversationSession.create({
+      data: {
+        roomId,
+        status: "QUEUED",
+        serviceCategory: serviceCategory || null,
+        qontakRoomId: qontakRoomId || null,
+      },
+      include: {
+        assignedAgent: {
+          select: { id: true, name: true, username: true },
+        },
+      },
     });
   },
 

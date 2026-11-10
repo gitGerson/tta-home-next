@@ -8,6 +8,7 @@ import type {
   HomePicItem,
   CreateHomeWorkOrderInput,
 } from "@/integrations/home/types";
+import { HOME_DISABLED_MESSAGE, isHomeIntegrationEnabled } from "@/integrations/home/client";
 import { workOrderRepository } from "../repositories/work-order.repository";
 import type {
   EscalateTicketInput,
@@ -63,6 +64,9 @@ export class WorkOrderService {
    * Fetch active PICs for the requested department from HOME.
    */
   async getDepartmentPics(department: HomeDepartment): Promise<HomePicItem[]> {
+    if (!isHomeIntegrationEnabled()) {
+      throw new Error(HOME_DISABLED_MESSAGE);
+    }
     return fetchDepartmentPics(department);
   }
 
@@ -75,6 +79,11 @@ export class WorkOrderService {
     actor: { id: number; name: string; email: string },
     options?: { skipAutoQueue?: boolean }
   ): Promise<EscalateTicketResult> {
+    // 0. Integration is out of MVP: never escalate (or fake an escalation) while disabled
+    if (!isHomeIntegrationEnabled()) {
+      throw new Error(HOME_DISABLED_MESSAGE);
+    }
+
     // 1. Mandatory PIC verification
     if (!input.picId || !input.picName || input.picId.trim().length === 0) {
       throw new Error("Pilihan PIC (Person In Charge) aktif wajib ditentukan sebelum eskalasi ke HOME.");
@@ -92,6 +101,30 @@ export class WorkOrderService {
 
     if (!ticket) {
       throw new Error(`Tiket dengan ID ${input.ticketId} tidak ditemukan.`);
+    }
+
+    // Only an in-progress ticket can be escalated (ticket lifecycle rules)
+    if (ticket.status !== "IN_PROGRESS") {
+      throw new Error("Hanya tiket berstatus In Progress yang dapat dieskalasi ke HOME.");
+    }
+
+    // 2b. Claim the escalation before calling HOME. The unique ticketId row is
+    // the lock: a concurrent/double submit (or a retry racing a manual resend)
+    // gets null here instead of creating a second Work Order in HOME.
+    const claimed = await workOrderRepository.claimForEscalation({
+      ticketId: ticket.id,
+      department: input.department,
+      picId: input.picId,
+      picName: input.picName,
+      picEmail: input.picEmail ?? null,
+      notes: input.notes ?? null,
+      escalatedById: actor.id,
+    });
+    if (!claimed) {
+      return {
+        success: false,
+        message: "Eskalasi untuk tiket ini sedang diproses atau sudah terkirim ke HOME.",
+      };
     }
 
     // Prepare accessible evidence links
@@ -131,36 +164,29 @@ export class WorkOrderService {
       notes: input.notes,
     };
 
-    // 3. Dispatch to HOME API Adapter
-    const homeResult = await createWorkOrder(payload);
+    // 3. Dispatch to HOME API Adapter (outside any DB transaction).
+    // Key is stable per attempt so HOME can deduplicate network-level retries.
+    let homeResult: Awaited<ReturnType<typeof createWorkOrder>>;
+    try {
+      homeResult = await createWorkOrder(payload, {
+        idempotencyKey: `wo-${ticket.id}-${claimed.retryCount}`,
+      });
+    } catch (err) {
+      homeResult = {
+        success: false,
+        httpCode: 500,
+        message: err instanceof Error ? err.message : "Gagal menghubungi HOME API.",
+      };
+    }
 
     if (homeResult.success && homeResult.woId) {
       // 4. Atomic Prisma transaction on confirmed HOME success
       const result = await prisma.$transaction(async (tx) => {
-        const wo = await tx.workOrder.upsert({
+        const wo = await tx.workOrder.update({
           where: { ticketId: ticket.id },
-          create: {
-            ticketId: ticket.id,
+          data: {
             homeWoId: homeResult.woId,
-            department: input.department,
-            picId: input.picId,
-            picName: input.picName,
-            picEmail: input.picEmail ?? null,
             status: "SUBMITTED",
-            notes: input.notes ?? null,
-            escalatedById: actor.id,
-            payload: payload as unknown as Prisma.InputJsonValue,
-            homeResponse: (homeResult.rawResponse || {}) as unknown as Prisma.InputJsonValue,
-          },
-          update: {
-            homeWoId: homeResult.woId,
-            department: input.department,
-            picId: input.picId,
-            picName: input.picName,
-            picEmail: input.picEmail ?? null,
-            status: "SUBMITTED",
-            notes: input.notes ?? null,
-            escalatedById: actor.id,
             payload: payload as unknown as Prisma.InputJsonValue,
             homeResponse: (homeResult.rawResponse || {}) as unknown as Prisma.InputJsonValue,
             lastError: null,
@@ -172,9 +198,9 @@ export class WorkOrderService {
           },
         });
 
-        // Mark Ticket as ESCALATED
-        await tx.ticket.update({
-          where: { id: ticket.id },
+        // Mark Ticket as ESCALATED (conditional: only from IN_PROGRESS)
+        await tx.ticket.updateMany({
+          where: { id: ticket.id, status: "IN_PROGRESS" },
           data: {
             status: "ESCALATED",
           },
@@ -216,20 +242,12 @@ export class WorkOrderService {
         workOrder: mapWorkOrderDTO(result),
       };
     } else {
-      // 6. Record failure state for observable manual & automatic BullMQ retry
-      const failedWo = await workOrderRepository.createWorkOrderRecord({
-        ticketId: ticket.id,
-        department: input.department,
-        picId: input.picId,
-        picName: input.picName,
-        picEmail: input.picEmail,
-        homeWoId: null,
-        status: "FAILED",
-        notes: input.notes,
-        escalatedById: actor.id,
-        payload: payload as unknown as Prisma.InputJsonValue,
-        lastError: homeResult.message || "Gagal menghubungi HOME API",
-      });
+      // 6. Release the claim as FAILED for observable manual & automatic BullMQ retry
+      const failedWo = await workOrderRepository.markClaimFailed(
+        ticket.id,
+        homeResult.message || "Gagal menghubungi HOME API",
+        payload as unknown as Prisma.InputJsonValue
+      );
 
       if (!options?.skipAutoQueue) {
         void enqueueHomeWorkOrderRetry({
@@ -268,6 +286,14 @@ export class WorkOrderService {
     const newWoStatus = payload.status;
     const isCompleted = payload.status === "RESOLVED";
 
+    // A finished work order is final: late/duplicate deliveries must not move it back
+    if (existing.status === "RESOLVED" || existing.status === "REJECTED") {
+      return {
+        updated: false,
+        message: `Work Order ${payload.woId} sudah final (${existing.status}); pembaruan diabaikan.`,
+      };
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.workOrder.update({
         where: { id: existing.id },
@@ -279,14 +305,16 @@ export class WorkOrderService {
       });
 
       if (isCompleted) {
-        // Auto-resolve CRM ticket
-        await tx.ticket.update({
-          where: { id: existing.ticketId },
+        // Auto-resolve CRM ticket only from ESCALATED (lifecycle rules); a ticket
+        // already resolved/closed by an agent is left untouched.
+        const res = await tx.ticket.updateMany({
+          where: { id: existing.ticketId, status: "ESCALATED" },
           data: {
             status: "RESOLVED",
             resolvedAt: payload.resolvedAt ? new Date(payload.resolvedAt) : new Date(),
           },
         });
+        if (res.count === 0) return;
 
         await tx.ticketActivity.create({
           data: {
@@ -342,6 +370,11 @@ export class WorkOrderService {
     reason?: string;
     homeWoId?: string | null;
   }> {
+    // Jobs queued before the integration was switched off complete as no-ops
+    if (!isHomeIntegrationEnabled()) {
+      return { skipped: true, reason: "home_integration_disabled" };
+    }
+
     const existing = await workOrderRepository.findByTicketId(ticketId);
     if (!existing) {
       return { skipped: true, reason: "work_order_not_found" };

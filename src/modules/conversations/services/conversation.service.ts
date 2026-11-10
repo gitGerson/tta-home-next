@@ -82,6 +82,10 @@ function mapMessageDTO(raw: {
   };
 }
 
+/** httpOnly cookie that remembers a returning web-chat visitor (30 days). */
+export const INBOUND_VISITOR_COOKIE = "tta_inbound_token";
+export const INBOUND_VISITOR_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+
 export const conversationService = {
   async ensureCustomerRoomAndSession(data: {
     channelIntegrationId: string;
@@ -91,16 +95,16 @@ export const conversationService = {
     qontakRoomId?: string | null;
   }) {
     const { customer, room } = await conversationRepository.findOrCreateCustomerRoom(data);
-    const existingSession = await conversationRepository.getActiveSession(room.id);
-    let session = existingSession;
+    // Locked check-and-create: duplicate/concurrent webhooks yield one session
+    const { session: activeOrNew, created: isNewSession } =
+      await conversationRepository.getOrCreateActiveSession(room.id, {
+        qontakRoomId: data.qontakRoomId || undefined,
+      });
+    let session = await conversationRepository.getActiveSession(room.id);
     let isExistingActiveSession = false;
 
-    if (!session) {
-      const created = await conversationRepository.createSession(
-        room.id,
-        undefined,
-        data.qontakRoomId || undefined
-      );
+    if (isNewSession) {
+      const created = activeOrNew;
       await conversationRepository.createMessage({
         sessionId: created.id,
         senderType: "SYSTEM",
@@ -114,7 +118,7 @@ export const conversationService = {
       );
 
       session = await conversationRepository.getActiveSession(room.id);
-    } else {
+    } else if (session) {
       isExistingActiveSession = true;
       if (
         data.qontakRoomId &&
@@ -484,6 +488,45 @@ export const conversationService = {
     return resolvedCount;
   },
 
+  /**
+   * Housekeeping: remove web visitors who opened a chat room but never sent or
+   * received a single message (abandoned starts). Cascades to room/sessions.
+   */
+  async cleanupAbandonedInboundVisitors(olderThan: Date): Promise<number> {
+    const res = await prisma.customerIdentity.deleteMany({
+      where: {
+        channelIntegrationId: "WEB_INBOUND",
+        createdAt: { lt: olderThan },
+        tickets: { none: {} },
+        OR: [
+          { room: { is: null } },
+          { room: { sessions: { none: { messages: { some: {} } } } } },
+        ],
+      },
+    });
+    return res.count;
+  },
+
+  /**
+   * Read-only lookup of a returning web visitor's room by the visitor cookie.
+   * Never writes: safe to call from GET /inbound (crawlers, link previews).
+   */
+  async findInboundVisitorRoom(visitorToken: string | null | undefined): Promise<string | null> {
+    const cleanToken = (visitorToken || "").trim();
+    if (!cleanToken || cleanToken.length > 128) return null;
+
+    const existing = await prisma.customerIdentity.findUnique({
+      where: {
+        channelIntegrationId_accountUniqId: {
+          channelIntegrationId: "WEB_INBOUND",
+          accountUniqId: cleanToken,
+        },
+      },
+      select: { room: { select: { sessionToken: true } } },
+    });
+    return existing?.room?.sessionToken ?? null;
+  },
+
   async resolveOrCreateInboundVisitorRoom(params: {
     visitorToken?: string | null;
     referrer?: string | null;
@@ -805,11 +848,13 @@ export const conversationService = {
     if (!room) throw new Error("Conversation room not found");
 
     // Ensure an active session exists when the customer accepts T&C for a new session
-    let activeSession = await conversationRepository.getActiveSession(room.id);
+    const { session: ensured, created: isNewSession } =
+      await conversationRepository.getOrCreateActiveSession(room.id);
+    let activeSession: { id: string } | null = ensured;
     const newMessages: MessageDTO[] = [];
 
-    if (!activeSession) {
-      const created = await conversationRepository.createSession(room.id);
+    if (isNewSession) {
+      const created = ensured;
       const sysMsg = await conversationRepository.createMessage({
         sessionId: created.id,
         senderType: "SYSTEM",
@@ -841,11 +886,13 @@ export const conversationService = {
     const room = await conversationRepository.findRoomByToken(sessionToken);
     if (!room) throw new Error("Conversation room not found");
 
-    let activeSession = await conversationRepository.getActiveSession(room.id);
+    const { session: ensured, created: isNewSession } =
+      await conversationRepository.getOrCreateActiveSession(room.id);
+    let activeSession: { id: string } | null = ensured;
     const newMessages: MessageDTO[] = [];
 
-    if (!activeSession) {
-      const created = await conversationRepository.createSession(room.id);
+    if (isNewSession) {
+      const created = ensured;
       const sysMsg = await conversationRepository.createMessage({
         sessionId: created.id,
         senderType: "SYSTEM",
@@ -925,13 +972,9 @@ export const conversationService = {
     }
     // If no session exists or previous was resolved/closed, create a new queued session
     if (!session || session.status === "RESOLVED" || session.status === "CLOSED") {
-      const activeOrNew = await conversationRepository.getActiveSession(room.id);
-      if (activeOrNew) {
-        session = activeOrNew;
-      } else {
-        const createdSession = await conversationRepository.createSession(room.id);
-        session = { ...createdSession, assignedAgent: null };
-      }
+      // Locked check-and-create: two quick messages can't open two sessions
+      const { session: activeOrNew } = await conversationRepository.getOrCreateActiveSession(room.id);
+      session = activeOrNew;
     }
 
     const created = await conversationRepository.createMessage({

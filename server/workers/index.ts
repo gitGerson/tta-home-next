@@ -9,6 +9,7 @@ import {
 } from "../../src/jobs/processors";
 import { env } from "../../src/lib/env";
 import { conversationService } from "../../src/modules/conversations/services/conversation.service";
+import { ticketRepository } from "../../src/modules/tickets/repositories/ticket.repository";
 
 console.log(`[Worker Process] Initializing BullMQ workers for ${env.APP_NAME}...`);
 
@@ -107,6 +108,31 @@ const autoResolveTimer = setInterval(async () => {
   }
 }, AUTO_RESOLVE_INTERVAL_MS);
 
+// Hourly housekeeping:
+// - abandoned web-chat starts (no messages, older than 24h)
+// - ticket number counters for past days (older than 7 days)
+const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
+async function runHousekeeping() {
+  try {
+    const removedVisitors = await conversationService.cleanupAbandonedInboundVisitors(
+      new Date(Date.now() - 24 * 60 * 60 * 1000)
+    );
+    const prunedSequences = await ticketRepository.pruneTicketSequences(
+      new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+    );
+    if (removedVisitors > 0 || prunedSequences > 0) {
+      console.log(
+        `[Worker:Housekeeping] Removed ${removedVisitors} abandoned web visitors, pruned ${prunedSequences} ticket counters.`
+      );
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[Worker:Housekeeping] Error:", msg);
+  }
+}
+const housekeepingTimer = setInterval(runHousekeeping, HOUSEKEEPING_INTERVAL_MS);
+setTimeout(runHousekeeping, 30_000);
+
 // Initial check after startup
 setTimeout(async () => {
   try {
@@ -122,6 +148,7 @@ setTimeout(async () => {
 
 async function shutdown(signal: string) {
   clearInterval(autoResolveTimer);
+  clearInterval(housekeepingTimer);
   console.log(`[Worker Process] Received ${signal}. Closing all workers gracefully...`);
   await Promise.all(workers.map((w) => w.close()));
   await connection.quit();

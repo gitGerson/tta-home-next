@@ -53,17 +53,17 @@ if (!isSet("TRUSTED_PROXY_IPS")) {
 if (!isSet("QONTAK_WEBHOOK_TOKEN")) {
   errors.push("QONTAK_WEBHOOK_TOKEN is required; the Qontak webhook rejects all calls in production without it.");
 }
-if (!isSet("HOME_WEBHOOK_SECRET")) {
-  warnings.push("HOME_WEBHOOK_SECRET is not set; the HOME status webhook returns 500 in production until it is.");
+// --- HOME Work Order integration (out of MVP; off by default) -------------
+if ((env.HOME_INTEGRATION_ENABLED || "").toLowerCase() === "true") {
+  for (const key of ["HOME_API_KEY", "HOME_API_BASE_URL", "HOME_WEBHOOK_SECRET"]) {
+    if (!isSet(key)) errors.push(`${key} is required when HOME_INTEGRATION_ENABLED=true.`);
+  }
+  if (env.HOME_MOCK === "true") {
+    errors.push("HOME_MOCK=true must not be combined with an enabled HOME integration in deployed environments.");
+  }
 }
 
 // --- External integrations --------------------------------------------------
-if (!isSet("HOME_API_KEY")) {
-  warnings.push("HOME_API_KEY not set: HOME adapter runs in MOCK mode (escalations get fake WO IDs).");
-}
-if (env.HOME_MOCK === "true") {
-  warnings.push("HOME_MOCK=true: escalations are NOT sent to HOME.");
-}
 if (!isSet("AWS_ACCESS_KEY_ID") || !isSet("AWS_SECRET_ACCESS_KEY") || !isSet("AWS_BUCKET")) {
   errors.push("S3 storage is not configured (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_BUCKET).");
 }

@@ -99,31 +99,42 @@ export class AgentRepository {
   }
 
   /**
-   * Finds qualified agents for a target specialization ("PRODUK" or "KULINER")
-   * Matches agents with matching specialization OR "ALL".
+   * Lock the eligible (active, matching specialization) agent rows inside a
+   * transaction, then load their schedule, tie-break timestamp and live load.
+   * Rows are locked in id order so concurrent assignments never deadlock.
    */
-  async findEligibleAgentsForSpecialization(specialization: "PRODUK" | "KULINER") {
-    return prisma.user.findMany({
-      where: {
-        specialization: {
-          in: [specialization, "ALL"],
-        },
-        isActive: true, // disabled accounts never receive round-robin work
+  async lockEligibleAgentsForAssignment(
+    tx: Prisma.TransactionClient,
+    specialization: "PRODUK" | "KULINER"
+  ) {
+    const locked = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM users
+      WHERE is_active = TRUE AND specialization IN (${specialization}, 'ALL')
+      ORDER BY id
+      FOR UPDATE
+    `;
+    if (locked.length === 0) return [];
+
+    const rows = await tx.user.findMany({
+      where: { id: { in: locked.map((r) => Number(r.id)) } },
+      select: {
+        id: true,
+        name: true,
+        workingHours: true,
+        timezone: true,
+        lastAssignedAt: true,
+        _count: { select: { assignedSessions: { where: { status: "ACTIVE" } } } },
       },
-      include: {
-        _count: {
-          select: {
-            assignedSessions: {
-              where: { status: "ACTIVE" },
-            },
-          },
-        },
-      },
-      orderBy: [
-        { assignedSessions: { _count: "asc" } }, // Least busy first (load balanced)
-        { id: "asc" },
-      ],
     });
+
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      workingHours: r.workingHours,
+      timezone: r.timezone,
+      lastAssignedAt: r.lastAssignedAt,
+      activeCount: r._count.assignedSessions,
+    }));
   }
 }
 

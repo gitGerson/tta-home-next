@@ -1,6 +1,7 @@
 import type { HomeDepartment, HomePicItem } from "@/integrations/home/types";
 
 export type WorkOrderStatus =
+  | "PENDING" // escalation claimed, HOME call in flight
   | "SUBMITTED"
   | "IN_PROGRESS"
   | "RESOLVED"

@@ -74,11 +74,13 @@ const SEQUENTIAL_STATUS_FLOW: Record<
     buttonColor: "amber",
     icon: Clock,
   },
+  // Escalation to HOME only happens through the work-order flow in the ticket
+  // detail (server sets ESCALATED after HOME confirms); quick action resolves.
   IN_PROGRESS: {
-    nextStatus: "ESCALATED",
-    label: "Escalate",
-    buttonColor: "purple",
-    icon: ArrowUpRight,
+    nextStatus: "RESOLVED",
+    label: "Resolve",
+    buttonColor: "green",
+    icon: CheckCheck,
   },
   ESCALATED: {
     nextStatus: "RESOLVED",

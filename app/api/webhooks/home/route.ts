@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { homeStatusWebhookSchema } from "@/integrations/home/schemas";
 import { verifyHomeWebhookSignature } from "@/integrations/home/adapter";
+import { isHomeIntegrationEnabled } from "@/integrations/home/client";
 import { workOrderService } from "@/modules/work-orders/services/work-order.service";
 
 export async function POST(req: NextRequest) {
+  // HOME integration is out of the current MVP: the endpoint does not exist until enabled
+  if (!isHomeIntegrationEnabled()) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   try {
     const rawBody = await req.text();
     const signature = req.headers.get("x-home-signature") || req.headers.get("x-signature");
@@ -56,10 +62,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("[HOME Webhook] Error processing inbound webhook:", err);
     return NextResponse.json(
-      {
-        error: "Internal server error",
-        message: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

@@ -18,6 +18,7 @@ test("verifyHomeWebhookSignature: accurately validates valid HMAC SHA-256 signat
 });
 
 test("HOME Webhook: rejects requests with MISSING signature header when secret is configured", async () => {
+  process.env.HOME_INTEGRATION_ENABLED = "true";
   process.env.HOME_WEBHOOK_SECRET = "production_secret_test";
   const body = JSON.stringify({ woId: "WO-2026-0001", status: "CLOSED" });
 
@@ -35,6 +36,7 @@ test("HOME Webhook: rejects requests with MISSING signature header when secret i
 });
 
 test("HOME Webhook: rejects requests with INVALID signature header", async () => {
+  process.env.HOME_INTEGRATION_ENABLED = "true";
   process.env.HOME_WEBHOOK_SECRET = "production_secret_test";
   const body = JSON.stringify({ woId: "WO-2026-0001", status: "CLOSED" });
 
@@ -140,4 +142,20 @@ test("WebSocket Gateway: denies customer socket subscription to session without 
 
   const allowed = await isAuthorizedForScope(customerWsWithoutToken, "session:sess_123");
   assert.equal(allowed, false);
+});
+
+test("HOME Webhook: returns 404 while the integration is disabled", async () => {
+  const previous = process.env.HOME_INTEGRATION_ENABLED;
+  process.env.HOME_INTEGRATION_ENABLED = "false";
+  try {
+    const req = new NextRequest("http://localhost:3000/api/webhooks/home", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ woId: "WO-1", status: "RESOLVED" }),
+    });
+    const res = await homeWebhookHandler(req);
+    assert.equal(res.status, 404);
+  } finally {
+    process.env.HOME_INTEGRATION_ENABLED = previous;
+  }
 });

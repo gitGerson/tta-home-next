@@ -67,6 +67,8 @@ const envSchema = z.object({
   QONTAK_ACCESS_TOKEN: z.string().optional().default(""),
   QONTAK_WEBHOOK_TOKEN: z.string().optional().default(""),
   QONTAK_API_TOKEN: z.string().optional(),
+  // HOME Work Order integration is out of MVP: off unless explicitly enabled
+  HOME_INTEGRATION_ENABLED: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
   HOME_API_BASE_URL: z.string().url().optional(),
   HOME_API_TOKEN: z.string().optional(),
 

@@ -303,3 +303,18 @@ A follow-up review found object-level authorization gaps not covered by SEC-01..
 Deployment for SEC-19: Nginx must set `real_ip_header CF-Connecting-IP;` with `set_real_ip_from` for Cloudflare ranges and `proxy_set_header X-Real-IP $remote_addr;`, and `TRUSTED_PROXY_IPS` must list Nginx's address as seen by Node.
 
 **Deployment:** run `prisma migrate deploy`, then `pnpm tsx scripts/backfill-media-objects.ts` once per environment so pre-existing uploads remain viewable.
+
+---
+
+## Addendum — CRM Flow Integrity (November 10, 2026)
+
+| ID | Area | Issue | Resolution |
+|---|---|---|---|
+| **FLOW-01** | HOME escalation | Without `HOME_API_KEY` the adapter silently ran in mock mode: tickets became `ESCALATED` with fake `WO-HOME-*` IDs and failed PIC lookups returned sample PICs. | HOME integration is out of MVP and disabled behind `HOME_INTEGRATION_ENABLED` (default `false`): escalation/PIC actions refuse, queued retries no-op, `/api/webhooks/home` returns 404, UI hides escalation. Mock only with `HOME_MOCK=true` outside production; no sample-PIC fallback. Legacy mock WOs are labelled "Simulasi". |
+| **FLOW-02** | Work orders | Double submit / resend could create duplicate HOME work orders and duplicate ESCALATED activity. | Escalation claims the WorkOrder row (`PENDING`) before calling HOME (unique `ticketId`; FAILED or stale PENDING can be reclaimed); `Idempotency-Key` header per attempt; ticket must be `IN_PROGRESS`. |
+| **FLOW-03** | Tickets | Server accepted any status jump (CLOSED→NEW, manual ESCALATED without WO). | Shared lifecycle rules (`src/modules/tickets/status-rules.ts`) enforced in `ticketService.updateStatus` with compare-and-set; reopen needs a reason; CLOSED reopen needs supervisor (`tickets.manage` + `tickets.assign`). |
+| **FLOW-04** | Tickets | Ticket numbers read-max+1 collided under concurrent submissions. | `ticket_sequences` counter incremented under a row lock inside the ticket-create transaction; prefix uses Asia/Jakarta date. |
+| **FLOW-05** | Assignment | Round-robin pick and assign were separate, so concurrent handovers could pick the same agent. | `assignNextAgentToSession` locks candidate agent rows, picks (load → least recently assigned → id) and claims the session conditionally in one transaction. |
+| **FLOW-06** | Sessions | Check-then-create could open two active sessions in one room. | `getOrCreateActiveSession` locks the room row during check-and-create; side effects run only for the creator. |
+| **FLOW-07** | Web entry | Every GET `/inbound` without a cookie created a customer + room (bots, link previews). | GET is read-only; new visitors go to `/inbound/start` and the room is created by a Server Action behind Turnstile + per-IP rate limit. Worker removes abandoned rooms after 24h. `robots.ts` disallows crawling. |
+| **FLOW-08** | Maintenance | `/api/conversations/auto-resolve` was public when `CRON_SECRET` was unset. | Endpoint removed; the worker already auto-resolves every 15 minutes. Ops must confirm no external cron calls it. |

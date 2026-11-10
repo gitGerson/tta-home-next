@@ -175,6 +175,7 @@ model User {
   timezone         String                @default("Asia/Jakarta") @map("timezone") @db.VarChar(50)
   isActive         Boolean               @default(true) @map("is_active") // false = disabled account, cannot sign in
   tokenVersion     Int                   @default(0) @map("token_version") // bump to revoke all issued sessions
+  lastAssignedAt   DateTime?             @map("last_assigned_at") // round-robin tie-break (least recently assigned)
   userRoles        UserRole[]
   assignedSessions ConversationSession[]
   assignedTickets  Ticket[]              @relation("TicketAssignee")
@@ -414,6 +415,16 @@ model Ticket {
   @@index([status, category])
   @@index([assignedAgentId])
   @@map("tickets")
+}
+
+// Per-day, per-category counter for ticket numbers (e.g. "PR-20261110-").
+// Incremented under a row lock in the same transaction as the ticket insert.
+model TicketSequence {
+  prefix    String   @id @db.VarChar(32)
+  lastSeq   Int      @map("last_seq")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("ticket_sequences")
 }
 
 model WorkOrder {
