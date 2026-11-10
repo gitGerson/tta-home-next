@@ -47,6 +47,7 @@ import {
   Map,
   MapPinOff,
   Menu,
+  Trash2,
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
 
@@ -70,6 +71,8 @@ import {
   publishChatbotFlowAction,
   activateChatbotFlowAction,
   deactivateChatbotFlowAction,
+  deleteChatbotFlowAction,
+  getChatbotWhitelistedChannelsAction,
 } from "../actions";
 import { listActiveFormTemplatesAction } from "@/modules/forms/actions";
 import type { FormTemplateDTO } from "@/modules/forms/types";
@@ -78,6 +81,7 @@ import type {
   CustomFlowNode,
   FlowNodeType,
   GraphValidationResult,
+  ChannelWithBindingItem,
 } from "../types";
 
 const CLIENT_TAB_ID = typeof window !== "undefined" ? Math.random().toString(36).substring(2, 9) : "tab";
@@ -170,6 +174,9 @@ export function ChatbotWorkspace() {
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isActivateConfirmOpen, setIsActivateConfirmOpen] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
+  const [flowToDeleteId, setFlowToDeleteId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [whitelistedChannels, setWhitelistedChannels] = useState<ChannelWithBindingItem[]>([]);
   const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
   const [isWsConnected, setIsWsConnected] = useState(false);
@@ -244,16 +251,30 @@ export function ChatbotWorkspace() {
     }
   }, []);
 
+  const loadWhitelistedChannels = useCallback(async () => {
+    try {
+      const res = await getChatbotWhitelistedChannelsAction();
+      if (res.success && res.data) {
+        setWhitelistedChannels(res.data);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }, []);
+
   // Load initial flows
-  const loadFlows = useCallback(async () => {
+  const loadFlows = useCallback(async (preferredFlowId?: string) => {
     try {
       const res = await listChatbotFlowsAction();
       if (res.success && res.data && res.data.length > 0) {
         setFlows(res.data);
-        const active = res.data.find((f) => f.isActive) || res.data[0];
-        setActiveFlowId(active.id);
-        setNodes(dedupeNodes(active.graphData.nodes || []));
-        setEdges(dedupeEdges(active.graphData.edges || []));
+        const target =
+          (preferredFlowId ? res.data.find((f) => f.id === preferredFlowId) : null) ||
+          res.data.find((f) => f.isActive) ||
+          res.data[0];
+        setActiveFlowId(target.id);
+        setNodes(dedupeNodes(target.graphData.nodes || []));
+        setEdges(dedupeEdges(target.graphData.edges || []));
       }
     } catch {
       showFeedback("Failed to load conversations.", "error");
@@ -263,7 +284,8 @@ export function ChatbotWorkspace() {
   useEffect(() => {
     void loadFlows();
     void loadFormTemplates();
-  }, [loadFlows, loadFormTemplates]);
+    void loadWhitelistedChannels();
+  }, [loadFlows, loadFormTemplates, loadWhitelistedChannels]);
 
   // Real-time auto-save implementation
   const performAutoSave = useCallback(
@@ -820,7 +842,7 @@ export function ChatbotWorkspace() {
       // 2. Perform release & snapshot creation
       const res = await publishChatbotFlowAction(activeFlow.id, notes);
       if (res.success && res.data) {
-        await loadFlows();
+        await loadFlows(activeFlow.id);
         showFeedback(res.message || `Conversation released successfully as Version ${res.data.flow.version - 1}!`);
       } else {
         showFeedback(res.message || "Failed to release conversation.", "error");
@@ -839,9 +861,9 @@ export function ChatbotWorkspace() {
     try {
       const res = await deactivateChatbotFlowAction(activeFlow.id);
       if (res.success && res.data) {
-        await loadFlows();
+        await loadFlows(activeFlow.id);
         setIsDeactivateConfirmOpen(false);
-        showFeedback("Conversation deactivated. Bot is now offline for incoming chats.");
+        showFeedback("Conversation deactivated (Pending). Bot is now offline for incoming chats.");
       } else {
         showFeedback(res.message || "Failed to deactivate conversation.", "error");
       }
@@ -859,7 +881,7 @@ export function ChatbotWorkspace() {
     try {
       const res = await activateChatbotFlowAction(activeFlow.id);
       if (res.success && res.data) {
-        await loadFlows();
+        await loadFlows(activeFlow.id);
         setIsActivateConfirmOpen(false);
         showFeedback("Conversation activated. Bot is now live for incoming chats.");
       } else {
@@ -870,6 +892,67 @@ export function ChatbotWorkspace() {
       showFeedback(err.message || "Failed to activate conversation.", "error");
     } finally {
       setIsActivating(false);
+    }
+  };
+
+  const flowToDelete = useMemo(() => {
+    if (!flowToDeleteId) return null;
+    return flows.find((f) => f.id === flowToDeleteId) || null;
+  }, [flows, flowToDeleteId]);
+
+  const boundChannelsForDelete = useMemo(() => {
+    if (!flowToDelete) return [];
+    const ids = flowToDelete.channelIds || [];
+    return ids.map((cid) => {
+      const match = whitelistedChannels.find((c) => c.channelId === cid);
+      return {
+        channelId: cid,
+        alias:
+          match?.alias ||
+          (cid === "WEB_INBOUND"
+            ? "Website Inbound Link (/inbound)"
+            : `WhatsApp Channel (${cid})`),
+      };
+    });
+  }, [flowToDelete, whitelistedChannels]);
+
+  const handleRequestDeleteFlow = (id: string) => {
+    void loadWhitelistedChannels();
+    setFlowToDeleteId(id);
+  };
+
+  const handleExecuteDeleteFlow = async () => {
+    if (!flowToDelete) return;
+    const deletedName = flowToDelete.name;
+    const deletedId = flowToDelete.id;
+    setIsDeleting(true);
+    try {
+      const res = await deleteChatbotFlowAction(deletedId);
+      if (res.success) {
+        setFlowToDeleteId(null);
+        const remaining = flows.filter((f) => f.id !== deletedId);
+        if (remaining.length > 0) {
+          setFlows(remaining);
+          if (activeFlowId === deletedId) {
+            const nextFlow = remaining.find((f) => f.isActive) || remaining[0];
+            setIsEditing(false);
+            setActiveFlowId(nextFlow.id);
+            setNodes(dedupeNodes(nextFlow.graphData.nodes || []));
+            setEdges(dedupeEdges(nextFlow.graphData.edges || []));
+            setSelectedNodeId(null);
+          }
+        } else {
+          await loadFlows();
+        }
+        showFeedback(`Alur chatbot "${deletedName}" berhasil dihapus.`);
+      } else {
+        showFeedback(res.message || "Gagal menghapus alur chatbot.", "error");
+      }
+    } catch (error) {
+      const err = error as Error;
+      showFeedback(err.message || "Gagal menghapus alur chatbot.", "error");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -969,7 +1052,7 @@ export function ChatbotWorkspace() {
                     {activeFlow.isActive
                       ? "Active Live"
                       : activeFlow.status === "PUBLISHED"
-                      ? "Published"
+                      ? "Pending"
                       : "Draft"}
                   </span>
                 </div>
@@ -1091,7 +1174,7 @@ export function ChatbotWorkspace() {
               </button>
             </Tooltip>
 
-            {/* Active / Pause Toggle Button */}
+            {/* Active / Pause Toggle Button & Delete Flow Button (when Pending / Draft) */}
             {activeFlow?.isActive ? (
               <Tooltip content="Pause / Deactivate Conversation">
                 <button
@@ -1105,17 +1188,32 @@ export function ChatbotWorkspace() {
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip content="Activate Conversation (Set Live)">
-                <button
-                  type="button"
-                  disabled={isActivating || !validation.isValid}
-                  onClick={() => setIsActivateConfirmOpen(true)}
-                  className="h-8 w-8 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label="Activate Conversation"
-                >
-                  <Play size={14} className="fill-emerald-800 text-emerald-800" />
-                </button>
-              </Tooltip>
+              <>
+                <Tooltip content="Activate Conversation (Set Live)">
+                  <button
+                    type="button"
+                    disabled={isActivating || !validation.isValid}
+                    onClick={() => setIsActivateConfirmOpen(true)}
+                    className="h-8 w-8 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                    aria-label="Activate Conversation"
+                  >
+                    <Play size={14} className="fill-emerald-800 text-emerald-800" />
+                  </button>
+                </Tooltip>
+                {activeFlow && (
+                  <Tooltip content="Delete Conversation Flow">
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => handleRequestDeleteFlow(activeFlow.id)}
+                      className="h-8 w-8 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center justify-center cursor-pointer transition-colors shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      aria-label="Delete Conversation Flow"
+                    >
+                      <Trash2 size={14} className="text-red-700" />
+                    </button>
+                  </Tooltip>
+                )}
+              </>
             )}
 
             {/* Release Flow to Production */}
@@ -1294,6 +1392,18 @@ export function ChatbotWorkspace() {
                   </Flex>
                 </DropdownMenu.Item>
 
+                {activeFlow && !activeFlow.isActive && (
+                  <DropdownMenu.Item
+                    onClick={() => handleRequestDeleteFlow(activeFlow.id)}
+                    className="cursor-pointer text-xs text-red-700"
+                  >
+                    <Flex align="center" gap="2">
+                      <Trash2 size={14} className="text-red-600" />
+                      <span>Hapus Alur Chatbot (Delete)</span>
+                    </Flex>
+                  </DropdownMenu.Item>
+                )}
+
                 <DropdownMenu.Separator />
 
                 {/* Section 3: Panel Visibility */}
@@ -1377,6 +1487,7 @@ export function ChatbotWorkspace() {
                 activeFlowId={activeFlowId}
                 onSelectFlow={handleSelectFlow}
                 onCreateFlow={handleCreateFlow}
+                onDeleteFlow={handleRequestDeleteFlow}
                 validation={validation}
                 onSelectNodeById={(id) => {
                   setSelectedNodeId(id);
@@ -1762,6 +1873,60 @@ export function ChatbotWorkspace() {
             busy={isActivating}
             onConfirm={handleExecuteActivate}
           />
+
+          {/* Delete Flow Confirmation Dialog */}
+          <ConfirmDialog
+            open={!!flowToDelete}
+            onOpenChange={(open) => {
+              if (!open) setFlowToDeleteId(null);
+            }}
+            title="Hapus Alur Chatbot?"
+            description={`Apakah Anda yakin ingin menghapus alur "${flowToDelete?.name}" (v${flowToDelete?.version || 1}) secara permanen? Tindakan ini tidak dapat dibatalkan.`}
+            confirmLabel="Ya, Hapus Alur"
+            cancelLabel="Batal"
+            color="red"
+            busy={isDeleting}
+            onConfirm={handleExecuteDeleteFlow}
+          >
+            {boundChannelsForDelete.length > 0 ? (
+              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/90 text-xs text-amber-900 space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-semibold text-amber-950">
+                      Masih ada {boundChannelsForDelete.length} Channel yang Ter-binding!
+                    </div>
+                    <p className="text-[11px] text-amber-800 leading-relaxed">
+                      Alur chatbot ini masih terhubung dengan WhatsApp / Inbound channel berikut. Jika dihapus, binding channel di bawah akan dilepaskan otomatis dan dialihkan ke alur Active Live (Universal Fallback):
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-1.5 pl-5">
+                  {boundChannelsForDelete.map((ch) => (
+                    <div
+                      key={ch.channelId}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200/80 text-[11px]"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <MessageSquare size={12} className="text-emerald-700 shrink-0" />
+                        <span className="font-semibold text-neutral-800 truncate">
+                          {ch.alias}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded shrink-0">
+                        {ch.channelId}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-50 text-[11px] text-neutral-600 flex items-center gap-2">
+                <MessageSquare size={13} className="text-neutral-400 shrink-0" />
+                <span>Tidak ada WhatsApp Channel khusus yang sedang ter-binding pada alur ini.</span>
+              </div>
+            )}
+          </ConfirmDialog>
         </div>
       </div>
     </ChatbotFlowContext.Provider>

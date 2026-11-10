@@ -7,6 +7,7 @@ export interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  children?: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   color?: "jade" | "red" | "amber" | "blue" | "purple" | "gray";
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  children,
   confirmLabel = "Konfirmasi",
   cancelLabel = "Batal",
   color = "jade",
@@ -30,6 +32,7 @@ export function ConfirmDialog({
       <AlertDialog.Content maxWidth="480px">
         <AlertDialog.Title>{title}</AlertDialog.Title>
         <AlertDialog.Description size="2">{description}</AlertDialog.Description>
+        {children && <div className="mt-3">{children}</div>}
         <Flex gap="3" mt="4" justify="end">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray" disabled={busy}>
