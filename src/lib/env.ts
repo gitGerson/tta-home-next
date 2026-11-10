@@ -82,16 +82,6 @@ const envSchema = z.object({
   NEXT_PUBLIC_FIREBASE_APP_ID: z.string().optional().default(""),
   NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().optional().default(""),
 
-  // Client IP resolution (Cloudflare -> Nginx -> Node). Forwarded client-IP
-  // headers are trusted only when the TCP peer is one of these proxies.
-  TRUSTED_PROXY_IPS: z.string().default("127.0.0.1,::1"),
-  CLIENT_IP_HEADER: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9-]+$/, "CLIENT_IP_HEADER must be a header name")
-    .default("x-real-ip"),
-
   // Cloudflare Turnstile (Captcha)
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().optional().default(""),
   TURNSTILE_SECRET_KEY: z.string().optional().default(""),

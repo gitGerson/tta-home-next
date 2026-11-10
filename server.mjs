@@ -94,20 +94,8 @@ const handle = app.getRequestHandler();
 await app.prepare();
 const upgradeHandler = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
 
-/**
- * Expose the TCP peer address to the app under a header clients cannot forge:
- * any incoming value is discarded first. getClientIp() only trusts forwarded
- * client-IP headers when this peer is a configured trusted proxy (Nginx).
- */
-function stampPeerAddress(req) {
-  delete req.headers['x-tta-peer-ip'];
-  const raw = req.socket?.remoteAddress || '';
-  req.headers['x-tta-peer-ip'] = raw.startsWith('::ffff:') ? raw.slice(7) : raw;
-}
-
 const server = http.createServer(async (req, res) => {
   try {
-    stampPeerAddress(req);
     const parsedUrl = parse(req.url, true);
     await handle(req, res, parsedUrl);
   } catch (err) {

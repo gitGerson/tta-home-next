@@ -8,30 +8,29 @@ console.log("--- Starting Low Security Vulnerabilities Test Suite ---");
 // ==============================================================================
 // 1. getClientIp extraction logic
 // ==============================================================================
-test("getClientIp: trusts forwarded IP only via the trusted proxy peer", () => {
-  // Client-supplied headers without a trusted peer are ignored (spoof-proof)
-  const spoofed = new Headers({
-    "x-forwarded-for": "203.0.113.195, 70.41.3.18",
+test("getClientIp: correctly extracts IP from various proxy headers and falls back", () => {
+  // Test x-forwarded-for with multiple hops
+  const headersForwarded = new Headers({
+    "x-forwarded-for": "203.0.113.195, 70.41.3.18, 150.172.238.178",
+  });
+  assert.strictEqual(getClientIp(headersForwarded), "203.0.113.195");
+
+  // Test x-real-ip
+  const headersRealIp = new Headers({
     "x-real-ip": "198.51.100.42",
+  });
+  assert.strictEqual(getClientIp(headersRealIp), "198.51.100.42");
+
+  // Test cf-connecting-ip
+  const headersCf = new Headers({
     "cf-connecting-ip": "192.0.2.1",
   });
-  assert.strictEqual(getClientIp(spoofed), "unknown");
+  assert.strictEqual(getClientIp(headersCf), "192.0.2.1");
 
-  // Request relayed by Nginx (trusted peer) with X-Real-IP from CF-Connecting-IP
-  const viaProxy = new Headers({
-    "x-tta-peer-ip": "127.0.0.1",
-    "x-real-ip": "198.51.100.42",
-    "x-forwarded-for": "203.0.113.195",
-  });
-  assert.strictEqual(getClientIp(viaProxy), "198.51.100.42");
-
-  // Direct (untrusted) peer: its own address is used
-  const direct = new Headers({ "x-tta-peer-ip": "203.0.113.7", "x-real-ip": "1.1.1.1" });
-  assert.strictEqual(getClientIp(direct), "203.0.113.7");
-
-  // Fallback
-  assert.strictEqual(getClientIp(new Headers()), "unknown");
-  assert.strictEqual(getClientIp(null), "unknown");
+  // Test fallback
+  const emptyHeaders = new Headers();
+  assert.strictEqual(getClientIp(emptyHeaders), "127.0.0.1");
+  assert.strictEqual(getClientIp(null), "127.0.0.1");
 });
 
 // ==============================================================================
@@ -86,8 +85,8 @@ test("checkRateLimit: tracks hits, enforces threshold, and resets", async () => 
 test("Upload Route: returns HTTP 429 when rate limit is exceeded", async () => {
   const { POST } = await import("../app/api/conversations/upload/route");
 
-  const clientIp = `198.51.100.${Math.floor(Math.random() * 200) + 10}`;
-  const rateLimitKey = `upload:${clientIp}`;
+  const spoofedIp = `198.51.100.${Math.floor(Math.random() * 200) + 10}`;
+  const rateLimitKey = `upload:${spoofedIp}`;
 
   // Prime Redis to exceed limit of 20
   await resetRateLimit(rateLimitKey);
@@ -99,9 +98,7 @@ test("Upload Route: returns HTTP 429 when rate limit is exceeded", async () => {
   const req = new Request("http://localhost:3000/api/conversations/upload", {
     method: "POST",
     headers: {
-      // As relayed by Nginx: trusted peer + real client IP
-      "x-tta-peer-ip": "127.0.0.1",
-      "x-real-ip": clientIp,
+      "x-forwarded-for": spoofedIp,
     },
   });
 

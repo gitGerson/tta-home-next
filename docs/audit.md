@@ -297,10 +297,9 @@ A follow-up review found object-level authorization gaps not covered by SEC-01..
 |---|---|---|---|
 | **SEC-17** | MEDIUM | `conversations:list` events carried message previews/assignee to every agent with `conversations.read`. | Payload reduced to `{ sessionId }` via `publishConversationListChanged`; clients refetch through the permission-scoped list action. |
 | **SEC-18** | MEDIUM | After a transfer, the former assignee's socket kept receiving the session until reconnect. | Transfer publishes `conversation.session.access_changed`; the gateway (`server/realtime-relay.mjs`) re-authorizes every agent subscriber and drops those who lost access (`unsubscribed` + `access_revoked`). |
-| **SEC-19** | MEDIUM | `getClientIp` trusted the client-controlled left-most `X-Forwarded-For`, so rate limits were bypassable. | `server.mjs` stamps the TCP peer (`x-tta-peer-ip`, client values discarded); forwarded IP (`CLIENT_IP_HEADER`, default `x-real-ip`) is trusted only when the peer is in `TRUSTED_PROXY_IPS`. Rate-limit counter made atomic (`MULTI`: `SET NX EX` + `INCR`). |
+| **SEC-19** | MEDIUM | `getClientIp` trusts the client-controlled left-most `X-Forwarded-For`, so rate limits are bypassable. | **OPEN (accepted risk).** A trusted-proxy fix was implemented and then reverted by decision (operational overhead of maintaining Cloudflare IP ranges in Nginx). Only the atomic rate-limit counter (`MULTI`: `SET NX EX` + `INCR`) was kept. |
 | **SEC-20** | HIGH | Session JWTs (7 days) could not be revoked; LDAP-rejected users could still log in with the cached local hash. | `users.is_active` + `users.token_version`; JWT carries `tv`, `getSession()` and WS upgrade verify it. Admin "Disable account" / "Sign out all devices" bump the version and close open sockets (code 4401). Local password fallback only when LDAP is unreachable or the account is local-only. Disabled agents are excluded from round-robin and transfers. |
 
-Deployment for SEC-19: Nginx must set `real_ip_header CF-Connecting-IP;` with `set_real_ip_from` for Cloudflare ranges and `proxy_set_header X-Real-IP $remote_addr;`, and `TRUSTED_PROXY_IPS` must list Nginx's address as seen by Node.
 
 **Deployment:** run `prisma migrate deploy`, then `pnpm tsx scripts/backfill-media-objects.ts` once per environment so pre-existing uploads remain viewable.
 

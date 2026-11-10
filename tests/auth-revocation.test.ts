@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
 import type { User } from "@prisma/client";
-import { getClientIp, PEER_IP_HEADER, UNKNOWN_CLIENT_IP } from "../src/infrastructure/redis/rate-limiter";
 import { hashPassword, isSessionCurrent } from "../src/lib/auth";
 import { LdapUnavailableError } from "../src/lib/ldap";
 import { authDeps, authService } from "../src/modules/auth/services/auth.service";
@@ -30,36 +29,6 @@ function stub<T extends object, K extends keyof T>(obj: T, key: K, impl: unknown
 }
 afterEach(() => {
   while (restores.length) restores.pop()!();
-});
-
-// -----------------------------------------------------------------------------
-// 1. Client IP resolution
-// -----------------------------------------------------------------------------
-const h = (values: Record<string, string>) => new Headers(values);
-
-test("getClientIp: spoofed X-Forwarded-For is ignored", () => {
-  const ip = getClientIp(
-    h({ [PEER_IP_HEADER]: "203.0.113.9", "x-forwarded-for": "1.2.3.4", "x-real-ip": "5.6.7.8" })
-  );
-  // Peer is not a trusted proxy -> forwarded headers are not trusted at all
-  assert.equal(ip, "203.0.113.9");
-});
-
-test("getClientIp: x-real-ip honoured only when peer is the trusted proxy", () => {
-  const ip = getClientIp(
-    h({ [PEER_IP_HEADER]: "127.0.0.1", "x-real-ip": "198.51.100.7", "x-forwarded-for": "1.2.3.4" })
-  );
-  assert.equal(ip, "198.51.100.7");
-});
-
-test("getClientIp: invalid forwarded value falls back to the peer", () => {
-  const ip = getClientIp(h({ [PEER_IP_HEADER]: "::ffff:127.0.0.1", "x-real-ip": "not-an-ip" }));
-  assert.equal(ip, "127.0.0.1");
-});
-
-test("getClientIp: missing peer header -> shared unknown bucket", () => {
-  assert.equal(getClientIp(h({ "x-forwarded-for": "1.2.3.4" })), UNKNOWN_CLIENT_IP);
-  assert.equal(getClientIp(null), UNKNOWN_CLIENT_IP);
 });
 
 // -----------------------------------------------------------------------------

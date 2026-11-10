@@ -41,14 +41,6 @@ if (!isSet("DATABASE_URL") && !isSet("DB_HOST")) {
   errors.push("Database is not configured (DB_* or DATABASE_URL).");
 }
 
-// --- Client IP resolution (rate limiting behind Cloudflare -> Nginx) -------
-if (!isSet("TRUSTED_PROXY_IPS")) {
-  warnings.push(
-    "TRUSTED_PROXY_IPS not set; defaulting to 127.0.0.1,::1. Must match Nginx's address as seen by Node, " +
-      "otherwise all clients share one rate-limit bucket."
-  );
-}
-
 // --- Webhook authentication -------------------------------------------------
 if (!isSet("QONTAK_WEBHOOK_TOKEN")) {
   errors.push("QONTAK_WEBHOOK_TOKEN is required; the Qontak webhook rejects all calls in production without it.");
