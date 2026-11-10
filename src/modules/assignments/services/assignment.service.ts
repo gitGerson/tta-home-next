@@ -7,8 +7,8 @@ export class AssignmentService {
   /**
    * Retrieves list of all configured agents.
    */
-  async listAgents(): Promise<AgentDTO[]> {
-    const rows = await agentRepository.findAgents();
+  async listAgents(options: { activeOnly?: boolean } = {}): Promise<AgentDTO[]> {
+    const rows = await agentRepository.findAgents(options);
     return rows.map((r) => {
       const schedule = (r.workingHours as unknown as DailyScheduleItem[] | null) || null;
       return {

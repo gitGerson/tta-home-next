@@ -201,8 +201,16 @@ export function ChatStreamPane({
       }
     });
 
+    // Gateway revoked our access (e.g. chat transferred to another agent)
+    const unsubscribeRevoked = realtimeClient.onRevoked(scope, () => {
+      setMessages([]);
+      setSessionDetail(null);
+      setError("Percakapan ini telah dialihkan. Anda tidak lagi memiliki akses ke percakapan ini.");
+    });
+
     return () => {
       unsubscribe();
+      unsubscribeRevoked();
     };
   }, [sessionId, scrollToBottom]);
 

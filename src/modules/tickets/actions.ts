@@ -22,8 +22,8 @@ import type {
 import { prisma } from "@/lib/prisma";
 import { formTemplateService } from "@/modules/forms/services/form-template.service";
 import type { FormTemplateDTO } from "@/modules/forms/types";
-import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
-import { publishRealtimeEvent } from "@/realtime/publisher";
+import { submitCustomerFormSchema } from "@/modules/forms/schemas/form-submission.schema";
+import { customerFormService, CustomerFormError } from "./services/customer-form.service";
 
 export async function listTicketsAction(
   input: TicketFilterInput = {}
@@ -339,106 +339,24 @@ export async function submitCustomerFormAction(input: {
     s3Key: string;
   }[];
 }): Promise<ActionResponse<TicketDTO>> {
+  const parsed = submitCustomerFormSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, message: "Data formulir tidak valid." };
+  }
+
   try {
-    // 1. Resolve room & customer from session token
-    const room = await prisma.conversationRoom.findUnique({
-      where: {
-        sessionToken: input.sessionToken,
-      },
-      include: {
-        customerIdentity: true,
-        sessions: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-        },
-      },
-    });
-
-    if (!room || !room.customerIdentity) {
-      return { success: false, message: "Invalid or expired session. Please refresh your chat." };
-    }
-
-    const currentSession = room.sessions[0];
-    const customer = room.customerIdentity;
-    const customerName = customer.name || "Customer";
-
-    // 2. Fetch template to validate & get title/category
-    const template = await prisma.formTemplate.findUnique({
-      where: { id: input.templateId },
-    });
-
-    const title = template ? `${template.title} - ${customerName}` : `Form Submission - ${customerName}`;
-    const category = template ? template.category : (currentSession?.serviceCategory || "GENERAL");
-
-    // 3. Create ticket
-    const ticket = await ticketService.create({
-      customerId: customer.id,
-      sessionId: currentSession?.id || null,
-      formTemplateId: input.templateId,
-      category,
-      title,
-      priority: "MEDIUM",
-      formData: input.formData,
-      assignedAgentId: currentSession?.assignedAgentId,
-      attachments: input.attachments?.map((att) => ({
-        fileName: att.fileName,
-        fileSize: att.fileSize,
-        mimeType: att.mimeType,
-        s3Key: att.s3Key || `conversations/evidence/${Date.now()}_${att.fileName}`,
-      })),
-      actor: {
-        type: "CUSTOMER",
-        id: customer.id,
-        name: customerName,
-      },
-    });
-
-    // 4. Save a system/activity chat message into the conversation session so both agent & customer see it!
-    if (currentSession) {
-      const formSubmittedMsg = await prisma.message.create({
-        data: {
-          sessionId: currentSession.id,
-          senderType: "SYSTEM",
-          senderId: customer.id,
-          content: `Customer submitted form "${template?.title || "Intake Form"}". Ticket #${ticket.ticketNumber} created.`,
-          metadata: {
-            type: "FORM_SUBMISSION",
-            ticketId: ticket.id,
-            ticketNumber: ticket.ticketNumber,
-            formTemplateId: input.templateId,
-          },
-        },
-      });
-
-      void publishRealtimeEvent({
-        type: "conversation.message.created",
-        scope: `session:${currentSession.id}`,
-        entityId: formSubmittedMsg.id,
-        payload: {
-          id: formSubmittedMsg.id,
-          sessionId: formSubmittedMsg.sessionId,
-          senderType: formSubmittedMsg.senderType,
-          senderId: formSubmittedMsg.senderId,
-          content: formSubmittedMsg.content,
-          mediaUrl: null,
-          metadata: formSubmittedMsg.metadata,
-          readAt: null,
-          createdAt: formSubmittedMsg.createdAt.toISOString(),
-        },
-      });
-
-      // 5. Trigger post-form chatbot handling (e.g. RESOLVE, ASSIGN, or advance to next node)
-      await chatbotRuntimeService.handleFormSubmission(currentSession.id, input.templateId);
-    }
-
+    const ticket = await customerFormService.submit(parsed.data);
     return {
       success: true,
       data: ticket,
       message: `Form submitted successfully. Ticket #${ticket.ticketNumber} created.`,
     };
   } catch (error) {
-    const err = error as Error;
-    return { success: false, message: err.message || "Failed to submit form." };
+    if (error instanceof CustomerFormError) {
+      return { success: false, message: error.message };
+    }
+    console.error("[submitCustomerFormAction]", error);
+    return { success: false, message: "Gagal mengirimkan formulir. Silakan coba lagi." };
   }
 }
 

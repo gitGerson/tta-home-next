@@ -45,10 +45,11 @@ export async function loginAction(
   }
 
   try {
-    const user = await authService.authenticate(parsed.data);
+    const { user, tokenVersion } = await authService.authenticate(parsed.data);
     const token = await createSessionToken({
       userId: user.id,
       username: user.username,
+      tv: tokenVersion,
     });
     await setSessionCookie(token);
     revalidatePath("/");

@@ -1,7 +1,7 @@
 "use server";
 
 import { getSession } from "@/lib/auth";
-import { hasPermission } from "@/lib/access";
+import { hasPermission, hasAnyPermission } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { workOrderService } from "./services/work-order.service";
@@ -34,8 +34,18 @@ export async function fetchDepartmentPicsAction(
     return { success: false, message: "Unauthorized. Silakan masuk kembali." };
   }
 
+  const allowed = await hasPermission(session.userId, PERMISSIONS.WORK_ORDERS_MANAGE);
+  if (!allowed) {
+    return { success: false, message: "Forbidden. Anda tidak memiliki izin eskalasi Work Order." };
+  }
+
+  const parsedDepartment = escalateSchema.shape.department.safeParse(department);
+  if (!parsedDepartment.success) {
+    return { success: false, message: "Departemen tidak valid." };
+  }
+
   try {
-    const pics = await workOrderService.getDepartmentPics(department);
+    const pics = await workOrderService.getDepartmentPics(parsedDepartment.data);
     return { success: true, data: pics };
   } catch (err) {
     return {
@@ -112,8 +122,21 @@ export async function getWorkOrderDetailsAction(
     return { success: false, message: "Unauthorized." };
   }
 
+  const allowed = await hasAnyPermission(session.userId, [
+    PERMISSIONS.WORK_ORDERS_READ,
+    PERMISSIONS.WORK_ORDERS_MANAGE,
+    PERMISSIONS.TICKETS_READ,
+  ]);
+  if (!allowed) {
+    return { success: false, message: "Forbidden." };
+  }
+
+  if (typeof ticketId !== "string" || !ticketId.trim()) {
+    return { success: false, message: "Ticket ID tidak valid." };
+  }
+
   try {
-    const data = await workOrderService.getWorkOrderByTicketId(ticketId);
+    const data = await workOrderService.getWorkOrderByTicketId(ticketId.trim());
     return { success: true, data };
   } catch (err) {
     return {

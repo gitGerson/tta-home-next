@@ -1,51 +1,26 @@
 import { NextResponse } from "next/server";
 import { Readable } from "node:stream";
 import { storageAdapter } from "@/infrastructure/storage/adapter";
+import { getSession } from "@/lib/auth";
+import {
+  extractMediaKey,
+  mediaAccessService,
+} from "@/modules/conversations/services/media-access.service";
 
-function getMimeType(filename: string): string {
-  const ext = filename.split(".").pop()?.toLowerCase();
-  switch (ext) {
-    case "pdf":
-      return "application/pdf";
-    case "png":
-      return "image/png";
-    case "jpg":
-    case "jpeg":
-      return "image/jpeg";
-    case "webp":
-      return "image/webp";
-    case "gif":
-      return "image/gif";
-    case "svg":
-      return "image/svg+xml";
-    case "txt":
-      return "text/plain";
-    case "json":
-      return "application/json";
-    default:
-      return "application/octet-stream";
-  }
+function contentDispositionName(name: string): string {
+  // RFC 5987 encoding; strip quotes / control chars from the ASCII fallback
+  const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const keyParam = searchParams.get("key");
-    const urlParam = searchParams.get("url");
-    const nameParam = searchParams.get("name") || "document.pdf";
     const isDownload = searchParams.get("download") === "true";
 
-    let targetKey = keyParam ? keyParam.trim() : null;
-
-    // If key not given directly, extract strictly from allowed internal URL path
-    if (!targetKey && urlParam) {
-      const match = urlParam.match(/(conversations\/(?:files|images)\/[a-zA-Z0-9_\-\.\/]+)/);
-      if (match) {
-        targetKey = decodeURIComponent(match[1]);
-      }
-    }
-
-    // SSRF Prevention: Reject missing keys or arbitrary external URLs
+    // Only internal storage keys; arbitrary external URLs are never fetched (SSRF)
+    const targetKey =
+      extractMediaKey(searchParams.get("key")) || extractMediaKey(searchParams.get("url"));
     if (!targetKey) {
       return new NextResponse(
         "Access denied: only internal storage objects may be previewed.",
@@ -53,47 +28,50 @@ export async function GET(request: Request) {
       );
     }
 
-    // Path traversal and prefix validation
-    if (
-      targetKey.includes("..") ||
-      targetKey.includes("//") ||
-      !targetKey.startsWith("conversations/")
-    ) {
-      return new NextResponse("Invalid object key.", { status: 400 });
+    // Authenticate: agent session cookie or customer room token (?t=)
+    const session = await getSession();
+    const customerToken = searchParams.get("t");
+    if (!session && !customerToken) {
+      return new NextResponse("Unauthorized.", { status: 401 });
     }
 
-    const fallbackMime = getMimeType(nameParam);
-    const isSvg =
-      targetKey.toLowerCase().endsWith(".svg") ||
-      nameParam.toLowerCase().endsWith(".svg") ||
-      fallbackMime === "image/svg+xml";
+    const media = await mediaAccessService.authorizeRead({
+      key: targetKey,
+      agentUserId: session?.userId ?? null,
+      customerToken,
+    });
+    if (!media) {
+      // Same response for "missing" and "forbidden" to avoid key enumeration
+      return new NextResponse("File not found.", { status: 404 });
+    }
 
-    // Enforce attachment disposition for SVGs to prevent SVG-based script execution in browser
-    const forceAttachment = isDownload || isSvg;
+    const displayName = searchParams.get("name") || media.fileName;
+    const isImage = media.mimeType.startsWith("image/");
+    const forceAttachment = isDownload || (!isImage && media.mimeType !== "application/pdf");
 
     const headers = new Headers();
     headers.set(
       "Content-Disposition",
-      `${forceAttachment ? "attachment" : "inline"}; filename="${encodeURIComponent(nameParam)}"`
+      `${forceAttachment ? "attachment" : "inline"}; ${contentDispositionName(displayName)}`
     );
-    headers.set("Cache-Control", "public, max-age=86400, immutable");
+    headers.set("Cache-Control", "private, max-age=300");
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set(
       "Content-Security-Policy",
       "default-src 'none'; style-src 'unsafe-inline'; sandbox"
     );
     headers.set("X-Frame-Options", "DENY");
+    headers.set("Content-Type", media.mimeType);
 
     try {
       const obj = await storageAdapter.getObject(targetKey);
-      headers.set("Content-Type", obj.contentType || fallbackMime);
       if (obj.contentLength) {
         headers.set("Content-Length", String(obj.contentLength));
       }
 
       const bodyObj = obj.body;
       if (!bodyObj) {
-        return new NextResponse("Object body empty", { status: 404 });
+        return new NextResponse("File not found.", { status: 404 });
       }
 
       // Handle AWS SDK stream to Web stream
@@ -116,15 +94,14 @@ export async function GET(request: Request) {
         headers,
       });
     } catch (err: unknown) {
-      console.warn(`[MediaPreview] S3 getObject not found or failed for key: ${targetKey}`, err);
-      return new NextResponse("File not found in storage.", { status: 404 });
+      console.warn(`[MediaPreview] S3 getObject failed for key: ${targetKey}`, err);
+      return new NextResponse("File not found.", { status: 404 });
     }
   } catch (error: unknown) {
     if ((error as { digest?: string })?.digest === "NEXT_PRERENDER_INTERRUPTED") {
       throw error;
     }
     console.error("[MediaPreview Error]", error);
-    const msg = error instanceof Error ? error.message : "Error streaming file";
-    return new NextResponse(msg, { status: 500 });
+    return new NextResponse("Error streaming file", { status: 500 });
   }
 }

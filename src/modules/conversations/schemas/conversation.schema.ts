@@ -31,6 +31,40 @@ export const sendAgentMessageSchema = z
     { message: "Message content or attachment is required" }
   );
 
+/**
+ * Attachment reference sent by a client. Only the key/url is trusted as a
+ * pointer; file name, size and type are re-read from the media_objects row.
+ */
+export const attachmentRefSchema = z
+  .object({
+    key: z.string().max(512).optional().nullable(),
+    url: z.string().max(2048).optional().nullable(),
+    fileName: z.string().max(255).optional().nullable(),
+  })
+  .passthrough();
+
+/**
+ * Customer web-chat message. Metadata is an explicit allow-list: system-only
+ * keys (type, senderName, formTemplateId, ticketId, ...) can never be set by a
+ * customer.
+ */
+export const sendCustomerMessageSchema = z.object({
+  token: z.string().trim().min(16).max(128),
+  content: z.string().max(4000, "Pesan maksimal 4000 karakter.").default(""),
+  tempId: z.string().max(64).optional(),
+  metadata: z
+    .object({
+      attachments: z.array(attachmentRefSchema).max(5).optional(),
+      flowId: z.string().max(64).optional(),
+      sourceNodeId: z.string().max(120).optional(),
+      handleId: z.string().max(120).optional(),
+      selectedButtonId: z.string().max(120).optional(),
+    })
+    .strip()
+    .nullable()
+    .optional(),
+});
+
 export const sessionFilterSchema = z.object({
   status: z.enum(["BOT", "QUEUED", "ACTIVE", "RESOLVED", "CLOSED"]).optional(),
   assignedAgentId: z.number().int().positive().nullable().optional(),

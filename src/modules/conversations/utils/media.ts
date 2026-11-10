@@ -3,6 +3,8 @@ export function getMaskedMediaUrl(params: {
   key?: string | null;
   fileName?: string | null;
   download?: boolean;
+  /** Customer room token — required for customer-side (web chat) rendering. */
+  customerToken?: string | null;
 }): string {
   if (!params.url && !params.key) return "#";
   const search = new URLSearchParams();
@@ -10,6 +12,7 @@ export function getMaskedMediaUrl(params: {
   if (params.url) search.set("url", params.url);
   if (params.fileName) search.set("name", params.fileName);
   if (params.download) search.set("download", "true");
+  if (params.customerToken) search.set("t", params.customerToken);
   return `/api/conversations/media/preview?${search.toString()}`;
 }
 

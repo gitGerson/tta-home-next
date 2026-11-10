@@ -59,6 +59,53 @@ export const userRepository = {
   },
 
   /**
+   * Enable/disable an account. Disabling also revokes every issued session
+   * (token version bump) and deactivates push device tokens. The "at least
+   * one active super_admin" invariant is checked inside the transaction.
+   */
+  async setActive(id: number, isActive: boolean, superAdminRoleName: string) {
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: isActive
+          ? { isActive: true }
+          : { isActive: false, tokenVersion: { increment: 1 } },
+        select: { id: true, isActive: true, tokenVersion: true },
+      });
+
+      if (!isActive) {
+        await tx.deviceToken.updateMany({
+          where: { userId: id, isActive: true },
+          data: { isActive: false },
+        });
+
+        const activeSuperAdmins = await tx.user.count({
+          where: {
+            isActive: true,
+            userRoles: { some: { role: { name: superAdminRoleName } } },
+          },
+        });
+        if (activeSuperAdmins < 1) {
+          throw new Error("At least one active super_admin account is required.");
+        }
+      }
+
+      return updated;
+    });
+  },
+
+  /**
+   * Invalidate every issued session for the user ("sign out all devices").
+   */
+  async bumpTokenVersion(id: number) {
+    return prisma.user.update({
+      where: { id },
+      data: { tokenVersion: { increment: 1 } },
+      select: { id: true, tokenVersion: true },
+    });
+  },
+
+  /**
    * Find single user with roles and permissions.
    */
   async getUserDetail(id: number) {

@@ -6,10 +6,11 @@ export class AgentRepository {
   /**
    * Finds all users designated as active agents (specialization is not null).
    */
-  async findAgents() {
+  async findAgents(options: { activeOnly?: boolean } = {}) {
     return prisma.user.findMany({
       where: {
         specialization: { not: null },
+        ...(options.activeOnly ? { isActive: true } : {}),
       },
       include: {
         _count: {
@@ -107,6 +108,7 @@ export class AgentRepository {
         specialization: {
           in: [specialization, "ALL"],
         },
+        isActive: true, // disabled accounts never receive round-robin work
       },
       include: {
         _count: {

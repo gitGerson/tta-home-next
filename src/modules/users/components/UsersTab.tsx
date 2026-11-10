@@ -264,9 +264,16 @@ export function UsersTab() {
                         {user.name ? user.name.slice(0, 2).toUpperCase() : "U"}
                       </div>
                       <Flex direction="column" gap="0">
-                        <Text size="2" weight="medium">
-                          {user.name}
-                        </Text>
+                        <Flex align="center" gap="2">
+                          <Text size="2" weight="medium">
+                            {user.name}
+                          </Text>
+                          {!user.isActive && (
+                            <Badge color="red" size="1">
+                              Disabled
+                            </Badge>
+                          )}
+                        </Flex>
                         <Text size="1" color="gray">
                           @{user.username}
                         </Text>

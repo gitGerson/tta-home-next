@@ -35,7 +35,7 @@ export type ClientMessage =
 export type ServerMessage<T = unknown> =
   | { type: "event"; event: RealtimeEvent<T> }
   | { type: "subscribed"; scope: string }
-  | { type: "unsubscribed"; scope: string }
+  | { type: "unsubscribed"; scope: string; reason?: "access_revoked" }
   | { type: "pong" }
   | { type: "error"; message: string; code?: string };
 

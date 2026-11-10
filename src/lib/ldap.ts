@@ -92,6 +92,17 @@ function createLdapClient(connectionConfig: LdapConnectionConfig): Client {
  * Authenticate against LDAP and retrieve user profile attributes
  * Returns user details upon successful bind; throws an Error on failure
  */
+/**
+ * The directory could not be reached (network/timeout). Distinct from a
+ * credential rejection so callers can decide whether an offline fallback is safe.
+ */
+export class LdapUnavailableError extends Error {
+  constructor() {
+    super("Unable to Login. Please contact support.");
+    this.name = "LdapUnavailableError";
+  }
+}
+
 export async function authenticateLdapUser(
   credentials: LdapCredentials,
   connectionName?: string
@@ -228,10 +239,12 @@ export async function authenticateLdapUser(
       err.code === "ECONNREFUSED" ||
       err.code === "ETIMEDOUT" ||
       err.code === "ENOTFOUND" ||
+      err.code === "ECONNRESET" ||
+      err.code === "EHOSTUNREACH" ||
       err.name === "TimeoutError" ||
       err.message?.includes("timeout")
     ) {
-      throw new Error("Unable to Login. Please contact support.");
+      throw new LdapUnavailableError();
     }
 
     throw new Error(err.message || "Authentication error occurred.");

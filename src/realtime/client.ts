@@ -1,6 +1,9 @@
 import { type RealtimeEvent, type ClientMessage, type ServerMessage } from "./contracts";
 
 export type ConnectionState = "CONNECTING" | "CONNECTED" | "RECONNECTING" | "OFFLINE";
+
+/** Close code used by the gateway when an agent session is revoked. */
+export const WS_CLOSE_SESSION_REVOKED = 4401;
 export type EventListener<T = unknown> = (event: RealtimeEvent<T>) => void;
 export type StateListener = (state: ConnectionState) => void;
 
@@ -11,6 +14,8 @@ class RealtimeClient {
   private scopeTokens = new Map<string, string>();
   private listeners = new Map<string, Set<EventListener>>();
   private stateListeners = new Set<StateListener>();
+  private revokedListeners = new Map<string, Set<(scope: string) => void>>();
+  private sessionRevoked = false;
   private processedEventIds = new Set<string>();
   private reconnectAttempts = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
@@ -35,7 +40,7 @@ class RealtimeClient {
   }
 
   public connect(): void {
-    if (typeof window === "undefined" || this.socket) return;
+    if (typeof window === "undefined" || this.socket || this.sessionRevoked) return;
 
     this.url = this.getWsUrl();
     if (!this.url) return;
@@ -64,9 +69,17 @@ class RealtimeClient {
         }
       };
 
-      this.socket.onclose = () => {
+      this.socket.onclose = (closeEvent) => {
         this.socket = null;
         this.setState("OFFLINE");
+        // 4401 = agent session revoked (account disabled / signed out everywhere)
+        if (closeEvent.code === WS_CLOSE_SESSION_REVOKED) {
+          this.sessionRevoked = true;
+          if (!window.location.pathname.startsWith("/c/")) {
+            window.location.replace(new URL("/login", window.location.origin).toString());
+          }
+          return;
+        }
         this.scheduleReconnect();
       };
 
@@ -82,6 +95,18 @@ class RealtimeClient {
   }
 
   private handleServerMessage(msg: ServerMessage): void {
+    if (msg.type === "unsubscribed" && msg.reason === "access_revoked") {
+      // Server removed us (e.g. chat transferred away). Forget the scope so a
+      // reconnect does not resubscribe, then let interested views react.
+      this.scopes.delete(msg.scope);
+      this.scopeTokens.delete(msg.scope);
+      const revokedListeners = this.revokedListeners.get(msg.scope);
+      if (revokedListeners) {
+        for (const listener of revokedListeners) listener(msg.scope);
+      }
+      return;
+    }
+
     if (msg.type === "event" && msg.event) {
       const { eventId, scope } = msg.event;
       // Client-side deduplication
@@ -140,6 +165,22 @@ class RealtimeClient {
           }
         }
       }
+    };
+  }
+
+  /**
+   * Notified when the server revokes this client's access to a scope.
+   */
+  public onRevoked(scope: string, listener: (scope: string) => void): () => void {
+    if (!this.revokedListeners.has(scope)) {
+      this.revokedListeners.set(scope, new Set());
+    }
+    this.revokedListeners.get(scope)!.add(listener);
+    return () => {
+      const set = this.revokedListeners.get(scope);
+      if (!set) return;
+      set.delete(listener);
+      if (set.size === 0) this.revokedListeners.delete(scope);
     };
   }
 

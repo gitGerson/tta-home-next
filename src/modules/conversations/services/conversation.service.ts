@@ -1,12 +1,25 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { publishRealtimeEvent } from "@/realtime/publisher";
+import {
+  publishConversationListChanged,
+  publishRealtimeEvent,
+  publishSessionAccessChanged,
+} from "@/realtime/publisher";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 import { enqueueNotification, enqueueQontakResolveRetry } from "@/jobs/producers";
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
 import { tncService, evaluateSessionConsent } from "./tnc.service";
+import { assertSessionActor, type SessionActorContext } from "./session-access";
+import { assignmentService } from "@/modules/assignments/services/assignment.service";
+import {
+  buildMediaPreviewPath,
+  extractMediaKey,
+  mediaAccessService,
+  type AttachmentInput,
+} from "./media-access.service";
+import { checkRateLimit } from "@/infrastructure/redis/rate-limiter";
 import type {
   ConversationSessionDTO,
   CustomerIdentityDTO,
@@ -113,12 +126,7 @@ export const conversationService = {
     }
 
     if (session) {
-      void publishRealtimeEvent({
-        type: "conversation.session.updated",
-        scope: "conversations:list",
-        entityId: session.id,
-        payload: { sessionId: session.id },
-      });
+      void publishConversationListChanged(session.id);
     }
 
     return { customer, room, session: session!, isExistingActiveSession };
@@ -182,6 +190,7 @@ export const conversationService = {
     mediaUrl?: string | null;
     metadata?: Record<string, unknown> | null;
     tempId?: string;
+    ctx: SessionActorContext;
   }): Promise<MessageDTO> {
     const current = await conversationRepository.getSessionWithMessages(params.sessionId, 1);
     if (!current) {
@@ -191,8 +200,55 @@ export const conversationService = {
       throw new Error("Cannot send messages to a resolved or closed conversation.");
     }
 
-    // Automatically claim/activate session if queued or in bot state
-    if (current.status === "QUEUED" || current.status === "BOT" || !current.assignedAgentId) {
+    assertSessionActor({ session: current, ctx: params.ctx, mode: "act" });
+
+    // Attachments must be this agent's own uploads (bound to the room on send)
+    const metadata: Record<string, unknown> = { ...(params.metadata || {}) };
+    const rawAttachments = Array.isArray(metadata.attachments)
+      ? (metadata.attachments as AttachmentInput[])
+      : [];
+    const internalKeyOf = (raw: AttachmentInput) =>
+      extractMediaKey(raw.key) || extractMediaKey(raw.url);
+    // External (non-storage) links, e.g. canned-response media, pass through unchanged
+    const externalAttachments = rawAttachments.filter((raw) => !internalKeyOf(raw));
+    const internalAttachments = rawAttachments.filter((raw) => internalKeyOf(raw));
+    const mediaUrlKey = extractMediaKey(params.mediaUrl);
+    const verifiedAttachments = await mediaAccessService.verifyAndBindAgentAttachments(
+      params.agentId,
+      current.roomId,
+      mediaUrlKey ? [...internalAttachments, { key: mediaUrlKey }] : internalAttachments
+    );
+    if (rawAttachments.length > 0) {
+      metadata.attachments = [
+        ...verifiedAttachments.filter((a) =>
+          internalAttachments.some((raw) => internalKeyOf(raw) === a.key)
+        ),
+        ...externalAttachments,
+      ];
+    } else {
+      delete metadata.attachments;
+    }
+    const mediaUrl = mediaUrlKey ? buildMediaPreviewPath(mediaUrlKey) : params.mediaUrl ?? null;
+
+    if (current.assignedAgentId === null) {
+      // Supervisor takeover (only read_all holders reach this point)
+      await conversationRepository.assignAgent(params.sessionId, params.agentId);
+      const takeoverMsg = await conversationRepository.createMessage({
+        sessionId: params.sessionId,
+        senderType: "SYSTEM",
+        content: `Percakapan diambil alih oleh ${params.agentName}.`,
+      });
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${params.sessionId}`,
+        entityId: takeoverMsg.id,
+        payload: mapMessageDTO(takeoverMsg),
+      });
+    } else if (
+      current.assignedAgentId === params.agentId &&
+      current.status !== "ACTIVE"
+    ) {
+      // Assignee's first reply activates a round-robin–assigned session
       await conversationRepository.assignAgent(params.sessionId, params.agentId);
     }
 
@@ -201,9 +257,9 @@ export const conversationService = {
       senderType: "AGENT",
       senderId: String(params.agentId),
       content: params.content,
-      mediaUrl: params.mediaUrl,
+      mediaUrl,
       metadata: {
-        ...(params.metadata || {}),
+        ...metadata,
         senderName: params.agentName,
       },
     });
@@ -220,31 +276,30 @@ export const conversationService = {
       payload: dto,
     });
 
-    void publishRealtimeEvent({
-      type: "conversation.session.updated",
-      scope: "conversations:list",
-      entityId: params.sessionId,
-      payload: {
-        sessionId: params.sessionId,
-        latestMessage: dto,
-      },
-    });
+    void publishConversationListChanged(params.sessionId);
 
     return dto;
   },
 
-  async markSessionRead(sessionId: string): Promise<void> {
+  async markSessionRead(sessionId: string, ctx: SessionActorContext): Promise<void> {
+    const current = await conversationRepository.getSessionWithMessages(sessionId, 1);
+    if (!current) {
+      throw new Error("Conversation session not found.");
+    }
+    assertSessionActor({ session: current, ctx, mode: "view" });
     await conversationRepository.markCustomerMessagesAsRead(sessionId);
   },
 
   async resolveSession(
     sessionId: string,
-    actorName: string
+    actorName: string,
+    ctx: SessionActorContext
   ): Promise<ConversationSessionDTO | null> {
     const current = await conversationRepository.getSessionWithMessages(sessionId, 1);
     if (!current) {
       throw new Error("Conversation session not found.");
     }
+    assertSessionActor({ session: current, ctx, mode: "act" });
     if (current.status === "RESOLVED" || current.status === "CLOSED") {
       return this.getSessionDetail(sessionId);
     }
@@ -265,15 +320,7 @@ export const conversationService = {
       payload: sysDto,
     });
 
-    void publishRealtimeEvent({
-      type: "conversation.session.updated",
-      scope: "conversations:list",
-      entityId: sessionId,
-      payload: {
-        sessionId,
-        status: "RESOLVED",
-      },
-    });
+    void publishConversationListChanged(sessionId);
 
     // Trigger outbound Qontak Resolve Room API asynchronously
     const targetQontakRoomId =
@@ -356,16 +403,7 @@ export const conversationService = {
       },
     });
 
-    void publishRealtimeEvent({
-      type: "conversation.session.updated",
-      scope: "conversations:list",
-      entityId: sessionId,
-      payload: {
-        sessionId,
-        status: "RESOLVED",
-        latestMessage: sysDto,
-      },
-    });
+    void publishConversationListChanged(sessionId);
 
     // Trigger outbound Qontak Resolve Room API asynchronously if linked
     const targetQontakRoomId =
@@ -541,6 +579,7 @@ export const conversationService = {
     reason?: string | null;
     actorId: number;
     actorName: string;
+    ctx: SessionActorContext;
   }): Promise<ConversationSessionDTO | null> {
     const current = await conversationRepository.getSessionWithMessages(params.sessionId, 1);
     if (!current) {
@@ -550,14 +589,22 @@ export const conversationService = {
       throw new Error("Cannot transfer a resolved or closed conversation.");
     }
 
-    // Determine target agent label
+    assertSessionActor({ session: current, ctx: params.ctx, mode: "act" });
+
+    // Determine target agent label (target must be a configured agent)
     let targetLabel = "";
     if (params.targetAgentId) {
+      if (params.targetAgentId === current.assignedAgentId) {
+        throw new Error("Conversation is already assigned to this agent.");
+      }
       const targetUser = await prisma.user.findUnique({
         where: { id: params.targetAgentId },
-        select: { id: true, name: true },
+        select: { id: true, name: true, specialization: true, isActive: true },
       });
-      targetLabel = targetUser ? `agent ${targetUser.name}` : `agent ID ${params.targetAgentId}`;
+      if (!targetUser || !targetUser.specialization || !targetUser.isActive) {
+        throw new Error("Target user is not an active configured agent.");
+      }
+      targetLabel = `agent ${targetUser.name}`;
     } else if (params.serviceCategory) {
       targetLabel = `${params.serviceCategory} queue`;
     } else {
@@ -602,18 +649,11 @@ export const conversationService = {
       payload: updatedDetail,
     });
 
-    void publishRealtimeEvent({
-      type: "conversation.session.updated",
-      scope: "conversations:list",
-      entityId: params.sessionId,
-      payload: {
-        sessionId: params.sessionId,
-        assignedAgent: updatedDetail?.assignedAgent,
-        serviceCategory: updatedDetail?.serviceCategory,
-        status: updatedDetail?.status,
-        latestMessage: sysDto,
-      },
-    });
+    void publishConversationListChanged(params.sessionId);
+
+    // Published last (same Redis connection preserves order): the previous
+    // assignee still receives the transfer notice above, then loses the stream.
+    void publishSessionAccessChanged(params.sessionId);
 
     if (params.targetAgentId && params.targetAgentId !== params.actorId) {
       const customerLabel =
@@ -636,6 +676,22 @@ export const conversationService = {
     }
 
     return updatedDetail;
+  },
+
+  /**
+   * Agents eligible as transfer targets (users with a configured specialization).
+   * Deliberately omits contact details such as email.
+   */
+  async listTransferableAgents(): Promise<
+    { id: number; name: string; username: string; specialization: string | null }[]
+  > {
+    const agents = await assignmentService.listAgents({ activeOnly: true });
+    return agents.map((a) => ({
+      id: a.id,
+      name: a.name,
+      username: a.username,
+      specialization: a.specialization,
+    }));
   },
 
   async getCustomerChatData(sessionToken: string) {
@@ -818,12 +874,41 @@ export const conversationService = {
   async sendCustomerMessage(params: {
     token: string;
     content: string;
-    mediaUrl?: string | null;
-    metadata?: Record<string, unknown> | null;
+    metadata?: {
+      attachments?: AttachmentInput[];
+      flowId?: string;
+      sourceNodeId?: string;
+      handleId?: string;
+      selectedButtonId?: string;
+    } | null;
     tempId?: string;
   }) {
     const room = await conversationRepository.findRoomByToken(params.token);
     if (!room) throw new Error("Conversation room not found");
+
+    // Per-room throttle (keyed by room, so it cannot be bypassed via spoofed IPs)
+    const rateLimit = await checkRateLimit({
+      key: `cust-msg:${room.id}`,
+      limit: 30,
+      windowSeconds: 60,
+    });
+    if (!rateLimit.success) {
+      throw new Error("Terlalu banyak pesan. Silakan tunggu sebentar.");
+    }
+
+    // Attachments must be this room's own customer uploads; rebuild metadata
+    // from server-trusted values only.
+    const verifiedAttachments = await mediaAccessService.verifyCustomerAttachments(
+      room.id,
+      params.metadata?.attachments ?? []
+    );
+    const safeMetadata: Record<string, unknown> = {};
+    if (verifiedAttachments.length > 0) safeMetadata.attachments = verifiedAttachments;
+    for (const field of ["flowId", "sourceNodeId", "handleId", "selectedButtonId"] as const) {
+      const value = params.metadata?.[field];
+      if (typeof value === "string" && value.length > 0) safeMetadata[field] = value;
+    }
+    const mediaUrl = verifiedAttachments[0]?.url ?? null;
 
     let session = room.sessions[0];
     if (session && (session.status === "BOT" || session.status === "QUEUED" || session.status === "ACTIVE")) {
@@ -854,8 +939,8 @@ export const conversationService = {
       senderType: "CUSTOMER",
       senderId: room.customerIdentityId,
       content: params.content,
-      mediaUrl: params.mediaUrl,
-      metadata: params.metadata,
+      mediaUrl,
+      metadata: Object.keys(safeMetadata).length > 0 ? safeMetadata : null,
     });
 
     const dto = mapMessageDTO(created);
@@ -870,12 +955,7 @@ export const conversationService = {
       payload: dto,
     });
 
-    void publishRealtimeEvent({
-      type: "conversation.list.updated",
-      scope: "conversations:list",
-      entityId: session.id,
-      payload: { sessionId: session.id },
-    });
+    void publishConversationListChanged(session.id);
 
     if (session.status === "ACTIVE" && session.assignedAgentId) {
       const customerLabel =
@@ -899,11 +979,11 @@ export const conversationService = {
     }
 
     // Progress chatbot flow if session is in BOT mode or customer selected an option/button
-    if (session.status === "BOT" || params.metadata?.sourceNodeId || params.metadata?.handleId) {
+    if (session.status === "BOT" || safeMetadata.sourceNodeId || safeMetadata.handleId) {
       void chatbotRuntimeService.handleCustomerChoice(session.id, {
-        flowId: params.metadata?.flowId as string | undefined,
-        sourceNodeId: params.metadata?.sourceNodeId as string | undefined,
-        handleId: (params.metadata?.handleId || params.metadata?.selectedButtonId) as string | undefined,
+        flowId: safeMetadata.flowId as string | undefined,
+        sourceNodeId: safeMetadata.sourceNodeId as string | undefined,
+        handleId: (safeMetadata.handleId || safeMetadata.selectedButtonId) as string | undefined,
       });
     }
 

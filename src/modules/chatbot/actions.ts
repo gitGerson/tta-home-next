@@ -330,6 +330,16 @@ export async function deleteChatbotFlowAction(id: string): Promise<ChatbotAction
 export async function validateChatbotFlowAction(
   graphData: FlowGraphData
 ): Promise<ChatbotActionResponse<GraphValidationResult>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.CHATBOT_READ);
+  if (!allowed) {
+    return { success: false, message: "Forbidden. You do not have permission to view chatbot flows." };
+  }
+
   try {
     const validation = chatbotService.validate(graphData);
     return { success: true, data: validation };

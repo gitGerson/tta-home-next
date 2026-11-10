@@ -175,18 +175,15 @@ export function CustomerFormFillModal({
         body: data,
       });
 
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error("Gagal mengunggah file. Silakan coba lagi.");
+        throw new Error(json.error || "Gagal mengunggah file. Silakan coba lagi.");
       }
 
-      const json = await res.json();
-      const s3Key =
-        json.data?.key ||
-        json.data?.s3Key ||
-        json.key ||
-        json.s3Key ||
-        json.data?.url ||
-        `conversations/evidence/${Date.now()}_${file.name}`;
+      const s3Key: string | undefined = json.data?.key;
+      if (!json.success || !s3Key) {
+        throw new Error(json.error || "Gagal mengunggah file. Silakan coba lagi.");
+      }
 
       setUploadedFiles((prev) => [
         ...prev.filter((f) => f.fieldName !== field.name),

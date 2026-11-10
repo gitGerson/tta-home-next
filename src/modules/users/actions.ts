@@ -92,7 +92,7 @@ export async function updateManagedUserAction(
   }
 
   try {
-    const updated = await userService.updateUser(id, parsed.data);
+    const updated = await userService.updateUser(session.userId, id, parsed.data);
     revalidatePath("/settings");
     return { success: true, message: "User updated successfully", data: updated };
   } catch (error) {
@@ -101,3 +101,61 @@ export async function updateManagedUserAction(
   }
 }
 
+
+export async function setUserActiveAction(
+  userId: number,
+  isActive: boolean
+): Promise<ActionResponse> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const allowed = await hasPermission(session.userId, PERMISSIONS.USERS_MANAGE);
+  if (!allowed) {
+    return { success: false, message: "Forbidden. You do not have permission to manage users." };
+  }
+
+  if (!Number.isInteger(userId) || userId <= 0 || typeof isActive !== "boolean") {
+    return { success: false, message: "Invalid input." };
+  }
+
+  try {
+    await userService.setUserActive(session.userId, userId, isActive);
+    revalidatePath("/settings");
+    return {
+      success: true,
+      message: isActive ? "Account enabled." : "Account disabled and signed out of all devices.",
+    };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to update account status." };
+  }
+}
+
+export async function revokeUserSessionsAction(userId: number): Promise<ActionResponse> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return { success: false, message: "Invalid input." };
+  }
+
+  // Anyone may sign out their own devices; managing others needs users.manage
+  if (userId !== session.userId) {
+    const allowed = await hasPermission(session.userId, PERMISSIONS.USERS_MANAGE);
+    if (!allowed) {
+      return { success: false, message: "Forbidden. You do not have permission to manage users." };
+    }
+  }
+
+  try {
+    await userService.revokeUserSessions(session.userId, userId);
+    return { success: true, message: "Signed out of all devices." };
+  } catch (error) {
+    const err = error as Error;
+    return { success: false, message: err.message || "Failed to sign out devices." };
+  }
+}

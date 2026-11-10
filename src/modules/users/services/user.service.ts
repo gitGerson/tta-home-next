@@ -1,4 +1,8 @@
 import { userRepository } from "../repositories/user.repository";
+import { rbacService } from "@/modules/rbac/services/rbac.service";
+import { ROLES } from "@/modules/rbac/constants";
+import { ForbiddenError, getUserRoles } from "@/lib/access";
+import { publishUserSessionsRevoked } from "@/realtime/publisher";
 import type {
   UserFilterInput,
   PaginatedResult,
@@ -21,6 +25,7 @@ export const userService = {
       phone: u.phone,
       profilePicture: u.profilePicture,
       domain: u.domain,
+      isActive: u.isActive,
       roles: u.userRoles.map((ur) => ur.role.name),
       createdAt: u.createdAt,
     }));
@@ -62,6 +67,7 @@ export const userService = {
       phone: user.phone,
       profilePicture: user.profilePicture,
       domain: user.domain,
+      isActive: user.isActive,
       roles,
       permissions: Array.from(permissionSet),
       createdAt: user.createdAt,
@@ -72,10 +78,20 @@ export const userService = {
    * Update user details and roles.
    */
   async updateUser(
+    actorId: number,
     id: number,
     data: { name?: string; phone?: string | null; roleIds?: number[] }
   ): Promise<UserListItemDTO> {
-    const updated = await userRepository.updateUserWithRoles(id, data);
+    // Role changes go through the RBAC delegation guard (self-edit,
+    // super_admin grant/revoke, last-super_admin invariant).
+    if (data.roleIds !== undefined) {
+      await rbacService.assignUserRoles(actorId, id, data.roleIds);
+    }
+
+    const updated = await userRepository.updateUserWithRoles(id, {
+      name: data.name,
+      phone: data.phone,
+    });
     if (!updated) {
       throw new Error("User not found");
     }
@@ -88,9 +104,58 @@ export const userService = {
       phone: updated.phone,
       profilePicture: updated.profilePicture,
       domain: updated.domain,
+      isActive: updated.isActive,
       roles: updated.userRoles.map((ur) => ur.role.name),
       createdAt: updated.createdAt,
     };
+  },
+
+  /**
+   * Guard for account status changes by a non-super_admin actor:
+   * nobody can disable themselves; only a super_admin can disable a super_admin.
+   */
+  async assertCanSetActive(actorId: number, targetUserId: number, isActive: boolean): Promise<void> {
+    if (isActive) return;
+    if (actorId === targetUserId) {
+      throw new ForbiddenError("You cannot disable your own account.");
+    }
+    const [actorRoles, targetRoles] = await Promise.all([
+      getUserRoles(actorId),
+      getUserRoles(targetUserId),
+    ]);
+    if (targetRoles.includes(ROLES.SUPER_ADMIN) && !actorRoles.includes(ROLES.SUPER_ADMIN)) {
+      throw new ForbiddenError("Only a super_admin can disable a super_admin account.");
+    }
+  },
+
+  /**
+   * Enable or disable an account. Disabling revokes all sessions immediately
+   * (web via token version, WebSocket via a revoke event).
+   */
+  async setUserActive(actorId: number, targetUserId: number, isActive: boolean): Promise<void> {
+    await this.assertCanSetActive(actorId, targetUserId, isActive);
+    await userRepository.setActive(targetUserId, isActive, ROLES.SUPER_ADMIN);
+    if (!isActive) {
+      await publishUserSessionsRevoked(targetUserId);
+    }
+  },
+
+  /**
+   * "Sign out all devices": invalidate every issued session for the user.
+   * Allowed for yourself; for others, a non-super_admin cannot target a super_admin.
+   */
+  async revokeUserSessions(actorId: number, targetUserId: number): Promise<void> {
+    if (actorId !== targetUserId) {
+      const [actorRoles, targetRoles] = await Promise.all([
+        getUserRoles(actorId),
+        getUserRoles(targetUserId),
+      ]);
+      if (targetRoles.includes(ROLES.SUPER_ADMIN) && !actorRoles.includes(ROLES.SUPER_ADMIN)) {
+        throw new ForbiddenError("Only a super_admin can sign out a super_admin.");
+      }
+    }
+    await userRepository.bumpTokenVersion(targetUserId);
+    await publishUserSessionsRevoked(targetUserId);
   },
 };
 

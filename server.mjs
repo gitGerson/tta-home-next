@@ -2,10 +2,11 @@ import 'dotenv/config';
 import http from 'node:http';
 import { parse } from 'node:url';
 import next from 'next';
-import { WebSocketServer, WebSocket } from 'ws';
+import { WebSocketServer } from 'ws';
 import Redis from 'ioredis';
 import { jwtVerify } from 'jose';
-import { isAuthorizedForScope } from './server/realtime-auth.mjs';
+import { isAuthorizedForScope, loadAgentIdentity } from './server/realtime-auth.mjs';
+import { dispatchRealtimeEvent } from './server/realtime-relay.mjs';
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.WS_HOST || process.env.HOSTNAME || '0.0.0.0';
@@ -93,8 +94,20 @@ const handle = app.getRequestHandler();
 await app.prepare();
 const upgradeHandler = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
 
+/**
+ * Expose the TCP peer address to the app under a header clients cannot forge:
+ * any incoming value is discarded first. getClientIp() only trusts forwarded
+ * client-IP headers when this peer is a configured trusted proxy (Nginx).
+ */
+function stampPeerAddress(req) {
+  delete req.headers['x-tta-peer-ip'];
+  const raw = req.socket?.remoteAddress || '';
+  req.headers['x-tta-peer-ip'] = raw.startsWith('::ffff:') ? raw.slice(7) : raw;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
+    stampPeerAddress(req);
     const parsedUrl = parse(req.url, true);
     await handle(req, res, parsedUrl);
   } catch (err) {
@@ -112,19 +125,25 @@ server.on('upgrade', async (request, socket, head) => {
 
     // Intercept /ws endpoint for our unified realtime gateway
     if (url.pathname === '/ws') {
+      // Agent identity comes only from the httpOnly session cookie (never the URL,
+      // which leaks into proxy logs). `?token=` is reserved for customer room tokens.
       const cookies = parseCookie(request.headers.cookie);
-      const token =
-        url.searchParams.get('token') ||
-        cookies['auth_session'] ||
-        cookies['auth_token'];
+      const agentJwt = cookies['auth_session'] || null;
 
       let user = null;
-      if (token) {
+      if (agentJwt) {
         try {
-          const { payload } = await jwtVerify(token, JWT_SECRET);
-          user = payload;
+          const { payload } = await jwtVerify(agentJwt, JWT_SECRET);
+          if (typeof payload.userId === 'number') {
+            // Revocation: account must be active and token version current
+            const identity = await loadAgentIdentity(payload.userId);
+            const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+            if (identity && identity.isActive && identity.tokenVersion === tokenVersion) {
+              user = payload;
+            }
+          }
         } catch {
-          // Gracefully continue; non-agent users or customer tokens handled separately
+          // Invalid/expired agent cookie: continue as anonymous (customer) socket
         }
       }
 
@@ -227,22 +246,17 @@ async function startRedisSubscription() {
     await redisSub.connect();
     await redisSub.subscribe(REALTIME_REDIS_CHANNEL);
 
-    redisSub.on('message', (channel, message) => {
+    redisSub.on('message', async (channel, message) => {
       try {
         if (channel !== REALTIME_REDIS_CHANNEL) return;
         const event = JSON.parse(message);
-        const scope = event.scope;
-        if (!scope) return;
-
-        const clientSet = topicSubscriptions.get(scope);
-        if (clientSet && clientSet.size > 0) {
-          const outgoing = JSON.stringify({ type: 'event', event });
-          for (const client of clientSet) {
-            if (client.readyState === WebSocket.OPEN) {
-              client.send(outgoing);
-            }
-          }
-        }
+        await dispatchRealtimeEvent({
+          event,
+          topicSubscriptions,
+          clients: wss.clients,
+          removeFromScope,
+          authorize: (ws, scope) => isAuthorizedForScope(ws, scope),
+        });
       } catch (err) {
         console.error('[Redis Realtime Dispatch Error]', err);
       }

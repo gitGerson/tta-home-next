@@ -74,7 +74,25 @@ function formatFileSize(bytes?: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-function getAttachments(message: MessageDTO): AttachmentItem[] {
+const INTERNAL_MEDIA_PATTERN = /conversations(?:\/|%2F)(?:files|images)(?:\/|%2F)/i;
+
+/**
+ * Private uploads are served through the authorized preview route; the customer
+ * proves access with the room token. External (e.g. chatbot CDN) URLs pass through.
+ */
+function withCustomerAccess(item: AttachmentItem, token: string): AttachmentItem {
+  if (!item.url || !INTERNAL_MEDIA_PATTERN.test(item.url)) return item;
+  return {
+    ...item,
+    url: getMaskedMediaUrl({ url: item.url, customerToken: token }),
+  };
+}
+
+function getAttachments(message: MessageDTO, token: string): AttachmentItem[] {
+  return getRawAttachments(message).map((item) => withCustomerAccess(item, token));
+}
+
+function getRawAttachments(message: MessageDTO): AttachmentItem[] {
   // If metadata has attachments array
   if (
     message.metadata &&
@@ -520,7 +538,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
           const author = isMe ? "Anda" : isBot ? "Tong Tji Bot" : msg.senderName || "Customer Care";
           const isHtml = /<\/?[a-z][\s\S]*>/i.test(msg.content);
 
-          const attachments = getAttachments(msg);
+          const attachments = getAttachments(msg, token);
           const hasText = Boolean(msg.content && msg.content.trim().length > 0);
           const imageAttachments = attachments.filter((a) => a.isImage);
           const fileAttachments = attachments.filter((a) => !a.isImage);
@@ -604,6 +622,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                     const maskedUrl = getMaskedMediaUrl({
                       url: file.url,
                       fileName: file.fileName,
+                      customerToken: token,
                     });
 
                     if (isPdf) {
@@ -963,6 +982,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                         const maskedUrl = getMaskedMediaUrl({
                           url: file.url,
                           fileName: file.fileName,
+                          customerToken: token,
                         });
 
                         if (isPdf) {

@@ -1,6 +1,7 @@
 import { rbacRepository } from "@/modules/rbac/repositories/rbac.repository";
 import { prisma } from "@/lib/prisma";
 import { INITIAL_PERMISSIONS, INITIAL_ROLES, ROLES } from "@/modules/rbac/constants";
+import { ForbiddenError } from "@/lib/access";
 import type { RoleDTO, PermissionDTO, CreateRoleInput, UpdateRoleInput } from "@/modules/rbac/types";
 
 export const rbacService = {
@@ -93,10 +94,16 @@ export const rbacService = {
   /**
    * Update existing role.
    */
-  async updateRole(id: number, input: UpdateRoleInput): Promise<RoleDTO> {
+  async updateRole(actorId: number, id: number, input: UpdateRoleInput): Promise<RoleDTO> {
     const existing = await rbacRepository.findRoleById(id);
     if (!existing) {
       throw new Error("Role not found");
+    }
+
+    await this.assertCanEditRole(actorId, existing.name);
+
+    if (existing.name === ROLES.SUPER_ADMIN && input.name && input.name !== existing.name) {
+      throw new Error("The super_admin role cannot be renamed.");
     }
 
     if (input.name && input.name !== existing.name) {
@@ -132,7 +139,7 @@ export const rbacService = {
   /**
    * Delete a role.
    */
-  async deleteRole(id: number): Promise<void> {
+  async deleteRole(actorId: number, id: number): Promise<void> {
     const role = await rbacRepository.findRoleById(id);
     if (!role) {
       throw new Error("Role not found");
@@ -142,13 +149,66 @@ export const rbacService = {
       throw new Error("System super_admin role cannot be deleted");
     }
 
+    await this.assertCanEditRole(actorId, role.name);
+
     await rbacRepository.deleteRole(id);
   },
 
   /**
-   * Assign or sync roles for a user.
+   * Delegation guard for user role assignment.
+   * Non-super_admin actors may not change their own roles, nor grant or
+   * revoke the super_admin role. The "at least one super_admin" invariant is
+   * enforced for everyone inside the sync transaction.
    */
-  async assignUserRoles(userId: number, roleIds: number[]): Promise<string[]> {
+  async assertCanAssignRoles(
+    actorId: number,
+    targetUserId: number,
+    nextRoleIds: number[]
+  ): Promise<void> {
+    const actorRoles = await rbacRepository.getUserRoles(actorId);
+    if (actorRoles.includes(ROLES.SUPER_ADMIN)) return;
+
+    if (actorId === targetUserId) {
+      throw new ForbiddenError("You cannot change your own roles.");
+    }
+
+    const [targetRoles, nextRoleNames] = await Promise.all([
+      rbacRepository.getUserRoles(targetUserId),
+      rbacRepository.getRoleNamesByIds(nextRoleIds),
+    ]);
+
+    if (
+      targetRoles.includes(ROLES.SUPER_ADMIN) ||
+      nextRoleNames.includes(ROLES.SUPER_ADMIN)
+    ) {
+      throw new ForbiddenError("Only a super_admin can grant or revoke the super_admin role.");
+    }
+  },
+
+  /**
+   * Delegation guard for editing or deleting a role.
+   */
+  async assertCanEditRole(actorId: number, roleName: string): Promise<void> {
+    const actorRoles = await rbacRepository.getUserRoles(actorId);
+    if (actorRoles.includes(ROLES.SUPER_ADMIN)) return;
+
+    if (roleName === ROLES.SUPER_ADMIN) {
+      throw new ForbiddenError("Only a super_admin can modify the super_admin role.");
+    }
+    if (actorRoles.includes(roleName)) {
+      throw new ForbiddenError("You cannot modify a role that is assigned to you.");
+    }
+  },
+
+  /**
+   * Assign or sync roles for a user (guarded).
+   */
+  async assignUserRoles(
+    actorId: number,
+    userId: number,
+    roleIds: number[]
+  ): Promise<string[]> {
+    await this.assertCanAssignRoles(actorId, userId, roleIds);
     await rbacRepository.syncUserRoles(userId, roleIds);
     return rbacRepository.getUserRoles(userId);
   },

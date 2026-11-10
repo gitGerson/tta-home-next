@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { publishRealtimeEvent } from "@/realtime/publisher";
+import { publishConversationListChanged, publishRealtimeEvent } from "@/realtime/publisher";
 import type { MessageDTO } from "@/modules/conversations/types";
 import type { ChatbotFlow, Prisma } from "@prisma/client";
 import type { FlowGraphData, CustomFlowNode } from "../types";
@@ -229,7 +229,6 @@ export const chatbotRuntimeService = {
     });
 
     const dto = mapMessageDTO(createdMsg);
-    let latestDtoForList = dto;
 
     // 3. Publish real-time events for bot message
     void publishRealtimeEvent({
@@ -251,7 +250,6 @@ export const chatbotRuntimeService = {
       });
 
       const handoverDto = mapMessageDTO(handoverSysMsg);
-      latestDtoForList = handoverDto;
 
       void publishRealtimeEvent({
         type: "conversation.message.created",
@@ -273,7 +271,6 @@ export const chatbotRuntimeService = {
       });
 
       const queuedDto = mapMessageDTO(queuedSysMsg);
-      latestDtoForList = queuedDto;
 
       void publishRealtimeEvent({
         type: "conversation.message.created",
@@ -295,7 +292,6 @@ export const chatbotRuntimeService = {
       });
 
       const resolveDto = mapMessageDTO(resolveSysMsg);
-      latestDtoForList = resolveDto;
 
       void publishRealtimeEvent({
         type: "conversation.message.created",
@@ -305,18 +301,7 @@ export const chatbotRuntimeService = {
       });
     }
 
-    void publishRealtimeEvent({
-      type: "conversation.session.updated",
-      scope: "conversations:list",
-      entityId: sessionId,
-      payload: {
-        sessionId,
-        status: nextStatus,
-        assignedAgentId: assignedAgent ? assignedAgent.id : null,
-        serviceCategory: isAssign && nodeData.specialization ? nodeData.specialization : undefined,
-        latestMessage: latestDtoForList,
-      },
-    });
+    void publishConversationListChanged(sessionId);
 
     // 3b. If a live agent was assigned via Round-Robin, enqueue FCM/PWA push notification
     if (isAssign && assignedAgent) {
@@ -527,16 +512,7 @@ export const chatbotRuntimeService = {
         payload: resolveDto,
       });
 
-      void publishRealtimeEvent({
-        type: "conversation.session.updated",
-        scope: "conversations:list",
-        entityId: sessionId,
-        payload: {
-          sessionId,
-          status: "RESOLVED",
-          latestMessage: resolveDto,
-        },
-      });
+      void publishConversationListChanged(sessionId);
 
       // Outbound Qontak Resolve Room
       void (async () => {
@@ -658,18 +634,7 @@ export const chatbotRuntimeService = {
         });
       }
 
-      void publishRealtimeEvent({
-        type: "conversation.session.updated",
-        scope: "conversations:list",
-        entityId: sessionId,
-        payload: {
-          sessionId,
-          status: nextStatus,
-          assignedAgentId: assignedAgent ? assignedAgent.id : null,
-          serviceCategory: nodeData.specialization ? nodeData.specialization : undefined,
-          latestMessage: latestDto,
-        },
-      });
+      void publishConversationListChanged(sessionId);
 
       return latestDto;
     }

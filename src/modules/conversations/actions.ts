@@ -1,15 +1,16 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { hasPermission } from "@/lib/access";
+import { ForbiddenError, hasAnyPermission, hasPermission } from "@/lib/access";
+import { getSessionActorContext } from "./services/session-access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { conversationService } from "./services/conversation.service";
 import { tncService } from "./services/tnc.service";
 import { turnstileService } from "@/modules/captcha/services/turnstile.service";
 import {
   sendAgentMessageSchema,
+  sendCustomerMessageSchema,
   sessionFilterSchema,
   transferSessionSchema,
 } from "./schemas/conversation.schema";
@@ -125,8 +126,8 @@ export async function sendAgentMessageAction(input: {
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY);
-  if (!allowed) {
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canReply) {
     return {
       success: false,
       message: "Forbidden. You do not have permission to reply to conversations.",
@@ -150,6 +151,7 @@ export async function sendAgentMessageAction(input: {
       mediaUrl: parsed.data.mediaUrl,
       metadata: parsed.data.metadata,
       tempId: parsed.data.tempId,
+      ctx,
     });
     return { success: true, data: message };
   } catch (error) {
@@ -169,15 +171,18 @@ export async function markConversationReadAction(
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_READ);
-  if (!allowed) {
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canRead && !ctx.canReadAll) {
     return { success: false, message: "Forbidden." };
   }
 
   try {
-    await conversationService.markSessionRead(sessionId);
+    await conversationService.markSessionRead(sessionId, ctx);
     return { success: true };
-  } catch {
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      return { success: false, message: error.message };
+    }
     return { success: false, message: "Failed to mark conversation as read." };
   }
 }
@@ -190,8 +195,8 @@ export async function resolveConversationAction(
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const allowed = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_RESOLVE);
-  if (!allowed) {
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canResolve) {
     return {
       success: false,
       message: "Forbidden. You do not have permission to resolve conversations.",
@@ -201,7 +206,8 @@ export async function resolveConversationAction(
   try {
     const updated = await conversationService.resolveSession(
       sessionId,
-      session.username || "Agent"
+      session.username || "Agent",
+      ctx
     );
     if (!updated) {
       return { success: false, message: "Conversation session not found." };
@@ -323,13 +329,8 @@ export async function updateTncConfigAction(
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const [canManageTnc, canManageOfficeHours, canManageRoles] = await Promise.all([
-    hasPermission(session.userId, PERMISSIONS.TNC_MANAGE),
-    hasPermission(session.userId, PERMISSIONS.OFFICE_HOURS_MANAGE),
-    hasPermission(session.userId, PERMISSIONS.ROLES_MANAGE),
-  ]);
-
-  if (!canManageTnc && !canManageOfficeHours && !canManageRoles) {
+  const canManageTnc = await hasPermission(session.userId, PERMISSIONS.TNC_MANAGE);
+  if (!canManageTnc) {
     return {
       success: false,
       message: "Forbidden. You do not have permission to manage Terms & Conditions.",
@@ -368,22 +369,32 @@ export async function sendCustomerMessageAction(input: {
   metadata?: Record<string, unknown> | null;
   tempId?: string;
 }) {
-  if (!input.token || input.token.trim().length === 0) {
-    return { success: false, message: "Session token is required." };
+  // mediaUrl from the client is ignored; media is derived from verified attachments.
+  const parsed = sendCustomerMessageSchema.safeParse({
+    token: input?.token,
+    content: input?.content ?? "",
+    tempId: input?.tempId,
+    metadata: input?.metadata ?? null,
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message || "Pesan tidak valid.",
+    };
   }
 
-  const content = input.content ? input.content.trim() : "";
-  if (!content && !input.mediaUrl) {
+  const content = parsed.data.content.trim();
+  const attachments = parsed.data.metadata?.attachments ?? [];
+  if (!content && attachments.length === 0) {
     return { success: false, message: "Message content or media is required." };
   }
 
   try {
     const message = await conversationService.sendCustomerMessage({
-      token: input.token.trim(),
+      token: parsed.data.token,
       content,
-      mediaUrl: input.mediaUrl,
-      metadata: input.metadata,
-      tempId: input.tempId,
+      metadata: parsed.data.metadata ?? null,
+      tempId: parsed.data.tempId,
     });
     return { success: true, data: message };
   } catch (error) {
@@ -400,12 +411,8 @@ export async function transferConversationAction(
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const [canReply, canResolve] = await Promise.all([
-    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY),
-    hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_RESOLVE),
-  ]);
-
-  if (!canReply && !canResolve) {
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canReply && !ctx.canResolve) {
     return {
       success: false,
       message: "Forbidden. You do not have permission to transfer conversations.",
@@ -426,6 +433,7 @@ export async function transferConversationAction(
       reason: parsed.data.reason,
       actorId: session.userId,
       actorName: session.username,
+      ctx,
     });
 
     if (!updated) {
@@ -448,23 +456,25 @@ export async function transferConversationAction(
 }
 
 export async function listAgentsForTransferAction(): Promise<
-  ConversationActionResponse<{ id: number; name: string; username: string; email: string }[]>
+  ConversationActionResponse<
+    { id: number; name: string; username: string; specialization: string | null }[]
+  >
 > {
   const session = await getSession();
   if (!session) {
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
+  const allowed = await hasAnyPermission(session.userId, [
+    PERMISSIONS.CONVERSATIONS_REPLY,
+    PERMISSIONS.CONVERSATIONS_RESOLVE,
+  ]);
+  if (!allowed) {
+    return { success: false, message: "Forbidden." };
+  }
+
   try {
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        name: true,
-        username: true,
-        email: true,
-      },
-      orderBy: { name: "asc" },
-    });
+    const users = await conversationService.listTransferableAgents();
     return { success: true, data: users };
   } catch (error) {
     const err = error as Error;

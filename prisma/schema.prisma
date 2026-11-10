@@ -43,8 +43,29 @@ model ConversationRoom {
   updatedAt          DateTime              @updatedAt @map("updated_at")
 
   sessions           ConversationSession[]
+  mediaObjects       MediaObject[]
 
   @@map("conversation_rooms")
+}
+
+// -----------------------------------------------------------------------------
+// Media Objects (ownership metadata for private S3 uploads)
+// -----------------------------------------------------------------------------
+
+model MediaObject {
+  id           String            @id @default(cuid())
+  key          String            @unique @db.VarChar(512)
+  roomId       String?           @map("room_id") // null until an agent upload is sent into a room
+  room         ConversationRoom? @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  uploaderType String            @map("uploader_type") @db.VarChar(16) // CUSTOMER | AGENT
+  uploaderId   String            @map("uploader_id") @db.VarChar(64)
+  fileName     String            @map("file_name") @db.VarChar(255)
+  mimeType     String            @map("mime_type") @db.VarChar(128)
+  size         Int
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  @@index([roomId])
+  @@map("media_objects")
 }
 
 enum SessionStatus {
@@ -152,6 +173,8 @@ model User {
   specialization   String?               @map("specialization") @db.VarChar(50) // PRODUK | KULINER | ALL
   workingHours     Json?                 @map("working_hours")
   timezone         String                @default("Asia/Jakarta") @map("timezone") @db.VarChar(50)
+  isActive         Boolean               @default(true) @map("is_active") // false = disabled account, cannot sign in
+  tokenVersion     Int                   @default(0) @map("token_version") // bump to revoke all issued sessions
   userRoles        UserRole[]
   assignedSessions ConversationSession[]
   assignedTickets  Ticket[]              @relation("TicketAssignee")

@@ -12,6 +12,7 @@ export interface UserListItemDTO {
   phone: string | null;
   profilePicture: string | null;
   domain: string | null;
+  isActive: boolean;
   roles: string[];
   createdAt: Date;
 }
@@ -24,6 +25,7 @@ export interface UserDetailDTO {
   phone: string | null;
   profilePicture: string | null;
   domain: string | null;
+  isActive: boolean;
   roles: UserRoleInfo[];
   permissions: string[];
   createdAt: Date;

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Role, Permission } from "@prisma/client";
+import { ROLES } from "@/modules/rbac/constants";
 
 export interface CreateRoleRepoData {
   name: string;
@@ -198,7 +199,27 @@ export const rbacRepository = {
           })),
         });
       }
+
+      // Never allow the system to end up without a super_admin.
+      const superAdminCount = await tx.userRole.count({
+        where: { role: { name: ROLES.SUPER_ADMIN } },
+      });
+      if (superAdminCount < 1) {
+        throw new Error("At least one user must keep the super_admin role.");
+      }
     });
+  },
+
+  /**
+   * Resolve role names for a set of role IDs (unknown IDs are omitted).
+   */
+  async getRoleNamesByIds(roleIds: number[]): Promise<string[]> {
+    if (roleIds.length === 0) return [];
+    const roles = await prisma.role.findMany({
+      where: { id: { in: roleIds } },
+      select: { name: true },
+    });
+    return roles.map((r) => r.name);
   },
 };
 

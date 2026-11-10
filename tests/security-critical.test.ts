@@ -72,30 +72,19 @@ test("Media Preview Route: rejects path traversal attempts in key", async () => 
   const request = new Request("http://localhost:3000/api/conversations/media/preview?key=conversations/../../etc/passwd");
   const response = await GET(request);
   assert.equal(response.status, 400);
-  const text = await response.text();
-  assert.ok(text.includes("Invalid object key"));
 });
 
 test("Media Preview Route: rejects keys outside conversations/ prefix", async () => {
   const request = new Request("http://localhost:3000/api/conversations/media/preview?key=secrets/db_credentials.json");
   const response = await GET(request);
   assert.equal(response.status, 400);
-  const text = await response.text();
-  assert.ok(text.includes("Invalid object key"));
 });
 
-test("Media Preview Route: forces attachment disposition for SVGs", async () => {
+test("Media Preview Route: requires authentication before serving any object", async () => {
+  // SVG uploads are rejected at upload time; any stored key still needs an
+  // agent session or a matching customer room token.
   const request = new Request("http://localhost:3000/api/conversations/media/preview?key=conversations/files/test.svg&name=vector.svg");
   const response = await GET(request);
-  // Status will be 404 because file doesn't exist in mock storage, but check headers set before getObject
-  const disposition = response.headers.get("Content-Disposition");
-  // If getObject fails, it returns 404, but let's check security headers
-  const nosniff = response.headers.get("X-Content-Type-Options");
-  const csp = response.headers.get("Content-Security-Policy");
-  const frameOptions = response.headers.get("X-Frame-Options");
-  
-  // Note: On 404, headers from the preliminary setup might not be returned, but when successful or streaming they are.
-  // We can verify that an invalid request is rejected.
-  assert.ok(response.status === 404 || response.status === 200);
+  assert.equal(response.status, 401);
 });
 

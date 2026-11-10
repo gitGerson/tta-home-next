@@ -273,3 +273,33 @@ flowchart TD
 
     classDef done fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d;
 ```
+
+
+---
+
+## Addendum — Authorization Hardening (November 10, 2026)
+
+A follow-up review found object-level authorization gaps not covered by SEC-01..SEC-09. SEC-01 had fixed the SSRF only; the preview route itself was still unauthenticated. All items below are resolved and covered by `tests/permissions-hardening.test.ts`.
+
+| Finding ID | Severity | Category | Summary | Status |
+|---|---|---|---|---|
+| **SEC-10** | CRITICAL | Privilege Escalation | `users.manage` holders could grant themselves `super_admin` (`assignUserRolesAction`, `updateManagedUserAction.roleIds`) or remove the last super_admin. | RESOLVED: delegation guard in `rbacService` (no self-edit, only super_admin grants/revokes super_admin, no editing held roles, last-super_admin invariant inside the sync transaction). `seedRbacAction` restricted to super_admin. |
+| **SEC-11** | CRITICAL | Broken Access Control | `GET /api/conversations/media/preview` served any object without authentication. | RESOLVED: new `media_objects` table records owner room/uploader; route requires an agent session (read_all / tickets.read / assignee / uploader) or a matching customer room token (`?t=`). Responses are `Cache-Control: private`. |
+| **SEC-12** | HIGH | IDOR | Customer form submission trusted client `s3Key`, allowing other customers' evidence to be attached (and returned as signed URLs). Form answers were not validated. | RESOLVED: `customerFormService.submit` verifies each key belongs to the room, re-reads file metadata from MySQL, validates answers against the template (Zod), requires an active template and consent, rate-limits per room. |
+| **SEC-13** | HIGH | Broken Access Control | Agents could reply/resolve/transfer/mark-read sessions not assigned to them; replying auto-claimed queued sessions (bypassing round-robin). | RESOLVED: `assertSessionActor` — assignee or `conversations.read_all`; unassigned sessions only via read_all takeover (logged as a system message). Transfer target must be a configured agent. |
+| **SEC-14** | MEDIUM | Input Validation | Customer messages accepted arbitrary `metadata` (spoofable `type`, `senderName`, `ticketId`) and `mediaUrl`, unbounded length. | RESOLVED: `sendCustomerMessageSchema` allow-list; attachments verified against `media_objects`; per-room rate limit. Uploads verified by magic bytes; SVG/HTML rejected. |
+| **SEC-15** | MEDIUM | Broken Access Control | WebSocket: any logged-in agent could subscribe to any `session:*` and unknown scopes; agent JWT accepted via `?token=` query. | RESOLVED: per-scope permission map, assignee check for read-only agents, unknown scopes denied, agent JWT from httpOnly cookie only. |
+| **SEC-16** | LOW | Missing Authorization | `fetchDepartmentPicsAction`, `getWorkOrderDetailsAction`, `validateChatbotFlowAction`, `listAgentsForTransferAction` lacked permission checks; the latter exposed all user emails. `updateTncConfigAction` accepted unrelated permissions. | RESOLVED. |
+
+**Follow-up (November 10, 2026) — previously open items, now resolved:**
+
+| Finding ID | Severity | Summary | Resolution |
+|---|---|---|---|
+| **SEC-17** | MEDIUM | `conversations:list` events carried message previews/assignee to every agent with `conversations.read`. | Payload reduced to `{ sessionId }` via `publishConversationListChanged`; clients refetch through the permission-scoped list action. |
+| **SEC-18** | MEDIUM | After a transfer, the former assignee's socket kept receiving the session until reconnect. | Transfer publishes `conversation.session.access_changed`; the gateway (`server/realtime-relay.mjs`) re-authorizes every agent subscriber and drops those who lost access (`unsubscribed` + `access_revoked`). |
+| **SEC-19** | MEDIUM | `getClientIp` trusted the client-controlled left-most `X-Forwarded-For`, so rate limits were bypassable. | `server.mjs` stamps the TCP peer (`x-tta-peer-ip`, client values discarded); forwarded IP (`CLIENT_IP_HEADER`, default `x-real-ip`) is trusted only when the peer is in `TRUSTED_PROXY_IPS`. Rate-limit counter made atomic (`MULTI`: `SET NX EX` + `INCR`). |
+| **SEC-20** | HIGH | Session JWTs (7 days) could not be revoked; LDAP-rejected users could still log in with the cached local hash. | `users.is_active` + `users.token_version`; JWT carries `tv`, `getSession()` and WS upgrade verify it. Admin "Disable account" / "Sign out all devices" bump the version and close open sockets (code 4401). Local password fallback only when LDAP is unreachable or the account is local-only. Disabled agents are excluded from round-robin and transfers. |
+
+Deployment for SEC-19: Nginx must set `real_ip_header CF-Connecting-IP;` with `set_real_ip_from` for Cloudflare ranges and `proxy_set_header X-Real-IP $remote_addr;`, and `TRUSTED_PROXY_IPS` must list Nginx's address as seen by Node.
+
+**Deployment:** run `prisma migrate deploy`, then `pnpm tsx scripts/backfill-media-objects.ts` once per environment so pre-existing uploads remain viewable.

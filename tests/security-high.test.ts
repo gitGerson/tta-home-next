@@ -92,21 +92,44 @@ test("WebSocket Gateway: blocks anonymous socket from subscribing to agent scope
   assert.equal(canSubUser, false);
 });
 
-test("WebSocket Gateway: allows authenticated agent to subscribe to workspace scopes", async () => {
+test("WebSocket Gateway: agent workspace scopes require the matching permission", async () => {
   const agentWs = {
     user: { userId: 5, username: "agent_siti", role: "agent" },
     customerToken: null,
   };
+  const fullAccess = {
+    loadAccess: async () => ({
+      superAdmin: false,
+      permissions: new Set([
+        "conversations.read_all",
+        "tickets.read",
+        "forms.read",
+        "reports.read",
+      ]),
+    }),
+    findSession: async () => null,
+  };
+  const noAccess = {
+    loadAccess: async () => ({ superAdmin: false, permissions: new Set<string>() }),
+    findSession: async () => null,
+  };
 
-  assert.equal(await isAuthorizedForScope(agentWs, "conversations:list"), true);
-  assert.equal(await isAuthorizedForScope(agentWs, "tickets:list"), true);
-  assert.equal(await isAuthorizedForScope(agentWs, "forms:templates"), true);
-  assert.equal(await isAuthorizedForScope(agentWs, "dashboard:metrics"), true);
-  assert.equal(await isAuthorizedForScope(agentWs, "session:any_session_id"), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "conversations:list", null, fullAccess), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "tickets:list", null, fullAccess), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "forms:templates", null, fullAccess), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "dashboard:metrics", null, fullAccess), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "session:any_session_id", null, fullAccess), true);
+
+  // Logged in but without permissions: denied
+  assert.equal(await isAuthorizedForScope(agentWs, "conversations:list", null, noAccess), false);
+  assert.equal(await isAuthorizedForScope(agentWs, "session:any_session_id", null, noAccess), false);
+
+  // Unknown scopes are denied even with permissions
+  assert.equal(await isAuthorizedForScope(agentWs, "internal:secret", null, fullAccess), false);
 
   // User scope check: match userId
-  assert.equal(await isAuthorizedForScope(agentWs, "user:5"), true);
-  assert.equal(await isAuthorizedForScope(agentWs, "user:99"), false);
+  assert.equal(await isAuthorizedForScope(agentWs, "user:5", null, noAccess), true);
+  assert.equal(await isAuthorizedForScope(agentWs, "user:99", null, fullAccess), false);
 });
 
 test("WebSocket Gateway: denies customer socket subscription to session without valid token", async () => {

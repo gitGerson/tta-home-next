@@ -376,6 +376,16 @@ Use an environment variable validated during server startup; the optional `EXAMP
 - Derive trusted actor identity from the authenticated request, not arbitrary browser-provided identifiers.
 - Apply least privilege; check both collection queries and individual resources when access is restricted.
 - WebSocket authentication and subscription authorization must follow the same access policy as HTTP operations.
+- Sessions are revocable: the session JWT carries `tv` (token version) and `getSession()` / the WebSocket upgrade reject it when `users.is_active` is false or `users.token_version` changed. Disabling an account or "Sign out all devices" bumps the version and publishes `auth.session.revoked`, which closes the user's sockets (close code `4401`).
+- Shared list scopes (e.g. `conversations:list`) carry identifiers only; content travels on per-entity scopes that are authorized individually. Ownership changes (e.g. transfers) publish `conversation.session.access_changed` so the gateway re-authorizes existing subscribers.
+- Client IP for rate limiting (Cloudflare → Nginx → Node): `server.mjs` stamps the TCP peer as `x-tta-peer-ip` (client values discarded). The forwarded client IP header (`CLIENT_IP_HEADER`, default `x-real-ip`) is trusted only when that peer is in `TRUSTED_PROXY_IPS`. Nginx must restore the real IP from Cloudflare and overwrite the header:
+
+  ```nginx
+  # Cloudflare ranges: https://www.cloudflare.com/ips/
+  set_real_ip_from 173.245.48.0/20;   # ...repeat for every Cloudflare range
+  real_ip_header CF-Connecting-IP;
+  proxy_set_header X-Real-IP $remote_addr;   # overwrites any client-supplied value
+  ```
 
 ## 12. Database and Prisma
 

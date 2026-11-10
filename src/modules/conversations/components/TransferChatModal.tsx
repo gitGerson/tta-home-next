@@ -28,7 +28,7 @@ interface AgentOption {
   id: number;
   name: string;
   username: string;
-  email: string;
+  specialization: string | null;
 }
 
 export function TransferChatModal({

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { cache } from "react";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { env } from "@/lib/env";
@@ -25,6 +26,8 @@ export interface SessionPayload {
   userId: number;
   username: string;
   role?: string;
+  /** Token version at issue time; must equal users.token_version to stay valid. */
+  tv?: number;
 }
 
 /**
@@ -92,11 +95,34 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
       userId: payload.userId,
       username: payload.username,
       role: typeof payload.role === "string" ? payload.role : undefined,
+      tv: typeof payload.tv === "number" ? payload.tv : 0,
     };
   } catch {
     return null;
   }
 }
+
+/**
+ * Revocation check: the account must exist, be active, and the token version
+ * embedded in the JWT must match the current one. Tokens issued before
+ * versioning carry no `tv` and are treated as version 0.
+ */
+export function isSessionCurrent(
+  payload: SessionPayload,
+  account: { isActive: boolean; tokenVersion: number } | null
+): boolean {
+  if (!account || !account.isActive) return false;
+  return (payload.tv ?? 0) === account.tokenVersion;
+}
+
+// One DB lookup per request, however many actions/components call getSession().
+const loadAccountState = cache(async (userId: number) => {
+  const { prisma } = await import("@/lib/prisma");
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { isActive: true, tokenVersion: true },
+  });
+});
 
 export async function setSessionCookie(token: string): Promise<void> {
   const { cookies } = await import("next/headers");
@@ -122,7 +148,15 @@ export async function getSession(): Promise<SessionPayload | null> {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!token) return null;
-    return verifySessionToken(token);
+
+    const payload = await verifySessionToken(token);
+    if (!payload) return null;
+
+    const account = await loadAccountState(payload.userId);
+    if (!isSessionCurrent(payload, account)) {
+      return null;
+    }
+    return payload;
   } catch {
     return null;
   }

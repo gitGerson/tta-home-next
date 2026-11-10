@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { hasPermission, hasAnyPermission } from "@/lib/access";
-import { PERMISSIONS } from "./constants";
+import { hasPermission, hasAnyPermission, hasRole } from "@/lib/access";
+import { PERMISSIONS, ROLES } from "./constants";
 import { rbacService } from "./services/rbac.service";
 import {
   createRoleSchema,
@@ -123,7 +123,7 @@ export async function updateRoleAction(
   }
 
   try {
-    const role = await rbacService.updateRole(roleId, parsed.data);
+    const role = await rbacService.updateRole(session.userId, roleId, parsed.data);
     revalidatePath("/settings");
     return {
       success: true,
@@ -153,7 +153,7 @@ export async function deleteRoleAction(
   }
 
   try {
-    await rbacService.deleteRole(roleId);
+    await rbacService.deleteRole(session.userId, roleId);
     revalidatePath("/settings");
     return {
       success: true,
@@ -192,6 +192,7 @@ export async function assignUserRolesAction(
 
   try {
     const roles = await rbacService.assignUserRoles(
+      session.userId,
       parsed.data.userId,
       parsed.data.roleIds
     );
@@ -216,9 +217,9 @@ export async function seedRbacAction(): Promise<ActionResponse<{ permissionsCoun
     return { success: false, message: "Unauthorized. Please sign in." };
   }
 
-  const allowed = await hasPermission(session.userId, PERMISSIONS.ROLES_MANAGE);
+  const allowed = await hasRole(session.userId, ROLES.SUPER_ADMIN);
   if (!allowed) {
-    return { success: false, message: "Forbidden. Insufficient permissions to seed RBAC defaults." };
+    return { success: false, message: "Forbidden. Only a super_admin can seed RBAC defaults." };
   }
 
   try {

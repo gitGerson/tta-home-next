@@ -123,6 +123,17 @@ export const conversationRepository = {
   },
 
   /**
+   * Lightweight token check (no message history) for authorization paths.
+   */
+  async findRoomRefByToken(sessionToken: string) {
+    if (!sessionToken) return null;
+    return prisma.conversationRoom.findUnique({
+      where: { sessionToken },
+      select: { id: true, customerIdentityId: true },
+    });
+  },
+
+  /**
    * Update consent status for a customer.
    */
   async updateCustomerConsent(customerIdentityId: string) {

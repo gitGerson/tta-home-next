@@ -1,12 +1,42 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/access";
+import { PERMISSIONS } from "@/modules/rbac/constants";
 import { storageAdapter } from "@/infrastructure/storage/adapter";
 import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
-import { env } from "@/lib/env";
+import {
+  buildMediaPreviewPath,
+  classifyUpload,
+  mediaAccessService,
+} from "@/modules/conversations/services/media-access.service";
 import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
+type Uploader =
+  | { type: "AGENT"; id: string; roomId: null; folder: string }
+  | { type: "CUSTOMER"; id: string; roomId: string; folder: string };
+
+async function resolveUploader(request: Request, formToken: string | null): Promise<Uploader | null> {
+  const session = await getSession();
+  if (session) {
+    const canReply = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY);
+    if (!canReply) return null;
+    return { type: "AGENT", id: String(session.userId), roomId: null, folder: `agent_${session.userId}` };
+  }
+
+  const token = request.headers.get("x-session-token") || formToken;
+  if (!token) return null;
+  const room = await conversationRepository.findRoomRefByToken(token);
+  if (!room) return null;
+  return {
+    type: "CUSTOMER",
+    id: room.customerIdentityId,
+    roomId: room.id,
+    folder: `customer_${room.customerIdentityId}`,
+  };
+}
 
 export async function POST(request: Request) {
   try {
@@ -33,41 +63,31 @@ export async function POST(request: Request) {
         }
       );
     }
-    const session = await getSession();
-    const tokenHeader = request.headers.get("x-session-token");
-    let isAuthorized = Boolean(session);
-    let uploaderFolder = session?.userId ? `agent_${session.userId}` : "customer";
 
-    if (!isAuthorized && tokenHeader) {
-      const room = await conversationRepository.findRoomByToken(tokenHeader);
-      if (room) {
-        isAuthorized = true;
-        uploaderFolder = `customer_${room.customerIdentityId}`;
-      }
+    const contentLength = Number(request.headers.get("content-length") || 0);
+    if (contentLength > MAX_FILE_SIZE + 64 * 1024) {
+      return NextResponse.json(
+        { success: false, error: "File size exceeds the 10 MB limit." },
+        { status: 413 }
+      );
     }
 
     const formData = await request.formData();
-    if (!isAuthorized) {
-      const formToken = formData.get("token") as string | null;
-      if (formToken) {
-        const room = await conversationRepository.findRoomByToken(formToken);
-        if (room) {
-          isAuthorized = true;
-          uploaderFolder = `customer_${room.customerIdentityId}`;
-        }
-      }
-    }
+    const formToken = formData.get("token");
+    const uploader = await resolveUploader(
+      request,
+      typeof formToken === "string" ? formToken : null
+    );
 
-    if (!isAuthorized) {
+    if (!uploader) {
       return NextResponse.json(
         { success: false, error: "Unauthorized. Please sign in or provide a valid session token." },
         { status: 401 }
       );
     }
 
-    const file = formData.get("file") as File | null;
-
-    if (!file) {
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { success: false, error: "No file provided." },
         { status: 400 }
@@ -84,50 +104,56 @@ export async function POST(request: Request) {
       );
     }
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const classification = classifyUpload(buffer, file.name);
+    if (!classification) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Jenis file tidak didukung. Gunakan gambar (PNG/JPG/GIF/WEBP), PDF, atau dokumen Office.",
+        },
+        { status: 415 }
+      );
+    }
 
-    const isImage =
-      file.type.startsWith("image/") ||
-      /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(file.name);
-
-    const folder = isImage
-      ? `conversations/images/${uploaderFolder}`
-      : `conversations/files/${uploaderFolder}`;
-    const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const key = `${folder}/${Date.now()}_${randomUUID().slice(0, 8)}_${sanitizedName}`;
+    const folder = classification.isImage
+      ? `conversations/images/${uploader.folder}`
+      : `conversations/files/${uploader.folder}`;
+    const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "file";
+    const key = `${folder}/${Date.now()}_${randomUUID()}_${sanitizedName}`;
 
     await storageAdapter.upload({
       key,
       body: buffer,
-      contentType: file.type || "application/octet-stream",
+      contentType: classification.mimeType,
     });
 
-    let url: string;
-    if (env.NEXT_PUBLIC_CDN_URL && env.NEXT_PUBLIC_CDN_URL.trim().length > 0) {
-      url = `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/${key}`;
-    } else {
-      url = await storageAdapter.getSignedDownloadUrl(key, 604800); // 7 days
-    }
+    await mediaAccessService.registerUpload({
+      key,
+      roomId: uploader.roomId,
+      uploaderType: uploader.type,
+      uploaderId: uploader.id,
+      fileName: file.name.slice(0, 255),
+      mimeType: classification.mimeType,
+      size: file.size,
+    });
 
     return NextResponse.json({
       success: true,
       data: {
-        url,
+        url: buildMediaPreviewPath(key),
         key,
         fileName: file.name,
         fileSize: file.size,
-        mimeType: file.type || "application/octet-stream",
-        isImage,
+        mimeType: classification.mimeType,
+        isImage: classification.isImage,
       },
     });
   } catch (error: unknown) {
     console.error("[Conversation Upload Error]", error);
-    const message = error instanceof Error ? error.message : "Failed to upload file";
     return NextResponse.json(
-      { success: false, error: message },
+      { success: false, error: "Failed to upload file" },
       { status: 500 }
     );
   }
 }
-

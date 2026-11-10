@@ -2,9 +2,23 @@
 
 import { useState } from "react";
 import { Flex, Box, Text, TextField, Button, Checkbox, Badge, Callout } from "@radix-ui/themes";
-import { AlertCircle, Check, Loader2, Shield, User as UserIcon } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Loader2,
+  LogOut,
+  Power,
+  Shield,
+  User as UserIcon,
+  UserCheck,
+  UserX,
+} from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
-import { updateManagedUserAction } from "../actions";
+import {
+  revokeUserSessionsAction,
+  setUserActiveAction,
+  updateManagedUserAction,
+} from "../actions";
 import type { UserListItemDTO } from "../types";
 import type { RoleDTO } from "@/modules/rbac/types";
 
@@ -29,6 +43,13 @@ export function EditUserModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Account access (disable / sign out everywhere) with inline confirmation
+  const [pendingAccessAction, setPendingAccessAction] = useState<
+    "disable" | "enable" | "signout" | null
+  >(null);
+  const [isAccessBusy, setIsAccessBusy] = useState(false);
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
+
   // Sync state with props during render without triggering effect cascaded renders
   const [prevOpen, setPrevOpen] = useState(open);
   const [prevUser, setPrevUser] = useState(user);
@@ -44,8 +65,36 @@ export function EditUserModal({
         .map((r) => r.id);
       setSelectedRoleIds(matchingIds);
       setErrorMessage(null);
+      setPendingAccessAction(null);
+      setAccessNotice(null);
     }
   }
+
+  const handleConfirmAccessAction = async () => {
+    if (!user || !pendingAccessAction || isAccessBusy) return;
+    setIsAccessBusy(true);
+    setErrorMessage(null);
+    setAccessNotice(null);
+    try {
+      const res =
+        pendingAccessAction === "signout"
+          ? await revokeUserSessionsAction(user.id)
+          : await setUserActiveAction(user.id, pendingAccessAction === "enable");
+      if (!res.success) {
+        setErrorMessage(res.message || "Failed to update account access.");
+        return;
+      }
+      setAccessNotice(res.message || "Account access updated.");
+      if (pendingAccessAction !== "signout") {
+        onSuccess({ ...user, isActive: pendingAccessAction === "enable" });
+      }
+      setPendingAccessAction(null);
+    } catch {
+      setErrorMessage("An unexpected network error occurred.");
+    } finally {
+      setIsAccessBusy(false);
+    }
+  };
 
   const handleToggleRole = (roleId: number) => {
     setSelectedRoleIds((prev) =>
@@ -160,6 +209,11 @@ export function EditUserModal({
                   <Badge color={user.domain ? "blue" : "gray"} size="1">
                     {user.domain ? "LDAP Account" : "Local Account"}
                   </Badge>
+                  {!user.isActive && (
+                    <Badge color="red" size="1">
+                      Disabled
+                    </Badge>
+                  )}
                 </Flex>
                 <Text size="1" color="gray">
                   {user.email} &bull; @{user.username}
@@ -250,6 +304,107 @@ export function EditUserModal({
                 );
               })}
             </Flex>
+          </Flex>
+
+          {/* Account access */}
+          <Flex direction="column" gap="2">
+            <Flex align="center" gap="2">
+              <Power size={16} style={{ color: "var(--gray-11)" }} />
+              <Text size="2" weight="medium">
+                Account Access
+              </Text>
+            </Flex>
+            <Text size="1" color="gray">
+              {user.isActive
+                ? "Disabling blocks sign-in and immediately signs this user out of every device, including live chat."
+                : "This account is disabled and cannot sign in."}
+            </Text>
+
+            {accessNotice && (
+              <Callout.Root color="jade" size="1">
+                <Callout.Icon>
+                  <Check size={14} />
+                </Callout.Icon>
+                <Callout.Text size="1">{accessNotice}</Callout.Text>
+              </Callout.Root>
+            )}
+
+            {pendingAccessAction ? (
+              <Callout.Root color={pendingAccessAction === "enable" ? "jade" : "red"} size="1" role="alertdialog">
+                <Callout.Icon>
+                  <AlertCircle size={14} />
+                </Callout.Icon>
+                <Flex direction="column" gap="2">
+                  <Callout.Text size="1">
+                    {pendingAccessAction === "disable" &&
+                      `Disable @${user.username}? They will be signed out everywhere and cannot sign in until re-enabled.`}
+                    {pendingAccessAction === "enable" && `Re-enable @${user.username}? They will be able to sign in again.`}
+                    {pendingAccessAction === "signout" &&
+                      `Sign @${user.username} out of all devices? They can sign in again immediately.`}
+                  </Callout.Text>
+                  <Flex gap="2">
+                    <Button
+                      type="button"
+                      size="1"
+                      color={pendingAccessAction === "enable" ? "jade" : "red"}
+                      disabled={isAccessBusy}
+                      onClick={handleConfirmAccessAction}
+                    >
+                      {isAccessBusy ? <Loader2 size={12} className="animate-spin" /> : "Confirm"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="1"
+                      variant="soft"
+                      color="gray"
+                      disabled={isAccessBusy}
+                      onClick={() => setPendingAccessAction(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </Flex>
+                </Flex>
+              </Callout.Root>
+            ) : (
+              <Flex gap="2" wrap="wrap">
+                {user.isActive ? (
+                  <Button
+                    type="button"
+                    size="1"
+                    variant="soft"
+                    color="red"
+                    disabled={isSubmitting}
+                    onClick={() => setPendingAccessAction("disable")}
+                  >
+                    <UserX size={14} />
+                    Disable account
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="1"
+                    variant="soft"
+                    color="jade"
+                    disabled={isSubmitting}
+                    onClick={() => setPendingAccessAction("enable")}
+                  >
+                    <UserCheck size={14} />
+                    Enable account
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  disabled={isSubmitting || !user.isActive}
+                  onClick={() => setPendingAccessAction("signout")}
+                >
+                  <LogOut size={14} />
+                  Sign out all devices
+                </Button>
+              </Flex>
+            )}
           </Flex>
         </Flex>
       </form>
