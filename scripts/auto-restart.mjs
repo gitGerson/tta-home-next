@@ -1,3 +1,5 @@
+import "dotenv/config";
+import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
@@ -76,6 +78,9 @@ if (process.platform === "linux") {
       { target: "dev-tta-crm.sh", source: "dev_tta_crm.sh" },
       { target: "dev_crm.sh", source: "dev_tta_crm.sh" },
       { target: "auto_restart_crm.sh", source: "auto_restart_dev_crm.sh" },
+      { target: "stg-tta-crm.sh", source: "stg_tta_crm.sh" },
+      { target: "stg_crm.sh", source: "stg_tta_crm.sh" },
+      { target: "auto_restart_stg_crm.sh", source: "auto_restart_stg_tta_crm.sh" },
     ];
 
     for (const m of scriptMappings) {
@@ -102,9 +107,11 @@ if (process.platform === "linux") {
   }
 
   // 3. Ensure port is freed from lingering old processes
-  const port = process.env.PORT || process.env.WS_PORT || process.env.APP_PORT || 4376;
+  const defaultPort = targetEnv === "stg" || targetEnv === "staging" ? 4377 : 4376;
+  const port = process.env.PORT || process.env.WS_PORT || process.env.APP_PORT || defaultPort;
   try {
-    execSync(`fuser -k ${port}/tcp 2>/dev/null || true`);
+    console.log(`> Freeing port ${port}/tcp if in use...`);
+    execSync(`fuser -k ${port}/tcp 2>/dev/null || lsof -ti :${port} | xargs -r kill -9 2>/dev/null || true`);
   } catch {
     // Non-blocking fallback
   }
