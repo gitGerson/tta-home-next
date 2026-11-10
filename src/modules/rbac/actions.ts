@@ -211,6 +211,22 @@ export async function assignUserRolesAction(
   }
 }
 
+/**
+ * UI capabilities for the Roles tab. Only drives what is shown — every action
+ * still enforces its own permission check on the server.
+ */
+export async function getRbacCapabilitiesAction(): Promise<
+  ActionResponse<{ canSeedDefaults: boolean }>
+> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const isSuperAdmin = await hasRole(session.userId, ROLES.SUPER_ADMIN);
+  return { success: true, data: { canSeedDefaults: isSuperAdmin } };
+}
+
 export async function seedRbacAction(): Promise<ActionResponse<{ permissionsCount: number; rolesCount: number }>> {
   const session = await getSession();
   if (!session) {

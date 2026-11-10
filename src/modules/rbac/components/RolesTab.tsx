@@ -30,6 +30,7 @@ import {
   listPermissionsAction,
   deleteRoleAction,
   seedRbacAction,
+  getRbacCapabilitiesAction,
 } from "../actions";
 import { ROLES } from "../constants";
 import type { RoleDTO, PermissionDTO } from "../types";
@@ -43,6 +44,8 @@ export function RolesTab() {
   const [permissions, setPermissions] = useState<PermissionDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSeeding, setIsSeeding] = useState(false);
+  // Seeding is super_admin-only; hidden until the server confirms the capability
+  const [canSeedDefaults, setCanSeedDefaults] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Role Modal state (create / edit)
@@ -86,12 +89,14 @@ export function RolesTab() {
     let ignore = false;
     async function init() {
       try {
-        const [rolesRes, permsRes] = await Promise.all([
+        const [rolesRes, permsRes, capsRes] = await Promise.all([
           listRolesAction(),
           listPermissionsAction(),
+          getRbacCapabilitiesAction(),
         ]);
 
         if (ignore) return;
+        setCanSeedDefaults(Boolean(capsRes.success && capsRes.data?.canSeedDefaults));
         if (rolesRes.success && rolesRes.data) {
           setRoles(rolesRes.data);
         } else {
@@ -218,19 +223,21 @@ export function RolesTab() {
             <span>Refresh</span>
           </Button>
 
-          <Button
-            variant="soft"
-            color="amber"
-            onClick={handleSeedDefaults}
-            disabled={isSeeding || isLoading}
-          >
-            {isSeeding ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Sparkles size={14} />
-            )}
-            <span>Seed Defaults</span>
-          </Button>
+          {canSeedDefaults && (
+            <Button
+              variant="soft"
+              color="amber"
+              onClick={handleSeedDefaults}
+              disabled={isSeeding || isLoading}
+            >
+              {isSeeding ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Sparkles size={14} />
+              )}
+              <span>Seed Defaults</span>
+            </Button>
+          )}
 
           <Button color="jade" onClick={handleCreateRole}>
             <Plus size={14} />
@@ -261,12 +268,16 @@ export function RolesTab() {
             No roles found in database
           </Text>
           <Text size="2" color="gray" mt="1" mb="4">
-            Get started by seeding initial CRM roles and permissions or create a custom role.
+            {canSeedDefaults
+              ? "Get started by seeding initial CRM roles and permissions or create a custom role."
+              : "Create a custom role, or ask a super admin to seed the default CRM roles."}
           </Text>
-          <Button color="jade" onClick={handleSeedDefaults} disabled={isSeeding}>
-            <Sparkles size={14} />
-            <span>Seed Default CRM Roles</span>
-          </Button>
+          {canSeedDefaults && (
+            <Button color="jade" onClick={handleSeedDefaults} disabled={isSeeding}>
+              <Sparkles size={14} />
+              <span>Seed Default CRM Roles</span>
+            </Button>
+          )}
         </Box>
       ) : (
         /* Roles Grid */
