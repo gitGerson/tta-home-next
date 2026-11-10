@@ -1,11 +1,34 @@
 /**
+ * Checks whether a raw identifier or phone string is a Web Inbound visitor token (e.g. "web_...").
+ */
+export function isWebVisitorId(raw?: string | null): boolean {
+  if (!raw) return false;
+  return /^web_/i.test(raw.trim());
+}
+
+/**
  * Format raw phone number into human-readable WhatsApp international format.
  * e.g. 6285156106221 -> +62 851-5610-6221
+ * For Web Inbound visitor tokens (e.g. web_1b071d7e...), returns a concise "Web #1b071d7e" label
+ * instead of stripping hex letters into a bogus phone number or overflowing the UI.
  */
 export function formatPhoneNumber(raw?: string | null): string {
   if (!raw) return "Pelanggan";
-  const cleaned = raw.replace(/\D/g, "");
-  if (!cleaned) return raw;
+  const trimmed = raw.trim();
+  if (!trimmed) return "Pelanggan";
+
+  if (isWebVisitorId(trimmed)) {
+    const shortHash = trimmed.replace(/^web_/i, "").slice(0, 8);
+    return shortHash ? `Web #${shortHash}` : "Web Visitor";
+  }
+
+  // Only format as a phone number if the string consists of phone characters
+  if (!/^[+\d\s().-]+$/.test(trimmed)) {
+    return trimmed.length > 20 ? `${trimmed.slice(0, 18)}...` : trimmed;
+  }
+
+  const cleaned = trimmed.replace(/\D/g, "");
+  if (!cleaned) return trimmed;
 
   if (cleaned.startsWith("62")) {
     const prefix = "+62";
@@ -29,7 +52,52 @@ export function formatPhoneNumber(raw?: string | null): string {
     }
   }
 
-  return raw;
+  return trimmed;
+}
+
+/**
+ * Derives clean, 2-letter alphanumeric initials for a customer avatar.
+ * Strips brackets/punctuation so names like "Pengunjung (tongtji.com)" produce "PT" instead of "P(".
+ */
+export function getCustomerInitials(
+  name?: string | null,
+  phone?: string | null
+): string {
+  const isRealName =
+    name &&
+    name.trim().length > 0 &&
+    name.toLowerCase() !== "qontak test" &&
+    name.toLowerCase() !== "models::systemaccount";
+
+  if (isRealName) {
+    const cleanWords = name
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, ""))
+      .filter((w) => w.length > 0);
+
+    if (cleanWords.length >= 2) {
+      return `${cleanWords[0][0]}${cleanWords[1][0]}`.toUpperCase();
+    }
+    if (cleanWords.length === 1) {
+      const word = cleanWords[0].replace(/[^a-zA-Z0-9]/g, "");
+      if (word.length >= 2) return word.slice(0, 2).toUpperCase();
+      if (word.length === 1) return word.toUpperCase();
+    }
+  }
+
+  if (phone && isWebVisitorId(phone)) {
+    return "WB";
+  }
+
+  if (phone) {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length >= 2) {
+      return digits.slice(-2);
+    }
+  }
+
+  return "WA";
 }
 
 /**
@@ -100,4 +168,3 @@ export function formatDateDivider(isoString?: string | null): string {
     year: "numeric",
   });
 }
-

@@ -17,6 +17,7 @@ import {
   X,
   User,
   Phone,
+  Globe,
   Calendar,
   CheckCircle2,
   Clock,
@@ -32,7 +33,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { ConversationSessionDTO, SessionStatusType } from "../types";
-import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
+import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials, isWebVisitorId } from "../utils/format";
 import { getTicketsByCustomerIdAction } from "@/modules/tickets/actions";
 import type { TicketDTO } from "@/modules/tickets/types";
 import { TicketDetailModal } from "@/modules/tickets/components/TicketDetailModal";
@@ -122,6 +123,7 @@ export function CustomerContextDrawer({
   const displayName = getCustomerDisplayName(customer);
   const rawPhone = customer.phoneNumber || customer.accountUniqId;
   const formattedPhone = formatPhoneNumber(rawPhone);
+  const isWebInbound = customer.channelIntegrationId === "WEB_INBOUND" || isWebVisitorId(rawPhone);
   const isResolvedOrClosed =
     session.status === "RESOLVED" || session.status === "CLOSED";
 
@@ -220,7 +222,8 @@ export function CustomerContextDrawer({
                 >
                   <Flex align="center" gap="3" mb="3">
                     <Avatar
-                      fallback={getInitials(displayName)}
+                      fallback={getCustomerInitials(displayName, rawPhone)}
+                      style={{ flexShrink: 0 }}
                       size="3"
                       radius="full"
                       color="jade"
@@ -231,11 +234,23 @@ export function CustomerContextDrawer({
                         {displayName}
                       </Text>
                       <Flex align="center" gap="1">
-                        <Phone size={11} style={{ color: "var(--gray-9)" }} />
+                        {isWebInbound ? (
+                          <Globe size={11} style={{ color: "var(--gray-9)", flexShrink: 0 }} />
+                        ) : (
+                          <Phone size={11} style={{ color: "var(--gray-9)", flexShrink: 0 }} />
+                        )}
                         <Text
                           size="1"
                           color="gray"
-                          style={{ fontVariantNumeric: "tabular-nums" }}
+                          truncate
+                          title={rawPhone}
+                          style={{
+                            fontVariantNumeric: "tabular-nums",
+                            maxWidth: "135px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
                         >
                           {formattedPhone}
                         </Text>
@@ -249,13 +264,21 @@ export function CustomerContextDrawer({
                     {/* Phone / WA ID */}
                     <Flex justify="between" align="center">
                       <Text size="1" color="gray">
-                        WhatsApp No.
+                        {isWebInbound ? "Visitor ID" : "WhatsApp No."}
                       </Text>
                       <Flex align="center" gap="1">
                         <Text
                           size="1"
                           weight="medium"
-                          style={{ fontVariantNumeric: "tabular-nums" }}
+                          truncate
+                          title={rawPhone}
+                          style={{
+                            fontVariantNumeric: "tabular-nums",
+                            maxWidth: "135px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
                         >
                           {rawPhone}
                         </Text>

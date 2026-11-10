@@ -39,6 +39,7 @@ import { EscalateToHomeModal } from "@/modules/work-orders/components/EscalateTo
 import { getWorkOrderDetailsAction } from "@/modules/work-orders/actions";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketStatusType, TicketPriorityType } from "../types";
+import { getCustomerInitials, formatPhoneNumber } from "@/modules/conversations/utils/format";
 
 interface TicketDetailModalProps {
   open: boolean;
@@ -398,7 +399,8 @@ export function TicketDetailModal({
             <Flex align="center" gap="2">
               <Avatar
                 size="2"
-                fallback={currentTicket.customerName.slice(0, 2).toUpperCase()}
+                fallback={getCustomerInitials(currentTicket.customerName, currentTicket.customerPhone)}
+                className="shrink-0"
                 color="jade"
               />
               <Box>
@@ -408,7 +410,9 @@ export function TicketDetailModal({
                 {currentTicket.customerPhone && (
                   <Flex align="center" gap="1" className="text-xs text-neutral-500">
                     <Phone size={12} />
-                    <span>{currentTicket.customerPhone}</span>
+                    <span className="truncate max-w-[180px]" title={currentTicket.customerPhone}>
+                      {formatPhoneNumber(currentTicket.customerPhone)}
+                    </span>
                   </Flex>
                 )}
               </Box>

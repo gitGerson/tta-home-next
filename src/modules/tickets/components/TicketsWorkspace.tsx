@@ -48,6 +48,7 @@ import type {
   TicketMetricsDTO,
 } from "../types";
 import { realtimeClient } from "@/realtime/client";
+import { formatPhoneNumber } from "@/modules/conversations/utils/format";
 
 const STATUS_TABS: { label: string; value: TicketStatusType | "ALL" }[] = [
   { label: "All Tickets", value: "ALL" },
@@ -615,8 +616,8 @@ export function TicketsWorkspace() {
                         {t.customerName}
                       </span>
                       {t.customerPhone && (
-                        <span className="text-[11px] text-neutral-400">
-                          {t.customerPhone}
+                        <span className="text-[11px] text-neutral-400 truncate max-w-[160px]" title={t.customerPhone}>
+                          {formatPhoneNumber(t.customerPhone)}
                         </span>
                       )}
                     </Flex>

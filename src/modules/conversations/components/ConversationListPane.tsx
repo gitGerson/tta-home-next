@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
 import type { ConversationSessionDTO, MessageDTO } from "../types";
-import { getCustomerDisplayName, formatPhoneNumber } from "../utils/format";
+import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials } from "../utils/format";
 
 export type FilterTabKey = "ALL" | "QUEUED" | "ACTIVE" | "RESOLVED";
 
@@ -71,6 +71,9 @@ function formatShortTimestamp(isoString?: string | null): string {
 }
 
 function getInitials(name?: string | null, phone?: string | null): string {
+  return getCustomerInitials(name, phone);
+}
+function _unusedInitials(name?: string, phone?: string) {
   const isRealName =
     name &&
     name.trim().length > 0 &&

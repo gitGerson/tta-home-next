@@ -36,7 +36,7 @@ import type {
   MessageDTO,
   SessionStatusType,
 } from "../types";
-import { getCustomerDisplayName, formatPhoneNumber, isSameDay, formatDateDivider } from "../utils/format";
+import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials, isSameDay, formatDateDivider } from "../utils/format";
 
 interface ChatStreamPaneProps {
   selectedSession: ConversationSessionDTO | null;
@@ -60,6 +60,9 @@ function getStatusBadgeColor(
 }
 
 function getInitials(name?: string | null, phone?: string | null): string {
+  return getCustomerInitials(name, phone);
+}
+function _unusedInitials(name?: string, phone?: string) {
   if (name && name.trim()) {
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -381,7 +384,7 @@ export function ChatStreamPane({
         }}
       >
         <Flex justify="between" align="center" gap="2" style={{ width: "100%", height: "100%" }}>
-          <Flex align="center" gap={{ initial: "2", sm: "2.5" }} style={{ minWidth: 0, flex: 1 }}>
+          <Flex align="center" gap="3" style={{ minWidth: 0, flex: 1 }}>
             {onBackMobile && (
               <Flex
                 align="center"
@@ -420,20 +423,18 @@ export function ChatStreamPane({
               highContrast
               style={{
                 flexShrink: 0,
-                width: "34px",
-                height: "34px",
               }}
             />
 
-            <Flex direction="column" justify="center" gap="1px" style={{ minWidth: 0, flex: 1 }}>
+            <Flex direction="column" justify="center" style={{ minWidth: 0, flex: 1, gap: "2px" }}>
               {/* Row 1: Name and Badges */}
-              <Flex align="center" gap="1.5" style={{ minWidth: 0 }}>
+              <Flex align="center" gap="2" style={{ minWidth: 0 }}>
                 <Text
                   size="2"
                   weight="bold"
                   truncate
                   style={{
-                    maxWidth: "140px",
+                    maxWidth: "220px",
                     lineHeight: "18px",
                     color: "var(--gray-12)",
                   }}
@@ -477,7 +478,7 @@ export function ChatStreamPane({
               </Flex>
 
               {/* Row 2: Phone & Agent on a single line */}
-              <Flex align="center" gap="1.5" style={{ minWidth: 0, overflow: "hidden" }}>
+              <Flex align="center" gap="2" style={{ minWidth: 0, overflow: "hidden" }}>
                 {customerDisplay !== formattedPhone && (
                   <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
                     <Phone size={11} style={{ color: "var(--gray-9)", flexShrink: 0 }} />
@@ -488,6 +489,10 @@ export function ChatStreamPane({
                         fontVariantNumeric: "tabular-nums",
                         fontSize: "11px",
                         lineHeight: "15px",
+                        maxWidth: "160px",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
                       }}
                     >
                       {formattedPhone}
