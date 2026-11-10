@@ -6,9 +6,9 @@
  *  - messages.media_url and messages.metadata.attachments[*].url|key
  *  - ticket_attachments.s3_key
  *
- * Idempotent (unique key + skipDuplicates). Run once per environment after
- * `prisma migrate deploy`:
- *   pnpm tsx scripts/backfill-media-objects.ts
+ * Idempotent (unique key + skipDuplicates), so it is safe to run on every
+ * build. Runs automatically in `pnpm run build*` (with --soft); manual run:
+ *   pnpm run db:backfill
  */
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
@@ -161,14 +161,50 @@ async function backfillTicketAttachments(): Promise<number> {
   return created;
 }
 
+// Completion marker: after one successful run, builds skip the full scan.
+// New uploads register themselves, so re-running is only needed with --force.
+const MARKER_KEY = "backfill.media_objects.v1";
+
 async function main() {
+  const force = process.argv.includes("--force");
+  if (!force) {
+    const marker = await prisma.systemSetting.findUnique({ where: { key: MARKER_KEY } });
+    if (marker) {
+      console.log(`[backfill-media-objects] already completed at ${marker.value}; skipping (use --force to rerun).`);
+      return;
+    }
+  }
+
   const fromMessages = await backfillMessages();
   const fromTickets = await backfillTicketAttachments();
   console.log(`[backfill-media-objects] created ${fromMessages} rows from messages, ${fromTickets} from ticket attachments.`);
+
+  const completedAt = new Date().toISOString();
+  await prisma.systemSetting.upsert({
+    where: { key: MARKER_KEY },
+    update: { value: completedAt },
+    create: {
+      key: MARKER_KEY,
+      value: completedAt,
+      description: "One-off backfill of media_objects for pre-existing uploads",
+    },
+  });
 }
+
+// --soft: used by the build pipeline. A backfill problem only affects viewing
+// legacy attachments, so it must not abort a deploy; it is logged loudly instead.
+const soft = process.argv.includes("--soft");
 
 main()
   .catch((err) => {
+    if (soft) {
+      console.warn(
+        "[backfill-media-objects] WARNING: backfill failed (continuing because of --soft). " +
+          "Legacy attachments may return 404 until `pnpm run db:backfill` succeeds.",
+        err
+      );
+      return;
+    }
     console.error("[backfill-media-objects] failed:", err);
     process.exitCode = 1;
   })

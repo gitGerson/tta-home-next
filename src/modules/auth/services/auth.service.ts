@@ -26,9 +26,13 @@ export const authDeps = {
   authenticateLdapUser,
 };
 
-/** A user record that originates from the LDAP directory (not a local-only account). */
-function isDirectoryUser(user: Pick<User, "guid" | "domain">): boolean {
-  return Boolean(user.guid || user.domain);
+/**
+ * A user record synced from the LDAP directory (has the directory entryUUID).
+ * `domain` is NOT used: seeded local accounts (e.g. the default `admin`) also
+ * carry `domain: "default"` and must keep working while LDAP is reachable.
+ */
+function isDirectoryUser(user: Pick<User, "guid">): boolean {
+  return Boolean(user.guid);
 }
 
 export interface AuthenticatedUser {

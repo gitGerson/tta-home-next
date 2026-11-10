@@ -126,7 +126,8 @@ test("Login: LDAP unavailable -> local fallback works and returns token version"
 });
 
 test("Login: local-only account may use local password when LDAP rejects", async () => {
-  const user = await makeUser({});
+  // Seeded admin has domain "default" but no LDAP guid -> still local-only
+  const user = await makeUser({ domain: "default" });
   stub(authDeps, "authenticateLdapUser", async () => {
     throw new Error("Invalid username or password");
   });
