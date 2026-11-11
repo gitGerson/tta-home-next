@@ -7,6 +7,11 @@ const envSchema = z.object({
   APP_ENV: z.string().default("local"),
   APP_DEBUG: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  // Public customer-facing domain (web chat, /inbound). Empty = same as APP_URL.
+  CUSTOMER_APP_URL: z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    z.string().url().optional()
+  ),
   SESSION_SECRET: z.string().min(16).default("dev-session-secret-change-in-production"),
 
   // Database

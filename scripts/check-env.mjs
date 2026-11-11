@@ -36,6 +36,30 @@ if (!isSet("SESSION_SECRET") || env.SESSION_SECRET.length < 32 || insecureSecret
   errors.push("SESSION_SECRET must be >= 32 chars and not a placeholder (run `pnpm secret:generate`).");
 }
 
+// --- Customer domain (optional) ---------------------------------------------
+if (isSet("CUSTOMER_APP_URL")) {
+  let customerUrl = null;
+  try {
+    customerUrl = new URL(env.CUSTOMER_APP_URL.trim());
+  } catch {
+    errors.push("CUSTOMER_APP_URL is not a valid URL (e.g. https://chat.tongtji.com).");
+  }
+  if (customerUrl) {
+    if (customerUrl.protocol !== "https:") {
+      errors.push("CUSTOMER_APP_URL must use https:// in deployed environments.");
+    }
+    let appHost = null;
+    try {
+      appHost = new URL((env.APP_URL || "").trim()).hostname;
+    } catch {
+      // APP_URL validated by the app at runtime
+    }
+    if (appHost && appHost === customerUrl.hostname) {
+      warnings.push("CUSTOMER_APP_URL has the same host as APP_URL; the separate customer domain is disabled.");
+    }
+  }
+}
+
 // --- Database ---------------------------------------------------------------
 if (!isSet("DATABASE_URL") && !isSet("DB_HOST")) {
   errors.push("Database is not configured (DB_* or DATABASE_URL).");

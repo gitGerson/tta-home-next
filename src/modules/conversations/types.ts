@@ -43,6 +43,8 @@ export interface ConversationSessionDTO {
   id: string;
   roomId: string;
   sessionToken?: string;
+  /** Absolute customer web-chat link on the customer domain (agents' "Open Customer View"). */
+  customerChatUrl?: string;
   status: SessionStatusType;
   serviceCategory: string | null;
   assignedAgentId: number | null;

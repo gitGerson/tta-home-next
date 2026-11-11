@@ -24,7 +24,8 @@ export const metadata: Metadata = {
       { url: "/favicon/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
-  manifest: "/favicon/site.webmanifest",
+  // PWA manifest is declared only by the CRM layouts ((auth), (dashboard)),
+  // so customer-facing pages are never installable as the agent app.
 };
 
 export default function RootLayout({

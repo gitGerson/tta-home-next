@@ -1,9 +1,18 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { conversationService } from "@/modules/conversations/services/conversation.service";
 import { CustomerChatView } from "@/modules/conversations/components/CustomerChatView";
 import { headers } from "next/headers";
 import { checkRateLimit, getClientIp } from "@/infrastructure/redis/rate-limiter";
+
+// Customer-facing: no CRM branding, no agent PWA manifest, never indexed
+export const metadata: Metadata = {
+  title: "Tong Tji Customer Care",
+  description: "Layanan Customer Care resmi Tong Tji",
+  manifest: null,
+  robots: { index: false, follow: false },
+};
 
 interface CustomerChatPageProps {
   params: Promise<{ token: string }>;

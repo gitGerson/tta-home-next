@@ -1,9 +1,15 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider } from "@/components/layout/SidebarContext";
 import { Box, Flex } from "@radix-ui/themes";
+
+// Agent PWA (installable CRM app) — CRM surfaces only
+export const metadata: Metadata = {
+  manifest: "/favicon/site.webmanifest",
+};
 
 async function SessionGuard({ children }: { children: React.ReactNode }) {
   const session = await getSession();

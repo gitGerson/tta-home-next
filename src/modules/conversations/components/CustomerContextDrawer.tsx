@@ -465,7 +465,13 @@ export function CustomerContextDrawer({
                         variant="outline"
                         color="gray"
                         style={{ width: "100%", cursor: "pointer" }}
-                        onClick={() => window.open(`/c/${session.sessionToken}`, "_blank")}
+                        onClick={() =>
+                          window.open(
+                            session.customerChatUrl || `/c/${session.sessionToken}`,
+                            "_blank",
+                            "noopener,noreferrer"
+                          )
+                        }
                       >
                         <ExternalLink size={12} />
                         <span>Open Customer View</span>

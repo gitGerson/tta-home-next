@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
+import { buildCustomerChatUrl } from "@/lib/app-urls";
 import {
   buildWebhookCallbackUrls,
   checkAndRegisterQontakWebhook,
@@ -396,8 +397,8 @@ export const webhookService = {
       qontakRoomId: roomId,
     });
 
-    const appBaseUrl = (env.APP_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
-    const personalChatLink = `${appBaseUrl}/c/${room.sessionToken}`;
+    // Customers only ever see the customer domain (CUSTOMER_APP_URL, falls back to APP_URL)
+    const personalChatLink = buildCustomerChatUrl(room.sessionToken);
 
     // Opsi A: If customer already had an active session (e.g. started via web-chat) and chats on WhatsApp,
     // send a contextual reply pointing them back to their ongoing session.

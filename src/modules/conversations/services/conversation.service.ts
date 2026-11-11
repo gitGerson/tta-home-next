@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { buildCustomerChatUrl } from "@/lib/app-urls";
 import {
   publishConversationListChanged,
   publishRealtimeEvent,
@@ -145,6 +146,7 @@ export const conversationService = {
         id: s.id,
         roomId: s.roomId,
         sessionToken: s.room.sessionToken,
+        customerChatUrl: buildCustomerChatUrl(s.room.sessionToken),
         status: s.status as SessionStatusType,
         serviceCategory: s.serviceCategory,
         assignedAgentId: s.assignedAgentId,
@@ -171,6 +173,7 @@ export const conversationService = {
       id: raw.id,
       roomId: raw.roomId,
       sessionToken: raw.room.sessionToken,
+      customerChatUrl: buildCustomerChatUrl(raw.room.sessionToken),
       status: raw.status as SessionStatusType,
       serviceCategory: raw.serviceCategory,
       assignedAgentId: raw.assignedAgentId,

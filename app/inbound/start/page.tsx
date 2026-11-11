@@ -5,6 +5,8 @@ import { InboundStartCard } from "@/modules/conversations/components/InboundStar
 
 export const metadata: Metadata = {
   title: "Mulai Chat • Tong Tji Customer Care",
+  description: "Layanan Customer Care resmi Tong Tji",
+  manifest: null,
   robots: { index: false, follow: false },
 };
 

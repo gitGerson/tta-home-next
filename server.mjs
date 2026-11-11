@@ -36,6 +36,20 @@ const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 const REDIS_DB = parseInt(process.env.REDIS_DB || '0', 10);
 const REALTIME_REDIS_CHANNEL = 'ttacrm:realtime:events';
 
+// Separate customer domain (e.g. chat.tongtji.com); null when not configured
+// or identical to APP_URL. Mirrors getCustomerHost() in src/lib/app-urls.ts.
+function hostOf(url) {
+  try {
+    return url ? new URL(url.trim()).hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+const CUSTOMER_HOST = (() => {
+  const customer = hostOf(process.env.CUSTOMER_APP_URL);
+  return customer && customer !== hostOf(process.env.APP_URL) ? customer : null;
+})();
+
 // Map: scope -> Set of WebSockets
 const topicSubscriptions = new Map();
 
@@ -116,7 +130,12 @@ server.on('upgrade', async (request, socket, head) => {
       // Agent identity comes only from the httpOnly session cookie (never the URL,
       // which leaks into proxy logs). `?token=` is reserved for customer room tokens.
       const cookies = parseCookie(request.headers.cookie);
-      const agentJwt = cookies['auth_session'] || null;
+      // Sockets opened from the customer domain are customer-only: never
+      // attach an agent identity there, even if a cookie were present.
+      const requestHost = (request.headers['x-forwarded-host'] || request.headers.host || '')
+        .split(',')[0].trim().toLowerCase().split(':')[0];
+      const onCustomerHost = Boolean(CUSTOMER_HOST && requestHost === CUSTOMER_HOST);
+      const agentJwt = onCustomerHost ? null : cookies['auth_session'] || null;
 
       let user = null;
       if (agentJwt) {

@@ -1,3 +1,10 @@
+import type { Metadata } from "next";
+
+// Agent PWA (installable CRM app) — CRM surfaces only
+export const metadata: Metadata = {
+  manifest: "/favicon/site.webmanifest",
+};
+
 export default function AuthLayout({
   children,
 }: {
@@ -5,4 +12,3 @@ export default function AuthLayout({
 }) {
   return <div>{children}</div>;
 }
-
