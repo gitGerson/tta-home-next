@@ -84,6 +84,15 @@ function mapMessageDTO(raw: {
 }
 
 /** httpOnly cookie that remembers a returning web-chat visitor (30 days). */
+/** Customer acted before agreeing to the T&C for the current session. */
+export class CustomerConsentRequiredError extends Error {
+  readonly code = "CONSENT_REQUIRED";
+  constructor() {
+    super("Silakan setujui Syarat & Ketentuan terlebih dahulu.");
+    this.name = "CustomerConsentRequiredError";
+  }
+}
+
 export const INBOUND_VISITOR_COOKIE = "tta_inbound_token";
 export const INBOUND_VISITOR_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
@@ -846,43 +855,23 @@ export const conversationService = {
     };
   },
 
-  async acceptCustomerConsent(sessionToken: string) {
-    const room = await conversationRepository.findRoomByToken(sessionToken);
-    if (!room) throw new Error("Conversation room not found");
-
-    // Ensure an active session exists when the customer accepts T&C for a new session
-    const { session: ensured, created: isNewSession } =
-      await conversationRepository.getOrCreateActiveSession(room.id);
-    let activeSession: { id: string } | null = ensured;
-    const newMessages: MessageDTO[] = [];
-
-    if (isNewSession) {
-      const created = ensured;
-      const sysMsg = await conversationRepository.createMessage({
-        sessionId: created.id,
-        senderType: "SYSTEM",
-        content: "Customer initiated a new conversation session via Web Chat.",
-      });
-      newMessages.push(mapMessageDTO(sysMsg));
-
-      const botMsg = await chatbotRuntimeService.startSessionChatbot(
-        created.id,
-        room.customerIdentity.channelIntegrationId
-      );
-      if (botMsg) {
-        newMessages.push(botMsg);
-      }
-
-      activeSession = await conversationRepository.getActiveSession(room.id);
-    }
-
-    await conversationRepository.updateCustomerConsent(room.customerIdentityId);
-
-    return {
-      success: true,
-      sessionId: activeSession?.id,
-      newMessages,
-    };
+  /**
+   * Whether the room's customer agreed to the T&C for the current session.
+   * Returns null when the token matches no room.
+   */
+  async hasCustomerSessionConsent(sessionToken: string): Promise<boolean | null> {
+    const [room, tncConfig] = await Promise.all([
+      conversationRepository.findRoomConsentRefByToken(sessionToken),
+      tncService.getTncConfig(),
+    ]);
+    if (!room) return null;
+    const latest = room.sessions[0] ?? null;
+    return evaluateSessionConsent({
+      tncIsActive: tncConfig.isActive,
+      hasAcceptedConsent: room.customerIdentity.hasAcceptedConsent,
+      consentAcceptedAt: room.customerIdentity.consentAcceptedAt,
+      latestSession: latest ? { status: latest.status, createdAt: latest.createdAt } : null,
+    });
   },
 
   async startNewCustomerSession(sessionToken: string) {
@@ -932,6 +921,8 @@ export const conversationService = {
       selectedButtonId?: string;
     } | null;
     tempId?: string;
+    /** Customer's first tap/send of the session, shown next to the T&C notice. */
+    acceptConsent?: boolean;
   }) {
     const room = await conversationRepository.findRoomByToken(params.token);
     if (!room) throw new Error("Conversation room not found");
@@ -978,6 +969,21 @@ export const conversationService = {
       // Locked check-and-create: two quick messages can't open two sessions
       const { session: activeOrNew } = await conversationRepository.getOrCreateActiveSession(room.id);
       session = activeOrNew;
+    }
+
+    // T&C consent for this session: the first tap/send next to the notice records it.
+    // (A freshly created session resets consent, and an older consentAcceptedAt
+    // never satisfies a newer session, so stale room data cannot grant consent.)
+    const tncConfig = await tncService.getTncConfig();
+    const hasConsent = evaluateSessionConsent({
+      tncIsActive: tncConfig.isActive,
+      hasAcceptedConsent: room.customerIdentity.hasAcceptedConsent,
+      consentAcceptedAt: room.customerIdentity.consentAcceptedAt,
+      latestSession: { status: session.status, createdAt: session.createdAt },
+    });
+    if (!hasConsent) {
+      if (!params.acceptConsent) throw new CustomerConsentRequiredError();
+      await conversationRepository.updateCustomerConsent(room.customerIdentityId);
     }
 
     const created = await conversationRepository.createMessage({

@@ -244,12 +244,15 @@ test("Customer message schema: strips spoofed system metadata", () => {
   assert.deepEqual(parsed.metadata, { handleId: "btn-1" });
 });
 
-test("Customer message schema: rejects oversized content and short tokens", () => {
+test("Customer message schema: rejects oversized content and empty/oversized tokens", () => {
   assert.equal(
     sendCustomerMessageSchema.safeParse({ token: "x".repeat(32), content: "a".repeat(4001) }).success,
     false
   );
-  assert.equal(sendCustomerMessageSchema.safeParse({ token: "short", content: "hi" }).success, false);
+  assert.equal(sendCustomerMessageSchema.safeParse({ token: "  ", content: "hi" }).success, false);
+  assert.equal(sendCustomerMessageSchema.safeParse({ token: "x".repeat(129), content: "hi" }).success, false);
+  // Legacy rooms may have short tokens; the DB lookup is the real check
+  assert.equal(sendCustomerMessageSchema.safeParse({ token: "abcdef1234", content: "hi" }).success, true);
 });
 
 const fields: FormFieldDefinition[] = [

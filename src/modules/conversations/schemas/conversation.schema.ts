@@ -49,7 +49,7 @@ export const attachmentRefSchema = z
  * customer.
  */
 export const sendCustomerMessageSchema = z.object({
-  token: z.string().trim().min(16).max(128),
+  token: z.string().trim().min(1).max(128),
   content: z.string().max(4000, "Pesan maksimal 4000 karakter.").default(""),
   tempId: z.string().max(64).optional(),
   metadata: z
@@ -80,7 +80,7 @@ export const assignAgentSchema = z.object({
 });
 
 export const customerAccessSchema = z.object({
-  token: z.string().min(16, "Invalid session token format"),
+  token: z.string().trim().min(1, "Invalid session token format").max(128),
 });
 
 export const transferSessionSchema = z.object({

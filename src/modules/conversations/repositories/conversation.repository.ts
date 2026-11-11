@@ -133,6 +133,24 @@ export const conversationRepository = {
     });
   },
 
+  /** Minimal room data needed to evaluate the current session's T&C consent. */
+  async findRoomConsentRefByToken(sessionToken: string) {
+    if (!sessionToken) return null;
+    return prisma.conversationRoom.findUnique({
+      where: { sessionToken },
+      select: {
+        id: true,
+        customerIdentityId: true,
+        customerIdentity: { select: { hasAcceptedConsent: true, consentAcceptedAt: true } },
+        sessions: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { status: true, createdAt: true },
+        },
+      },
+    });
+  },
+
   /**
    * Update consent status for a customer.
    */

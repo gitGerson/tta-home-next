@@ -13,8 +13,11 @@ declare global {
           callback?: (token: string) => void;
           "error-callback"?: (errorCode?: string) => void;
           "expired-callback"?: () => void;
+          "before-interactive-callback"?: () => void;
+          "after-interactive-callback"?: () => void;
           theme?: "light" | "dark" | "auto";
           size?: "normal" | "compact" | "flexible";
+          appearance?: "always" | "execute" | "interaction-only";
           action?: string;
           retry?: "auto" | "never";
           "response-field"?: boolean;
@@ -32,6 +35,12 @@ interface TurnstileWidgetProps {
   onSuccess: (token: string) => void;
   onError?: () => void;
   onExpire?: () => void;
+  /**
+   * "always" (default): visible widget in a framed box.
+   * "interaction-only": invisible unless Cloudflare needs the visitor to click;
+   * no frame or loading text, so a passed check leaves nothing on screen.
+   */
+  appearance?: "always" | "interaction-only";
 }
 
 export function TurnstileWidget({
@@ -39,6 +48,7 @@ export function TurnstileWidget({
   onSuccess,
   onError,
   onExpire,
+  appearance = "always",
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -47,6 +57,7 @@ export function TurnstileWidget({
   const onExpireRef = useRef(onExpire);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const [isInteractive, setIsInteractive] = useState(false);
 
   useEffect(() => {
     onSuccessRef.current = onSuccess;
@@ -65,6 +76,7 @@ export function TurnstileWidget({
           sitekey: siteKey,
           theme: "light",
           size: "flexible",
+          appearance,
           action: "customer_consent",
           retry: "auto",
           "response-field": false,
@@ -85,6 +97,12 @@ export function TurnstileWidget({
             if (!ignore) {
               onExpireRef.current?.();
             }
+          },
+          "before-interactive-callback": () => {
+            if (!ignore) setIsInteractive(true);
+          },
+          "after-interactive-callback": () => {
+            if (!ignore) setIsInteractive(false);
           },
         });
         widgetIdRef.current = id;
@@ -137,7 +155,7 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, appearance]);
 
   const handleRetry = () => {
     setHasError(false);
@@ -149,6 +167,29 @@ export function TurnstileWidget({
       }
     }
   };
+
+  if (appearance === "interaction-only") {
+    return (
+      <div className={`w-full ${hasError || isInteractive ? "pb-2" : ""}`}>
+        {hasError && (
+          <div className="flex items-center gap-2 text-[11px] text-amber-700">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Verifikasi keamanan gagal.</span>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Coba Lagi</span>
+            </button>
+          </div>
+        )}
+        {/* Cloudflare renders a visible challenge here only when interaction is required */}
+        <div ref={containerRef} className="w-full flex justify-center empty:hidden" />
+      </div>
+    );
+  }
 
   return (
     <div className="w-full flex flex-col items-center justify-center min-h-[66px] bg-slate-50/50 rounded-xl p-2 border border-slate-200/80">

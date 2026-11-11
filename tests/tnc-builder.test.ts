@@ -16,7 +16,7 @@ describe("T&C Builder & Per-Session Live Chat Consent", () => {
         title: "Syarat & Kebijakan Privasi",
         subtitle: "Mohon setujui sebelum memulai chat.",
         contentHtml: "<h2>1. Privasi Data</h2><p>Data Anda aman bersama kami.</p>",
-        acceptButtonLabel: "Setujui & Lanjutkan",
+        consentNoticeText: "Dengan memilih opsi atau mengirim pesan, Anda menyetujui",
       });
       assert.equal(parsed.isActive, true);
       assert.equal(parsed.title, "Syarat & Kebijakan Privasi");
@@ -29,7 +29,7 @@ describe("T&C Builder & Per-Session Live Chat Consent", () => {
           title: "AB",
           subtitle: "",
           contentHtml: "<p>x</p>",
-          acceptButtonLabel: "OK",
+          consentNoticeText: "OK",
         });
       });
     });

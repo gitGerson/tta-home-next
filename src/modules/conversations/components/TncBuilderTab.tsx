@@ -65,8 +65,8 @@ export function TncBuilderTab() {
   const [markdownSource, setMarkdownSource] = useState(() =>
     htmlToMarkdown(DEFAULT_TNC_CONFIG.contentHtml)
   );
-  const [acceptButtonLabel, setAcceptButtonLabel] = useState(
-    DEFAULT_TNC_CONFIG.acceptButtonLabel
+  const [consentNoticeText, setConsentNoticeText] = useState(
+    DEFAULT_TNC_CONFIG.consentNoticeText
   );
   const [version, setVersion] = useState(DEFAULT_TNC_CONFIG.version);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -74,10 +74,9 @@ export function TncBuilderTab() {
   // Editor mode ("visual" | "markdown")
   const [editorMode, setEditorMode] = useState<"visual" | "markdown">("visual");
 
-  // Preview simulation state ("gate" | "chat" | "header-preview")
-  const [previewState, setPreviewState] = useState<"gate" | "chat" | "header-preview">(
-    "gate"
-  );
+  // Preview simulation: consent still pending vs. given for this session
+  const [previewState, setPreviewState] = useState<"pending" | "accepted">("pending");
+  const [showDocPreview, setShowDocPreview] = useState(false);
 
   // Feedback banner
   const [feedback, setFeedback] = useState<{
@@ -132,7 +131,7 @@ export function TncBuilderTab() {
           setSubtitle(cfg.subtitle);
           setContentHtml(cfg.contentHtml);
           setMarkdownSource(htmlToMarkdown(cfg.contentHtml));
-          setAcceptButtonLabel(cfg.acceptButtonLabel);
+          setConsentNoticeText(cfg.consentNoticeText);
           setVersion(cfg.version);
           setUpdatedAt(cfg.updatedAt);
           if (editor) {
@@ -191,9 +190,9 @@ export function TncBuilderTab() {
     setSubtitle(DEFAULT_TNC_CONFIG.subtitle);
     setContentHtml(DEFAULT_TNC_CONFIG.contentHtml);
     setMarkdownSource(htmlToMarkdown(DEFAULT_TNC_CONFIG.contentHtml));
-    setAcceptButtonLabel(DEFAULT_TNC_CONFIG.acceptButtonLabel);
+    setConsentNoticeText(DEFAULT_TNC_CONFIG.consentNoticeText);
     editor?.commands.setContent(DEFAULT_TNC_CONFIG.contentHtml);
-    setPreviewState("gate");
+    setPreviewState("pending");
     setFeedback({
       type: "success",
       message: "Draft dikembalikan ke template standar Tong Tji. Klik Simpan untuk menerapkan.",
@@ -209,7 +208,7 @@ export function TncBuilderTab() {
         title,
         subtitle,
         contentHtml,
-        acceptButtonLabel,
+        consentNoticeText,
       });
 
       if (res.success && res.data) {
@@ -235,7 +234,7 @@ export function TncBuilderTab() {
     title,
     subtitle,
     contentHtml,
-    acceptButtonLabel,
+    consentNoticeText,
     version,
     updatedAt,
   };
@@ -329,7 +328,7 @@ export function TncBuilderTab() {
                     Wajibkan Persetujuan T&amp;C Setiap Sesi Baru Dimulai
                   </Text>
                   <Text as="div" size="1" color="gray">
-                    Pelanggan harus menyetujui S&amp;K saat membuka sesi percakapan baru di Web Chat.
+                    Pelanggan menyetujui S&amp;K saat memilih opsi pertama atau mengirim pesan pertama di setiap sesi baru.
                   </Text>
                 </Box>
                 <Switch
@@ -339,7 +338,7 @@ export function TncBuilderTab() {
                 />
               </Flex>
 
-              {/* Title & Button Label */}
+              {/* Title & Consent Sentence */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Box>
                   <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
@@ -354,13 +353,16 @@ export function TncBuilderTab() {
 
                 <Box>
                   <Text as="label" size="2" weight="medium" mb="1" style={{ display: "block" }}>
-                    Teks Tombol Persetujuan
+                    Kalimat Persetujuan di Chat
                   </Text>
                   <TextField.Root
-                    value={acceptButtonLabel}
-                    onChange={(e) => setAcceptButtonLabel(e.target.value)}
-                    placeholder="Setujui & Lanjutkan"
+                    value={consentNoticeText}
+                    onChange={(e) => setConsentNoticeText(e.target.value)}
+                    placeholder="Dengan memilih opsi atau mengirim pesan, Anda menyetujui"
                   />
+                  <Text as="div" size="1" color="gray" mt="1">
+                    Diikuti tautan judul S&amp;K di bawah tombol pilihan pertama.
+                  </Text>
                 </Box>
               </div>
 
@@ -593,25 +595,25 @@ export function TncBuilderTab() {
                 <div className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-100 p-0.5 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setPreviewState("gate")}
+                    onClick={() => setPreviewState("pending")}
                     className={`px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
-                      previewState === "gate"
+                      previewState === "pending"
                         ? "bg-white text-emerald-800 shadow-2xs"
                         : "text-gray-600 hover:text-gray-900"
                     }`}
                   >
-                    Awal Sesi (Gate)
+                    Awal Sesi
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewState("chat")}
+                    onClick={() => setPreviewState("accepted")}
                     className={`px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
-                      previewState !== "gate"
+                      previewState === "accepted"
                         ? "bg-white text-emerald-800 shadow-2xs"
                         : "text-gray-600 hover:text-gray-900"
                     }`}
                   >
-                    Saat Chat Aktif
+                    Setelah Disetujui
                   </button>
                 </div>
               </Flex>
@@ -638,7 +640,7 @@ export function TncBuilderTab() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setPreviewState("header-preview")}
+                      onClick={() => setShowDocPreview(true)}
                       className="inline-flex items-center gap-1 text-[10px] font-medium bg-white/15 hover:bg-white/25 border border-white/25 px-2 py-0.5 rounded-full text-white transition-colors cursor-pointer"
                       title="Klik untuk simulasi buka S&K dari header"
                     >
@@ -650,20 +652,11 @@ export function TncBuilderTab() {
 
                 {/* Simulated Chat Stream Wrapper */}
                 <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
-                  {/* Live Customer T&C Modal Overlay */}
-                  {previewState === "gate" && (
+                  {showDocPreview && (
                     <CustomerTncModal
                       config={livePreviewConfig}
-                      mode="consent"
-                      onAccept={() => setPreviewState("chat")}
-                    />
-                  )}
-
-                  {previewState === "header-preview" && (
-                    <CustomerTncModal
-                      config={livePreviewConfig}
-                      mode="preview"
-                      onClose={() => setPreviewState("chat")}
+                      accepted={previewState === "accepted"}
+                      onClose={() => setShowDocPreview(false)}
                     />
                   )}
 
@@ -697,21 +690,27 @@ export function TncBuilderTab() {
                             <span>→</span>
                           </div>
                         </div>
+                        {previewState === "pending" && isActive && (
+                          <p className="pt-1 text-[10px] leading-snug text-gray-500">
+                            {consentNoticeText.trim() || DEFAULT_TNC_CONFIG.consentNoticeText}{" "}
+                            <button
+                              type="button"
+                              onClick={() => setShowDocPreview(true)}
+                              className="font-semibold text-[#15803d] underline cursor-pointer"
+                            >
+                              {title.trim() || DEFAULT_TNC_CONFIG.title}
+                            </button>
+                            .
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    {previewState === "chat" && (
-                      <div className="mt-auto p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-[11px] text-emerald-800 space-y-1.5">
+                    {previewState === "accepted" && (
+                      <div className="mt-auto p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-[11px] text-emerald-800">
                         <p className="font-medium">
                           ✓ Pelanggan telah menyetujui T&amp;C untuk sesi ini.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewState("gate")}
-                          className="text-[11px] font-semibold text-[#15803d] underline cursor-pointer"
-                        >
-                          Simulasikan Sesi Baru Dimulai (Tampilkan T&amp;C Gate)
-                        </button>
                       </div>
                     )}
                   </div>

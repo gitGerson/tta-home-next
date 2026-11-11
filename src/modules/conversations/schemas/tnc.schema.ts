@@ -16,11 +16,11 @@ export const updateTncConfigSchema = z.object({
     .string()
     .trim()
     .min(10, "Isi dokumen T&C tidak boleh kosong."),
-  acceptButtonLabel: z
+  consentNoticeText: z
     .string()
     .trim()
-    .min(2, "Label tombol persetujuan minimal 2 karakter.")
-    .max(60, "Label tombol persetujuan maksimal 60 karakter."),
+    .min(5, "Kalimat persetujuan minimal 5 karakter.")
+    .max(200, "Kalimat persetujuan maksimal 200 karakter."),
 });
 
 export type UpdateTncConfigInput = z.infer<typeof updateTncConfigSchema>;

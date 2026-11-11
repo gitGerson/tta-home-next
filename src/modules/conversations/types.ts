@@ -92,7 +92,8 @@ export interface TncConfigDTO {
   title: string;
   subtitle: string;
   contentHtml: string;
-  acceptButtonLabel: string;
+  /** Sentence shown in the chat before the T&C link, e.g. "Dengan memilih opsi ..., Anda menyetujui" */
+  consentNoticeText: string;
   version: number;
   updatedAt: string | null;
 }

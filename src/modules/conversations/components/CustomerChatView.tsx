@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import { realtimeClient } from "@/realtime/client";
 import {
-  acceptCustomerConsentAction,
   sendCustomerMessageAction,
   startNewCustomerSessionAction,
 } from "../actions";
@@ -15,6 +14,9 @@ import type {
   TncConfigDTO,
 } from "../types";
 import { CustomerTncModal } from "./CustomerTncModal";
+import { DEFAULT_TNC_CONFIG } from "../services/tnc.service";
+import { TurnstileWidget } from "@/modules/captcha/components/TurnstileWidget";
+import { getTurnstileConfigAction } from "@/modules/captcha/actions";
 import { getMaskedMediaUrl } from "../utils/media";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { isSameDay, formatDateDivider } from "../utils/format";
@@ -131,16 +133,17 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   const [customer, setCustomer] = useState(initialData.customer);
   const [messages, setMessages] = useState<MessageDTO[]>(initialData.messages);
   const [sessionId, setSessionId] = useState<string | undefined>(initialData.session?.id);
-  const [hasConsented, setHasConsented] = useState(
-    initialData.session?.status === "RESOLVED" || initialData.session?.status === "CLOSED"
-      ? true
-      : initialData.customer.hasAcceptedConsent
-  );
+  const tncActive = initialData.tncConfig?.isActive !== false;
+  const [hasConsented, setHasConsented] = useState(initialData.customer.hasAcceptedConsent);
   const [isSessionEnded, setIsSessionEnded] = useState(
     initialData.session?.status === "RESOLVED" || initialData.session?.status === "CLOSED"
   );
-  const [isConsenting, setIsConsenting] = useState(false);
   const [showTncPreview, setShowTncPreview] = useState(false);
+  // Turnstile token sent with the consenting tap/send (single-use; key remounts the widget)
+  const [turnstileConfig, setTurnstileConfig] = useState<{ enabled: boolean; siteKey: string } | null>(null);
+  const turnstileTokenRef = useRef<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -247,57 +250,62 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     };
   }, [sessionId, token, scrollToBottom]);
 
-  const handleAcceptConsent = async (turnstileToken?: string) => {
-    setIsConsenting(true);
-    try {
-      const res = await acceptCustomerConsentAction(token, turnstileToken);
-      if (res.success) {
-        setHasConsented(true);
-        setIsSessionEnded(false);
-        setCustomer((prev) => ({ ...prev, hasAcceptedConsent: true }));
-        if (res.sessionId && res.sessionId !== sessionId) {
-          setSessionId(res.sessionId);
-        }
-        if (Array.isArray(res.newMessages) && res.newMessages.length > 0) {
-          setMessages((prev) => {
-            const existingIds = new Set(prev.map((m) => m.id));
-            const added = res.newMessages!.filter((m) => !existingIds.has(m.id));
-            return added.length > 0 ? [...prev, ...added] : prev;
-          });
-          setTimeout(() => scrollToBottom(true), 60);
-        }
+  // Consent is pending until the first tap/send of the session (shown next to the T&C notice)
+  const consentPending = tncActive && !hasConsented && !isSessionEnded;
+  const isCaptchaRequired = Boolean(turnstileConfig?.enabled && turnstileConfig.siteKey);
+
+  useEffect(() => {
+    if (!consentPending || turnstileConfig) return;
+    let ignore = false;
+    getTurnstileConfigAction()
+      .then((cfg) => {
+        if (!ignore) setTurnstileConfig(cfg);
+      })
+      .catch(() => {
+        if (!ignore) setTurnstileConfig({ enabled: false, siteKey: "" });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [consentPending, turnstileConfig]);
+
+  const applyStartedSession = useCallback(
+    (data?: { sessionId?: string; messages?: MessageDTO[] }) => {
+      // A new session always needs fresh consent (when T&C is active)
+      setHasConsented(!tncActive);
+      setIsSessionEnded(false);
+      if (data?.sessionId) setSessionId(data.sessionId);
+      const newMessages = data?.messages ?? [];
+      if (newMessages.length > 0) {
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const added = newMessages.filter((m) => !existingIds.has(m.id));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+        setTimeout(() => scrollToBottom(true), 60);
       }
-    } finally {
-      setIsConsenting(false);
-    }
-  };
+    },
+    [tncActive, scrollToBottom]
+  );
+
+  // First visit (no session yet): open one in the browser after load, so link
+  // previews / crawlers that fetch the page never create sessions.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (initialData.session || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    startNewCustomerSessionAction(token)
+      .then((res) => {
+        if (res.success) applyStartedSession(res.data);
+      })
+      .catch((err) => console.error("Failed to start session:", err));
+  }, [initialData.session, token, applyStartedSession]);
 
   const handleStartNewSession = async () => {
-    // Every time a new session starts, require fresh T&C consent
-    if (initialData.tncConfig?.isActive !== false) {
-      setHasConsented(false);
-      return;
-    }
-
-    // Fallback if T&C is globally disabled in settings
     setIsStartingSession(true);
     try {
-      const res = await acceptCustomerConsentAction(token);
-      if (res.success) {
-        setHasConsented(true);
-        setIsSessionEnded(false);
-        if (res.sessionId && res.sessionId !== sessionId) {
-          setSessionId(res.sessionId);
-        }
-        if (Array.isArray(res.newMessages) && res.newMessages.length > 0) {
-          setMessages((prev) => {
-            const existingIds = new Set(prev.map((m) => m.id));
-            const added = res.newMessages!.filter((m) => !existingIds.has(m.id));
-            return added.length > 0 ? [...prev, ...added] : prev;
-          });
-          setTimeout(() => scrollToBottom(true), 60);
-        }
-      }
+      const res = await startNewCustomerSessionAction(token);
+      if (res.success) applyStartedSession(res.data);
     } catch (err) {
       console.error("Failed to start new session:", err);
     } finally {
@@ -305,17 +313,47 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     }
   };
 
+  const renderConsentNotice = (className = "") => (
+    <p className={`text-[11px] leading-snug text-gray-500 ${className}`}>
+      {initialData.tncConfig?.consentNoticeText?.trim() || DEFAULT_TNC_CONFIG.consentNoticeText}{" "}
+      <button
+        type="button"
+        onClick={() => setShowTncPreview(true)}
+        className="font-semibold text-[#15803d] underline underline-offset-2 cursor-pointer"
+      >
+        {initialData.tncConfig?.title?.trim() || DEFAULT_TNC_CONFIG.title}
+      </button>
+      .
+    </p>
+  );
+
+  // Show the notice in the composer only when no option prompt is waiting for a tap
+  const hasOpenOptionPrompt = messages.some((m, i) => {
+    const meta = m.metadata as Record<string, unknown> | null;
+    if (!meta?.buttons && !meta?.listItems) return false;
+    return !messages
+      .slice(i + 1)
+      .some((after) => after.senderType === "CUSTOMER" || after.senderType === "BOT");
+  });
+
+  const waitForTurnstileToken = async (timeoutMs = 10_000): Promise<string | undefined> => {
+    const deadline = Date.now() + timeoutMs;
+    while (!turnstileTokenRef.current && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return turnstileTokenRef.current ?? undefined;
+  };
+
   const handleSendMessage = async (
     attachment?: AttachmentItem,
     customText?: string,
     customMetadata?: Record<string, unknown>
   ) => {
-    if (isSessionEnded && initialData.tncConfig?.isActive !== false) {
-      setHasConsented(false);
-      return;
-    }
     const text = (customText !== undefined ? customText : inputText).trim();
     if ((!text && !attachment) || isSending) return;
+
+    const sendingConsent = consentPending;
+    setConsentError(null);
 
     const tempId = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const metadata = customMetadata || (attachment ? { attachments: [attachment] } : null);
@@ -342,15 +380,38 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     setIsSending(true);
 
     try {
+      // Invisible bot check: a quick first tap waits briefly for its token
+      let captchaToken: string | undefined;
+      if (sendingConsent && isCaptchaRequired) {
+        captchaToken = await waitForTurnstileToken();
+        if (!captchaToken) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          setConsentError("Verifikasi keamanan belum selesai. Silakan coba lagi.");
+          return;
+        }
+      }
+
       const res = await sendCustomerMessageAction({
         token,
         content: text,
         mediaUrl: attachment?.url || null,
         metadata,
         tempId,
+        acceptConsent: sendingConsent || undefined,
+        turnstileToken: captchaToken,
       });
 
+      if (sendingConsent) {
+        // Turnstile tokens are single-use: get a fresh one for any retry
+        turnstileTokenRef.current = null;
+        setTurnstileKey((k) => k + 1);
+      }
+
       if (res.success && res.data) {
+        if (sendingConsent) {
+          setHasConsented(true);
+          setCustomer((prev) => ({ ...prev, hasAcceptedConsent: true }));
+        }
         const saved = res.data;
         if (saved.sessionId && saved.sessionId !== sessionId) {
           setSessionId(saved.sessionId);
@@ -369,7 +430,14 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         });
       } else {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        alert(res.message || "Gagal mengirim pesan. Silakan coba lagi.");
+        if (res.code === "CONSENT_REQUIRED") {
+          setHasConsented(false);
+          setConsentError(res.message || "Silakan setujui Syarat & Ketentuan terlebih dahulu.");
+        } else if (res.code === "CAPTCHA_FAILED") {
+          setConsentError(res.message || "Verifikasi keamanan gagal. Silakan coba lagi.");
+        } else {
+          alert(res.message || "Gagal mengirim pesan. Silakan coba lagi.");
+        }
       }
     } finally {
       setIsSending(false);
@@ -465,21 +533,11 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
 
       {/* Main Content Area Wrapper */}
       <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
-        {/* T&C Consent Gate Modal if not accepted for current session */}
-        {!hasConsented && (
+        {/* Read-only T&C document (header S&K button or the consent notice link) */}
+        {showTncPreview && (
           <CustomerTncModal
             config={initialData.tncConfig}
-            mode="consent"
-            isSubmitting={isConsenting}
-            onAccept={handleAcceptConsent}
-          />
-        )}
-
-        {/* Read-only T&C Preview Modal when customer clicks S&K button in header */}
-        {hasConsented && showTncPreview && (
-          <CustomerTncModal
-            config={initialData.tncConfig}
-            mode="preview"
+            accepted={tncActive && hasConsented}
             onClose={() => setShowTncPreview(false)}
           />
         )}
@@ -810,6 +868,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                             </button>
                           );
                         })}
+                    {consentPending && !isAnsweredPrompt && renderConsentNotice("mt-2")}
                       </div>
                     );
                   })()}
@@ -886,6 +945,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                             </button>
                           );
                         })}
+                    {consentPending && !isAnsweredPrompt && renderConsentNotice("mt-2")}
                       </div>
                     );
                   })()}
@@ -1099,6 +1159,34 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         </footer>
       ) : (
         <footer className="bg-white border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
+          {consentPending && (
+            <div>
+              {!hasOpenOptionPrompt && renderConsentNotice("mb-2")}
+              {/* Invisible bot check; shows a challenge only if Cloudflare needs a click */}
+              {isCaptchaRequired && turnstileConfig && (
+                <TurnstileWidget
+                  key={turnstileKey}
+                  appearance="interaction-only"
+                  siteKey={turnstileConfig.siteKey}
+                  onSuccess={(t) => {
+                    turnstileTokenRef.current = t;
+                    setConsentError(null);
+                  }}
+                  onExpire={() => {
+                    turnstileTokenRef.current = null;
+                  }}
+                  onError={() => {
+                    turnstileTokenRef.current = null;
+                  }}
+                />
+              )}
+              {consentError && (
+                <p role="alert" className="mb-2 text-[11px] text-amber-700">
+                  {consentError}
+                </p>
+              )}
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1110,9 +1198,13 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading || isSending}
-              className="p-2 hover:bg-gray-100 text-gray-500 rounded-xl transition-colors cursor-pointer shrink-0"
-              title="Kirim Foto / Dokumen"
+              disabled={isUploading || isSending || consentPending}
+              className="p-2 hover:bg-gray-100 text-gray-500 rounded-xl transition-colors cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              title={
+                consentPending
+                  ? "Pilih opsi atau kirim pesan terlebih dahulu untuk mengirim lampiran"
+                  : "Kirim Foto / Dokumen"
+              }
             >
               {isUploading ? (
                 <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />

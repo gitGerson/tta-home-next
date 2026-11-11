@@ -88,7 +88,7 @@ export const customerFormAttachmentSchema = z.object({
 });
 
 export const submitCustomerFormSchema = z.object({
-  sessionToken: z.string().trim().min(16).max(128),
+  sessionToken: z.string().trim().min(1).max(128),
   templateId: z.string().trim().min(1).max(64),
   formData: z.record(z.string(), z.unknown()),
   attachments: z.array(customerFormAttachmentSchema).max(10).optional(),

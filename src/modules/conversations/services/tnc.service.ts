@@ -25,7 +25,7 @@ export const DEFAULT_TNC_CONFIG: TncConfigDTO = {
   title: "Syarat & Ketentuan",
   subtitle: "",
   contentHtml: DEFAULT_TNC_HTML,
-  acceptButtonLabel: "Setujui & Lanjutkan",
+  consentNoticeText: "Dengan memilih opsi atau mengirim pesan, Anda menyetujui",
   version: 1,
   updatedAt: null,
 };
@@ -241,8 +241,8 @@ export class TncService {
             ? parsed.subtitle
             : DEFAULT_TNC_CONFIG.subtitle,
         contentHtml: parsed.contentHtml || DEFAULT_TNC_CONFIG.contentHtml,
-        acceptButtonLabel:
-          parsed.acceptButtonLabel || DEFAULT_TNC_CONFIG.acceptButtonLabel,
+        consentNoticeText:
+          parsed.consentNoticeText || DEFAULT_TNC_CONFIG.consentNoticeText,
         version: typeof parsed.version === "number" ? parsed.version : 1,
         updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
       };
@@ -260,7 +260,7 @@ export class TncService {
       title: input.title.trim(),
       subtitle: input.subtitle.trim(),
       contentHtml: input.contentHtml.trim(),
-      acceptButtonLabel: input.acceptButtonLabel.trim(),
+      consentNoticeText: input.consentNoticeText.trim(),
       version: nextVersion,
     };
 

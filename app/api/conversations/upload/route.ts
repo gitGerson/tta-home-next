@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import { storageAdapter } from "@/infrastructure/storage/adapter";
 import { conversationRepository } from "@/modules/conversations/repositories/conversation.repository";
+import { conversationService } from "@/modules/conversations/services/conversation.service";
 import {
   buildMediaPreviewPath,
   classifyUpload,
@@ -18,7 +19,10 @@ type Uploader =
   | { type: "AGENT"; id: string; roomId: null; folder: string }
   | { type: "CUSTOMER"; id: string; roomId: string; folder: string };
 
-async function resolveUploader(request: Request, formToken: string | null): Promise<Uploader | null> {
+async function resolveUploader(
+  request: Request,
+  formToken: string | null
+): Promise<Uploader | "CONSENT_REQUIRED" | null> {
   const session = await getSession();
   if (session) {
     const canReply = await hasPermission(session.userId, PERMISSIONS.CONVERSATIONS_REPLY);
@@ -30,6 +34,9 @@ async function resolveUploader(request: Request, formToken: string | null): Prom
   if (!token) return null;
   const room = await conversationRepository.findRoomRefByToken(token);
   if (!room) return null;
+  // Customers may upload only after agreeing to the T&C for the current session
+  const hasConsent = await conversationService.hasCustomerSessionConsent(token);
+  if (!hasConsent) return "CONSENT_REQUIRED";
   return {
     type: "CUSTOMER",
     id: room.customerIdentityId,
@@ -83,6 +90,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: "Unauthorized. Please sign in or provide a valid session token." },
         { status: 401 }
+      );
+    }
+    if (uploader === "CONSENT_REQUIRED") {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "CONSENT_REQUIRED",
+          error: "Silakan setujui Syarat & Ketentuan terlebih dahulu.",
+        },
+        { status: 403 }
       );
     }
 

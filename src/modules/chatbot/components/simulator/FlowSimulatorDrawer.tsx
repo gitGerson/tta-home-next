@@ -259,7 +259,6 @@ export function FlowSimulatorDrawer({
   >(null);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
   const [tncConfig, setTncConfig] = useState<TncConfigDTO>(DEFAULT_TNC_CONFIG);
-  const [hasAcceptedSimTnc, setHasAcceptedSimTnc] = useState(false);
   const [showSimTncPreview, setShowSimTncPreview] = useState(false);
   const msgCounter = useRef(0);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -285,7 +284,6 @@ export function FlowSimulatorDrawer({
 
   // Initialize simulation on open or reset
   const resetSimulation = useCallback(() => {
-    setHasAcceptedSimTnc(false);
     setShowSimTncPreview(false);
     setActiveFormPrompt(null);
     setSimFormData({});
@@ -344,9 +342,6 @@ export function FlowSimulatorDrawer({
       void getTncConfigAction().then((res) => {
         if (res.success && res.data) {
           setTncConfig(res.data);
-          if (!res.data.isActive) {
-            setHasAcceptedSimTnc(true);
-          }
         }
       });
     }
@@ -602,20 +597,10 @@ export function FlowSimulatorDrawer({
 
       {/* Main Content Area Wrapper */}
       <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
-        {/* T&C Consent Gate Overlay at Start of Every Simulation */}
-        {!hasAcceptedSimTnc && tncConfig.isActive !== false && (
-          <CustomerTncModal
-            config={tncConfig}
-            mode="consent"
-            onAccept={() => setHasAcceptedSimTnc(true)}
-          />
-        )}
-
         {/* Read-Only T&C Preview when clicking S&K in Simulator Header */}
-        {hasAcceptedSimTnc && showSimTncPreview && (
+        {showSimTncPreview && (
           <CustomerTncModal
             config={tncConfig}
-            mode="preview"
             onClose={() => setShowSimTncPreview(false)}
           />
         )}

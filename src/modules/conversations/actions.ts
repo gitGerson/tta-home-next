@@ -10,6 +10,7 @@ import { getSessionActorContext } from "./services/session-access";
 import { PERMISSIONS } from "@/modules/rbac/constants";
 import {
   conversationService,
+  CustomerConsentRequiredError,
   INBOUND_VISITOR_COOKIE,
   INBOUND_VISITOR_COOKIE_MAX_AGE,
 } from "./services/conversation.service";
@@ -251,38 +252,6 @@ export async function getCustomerChatDataAction(token: string) {
   }
 }
 
-export async function acceptCustomerConsentAction(
-  token: string,
-  turnstileToken?: string
-) {
-  if (!token || typeof token !== "string" || token.trim().length === 0) {
-    return { success: false, message: "Invalid session token." };
-  }
-
-  // Verify Turnstile Captcha if token provided or secret configured
-  if (turnstileToken || turnstileService.isConfigured()) {
-    const cfResult = await turnstileService.verifyToken(turnstileToken || "");
-    if (!cfResult.success) {
-      return {
-        success: false,
-        message: cfResult.message || "Verifikasi Captcha tidak valid atau telah kadaluarsa.",
-      };
-    }
-  }
-
-  try {
-    const res = await conversationService.acceptCustomerConsent(token.trim());
-    return {
-      success: true,
-      sessionId: res.sessionId,
-      newMessages: res.newMessages,
-    };
-  } catch (error) {
-    const err = error as Error;
-    return { success: false, message: err.message || "Failed to update consent." };
-  }
-}
-
 export async function startNewCustomerSessionAction(token: string): Promise<{
   success: boolean;
   message?: string;
@@ -375,7 +344,15 @@ export async function sendCustomerMessageAction(input: {
   mediaUrl?: string | null;
   metadata?: Record<string, unknown> | null;
   tempId?: string;
-}) {
+  /** First tap/send of the session next to the T&C notice. */
+  acceptConsent?: boolean;
+  turnstileToken?: string;
+}): Promise<{
+  success: boolean;
+  message?: string;
+  code?: "CONSENT_REQUIRED" | "CAPTCHA_FAILED";
+  data?: MessageDTO;
+}> {
   // mediaUrl from the client is ignored; media is derived from verified attachments.
   const parsed = sendCustomerMessageSchema.safeParse({
     token: input?.token,
@@ -396,15 +373,33 @@ export async function sendCustomerMessageAction(input: {
     return { success: false, message: "Message content or media is required." };
   }
 
+  const acceptConsent = input?.acceptConsent === true;
+  // Bot check rides along with the consenting tap/send (Turnstile, when configured)
+  if (acceptConsent && turnstileService.isConfigured()) {
+    const turnstileToken = typeof input?.turnstileToken === "string" ? input.turnstileToken : "";
+    const cfResult = await turnstileService.verifyToken(turnstileToken);
+    if (!cfResult.success) {
+      return {
+        success: false,
+        code: "CAPTCHA_FAILED",
+        message: cfResult.message || "Verifikasi keamanan gagal. Silakan coba lagi.",
+      };
+    }
+  }
+
   try {
     const message = await conversationService.sendCustomerMessage({
       token: parsed.data.token,
       content,
       metadata: parsed.data.metadata ?? null,
       tempId: parsed.data.tempId,
+      acceptConsent,
     });
     return { success: true, data: message };
   } catch (error) {
+    if (error instanceof CustomerConsentRequiredError) {
+      return { success: false, code: "CONSENT_REQUIRED", message: error.message };
+    }
     const err = error as Error;
     return { success: false, message: err.message || "Failed to send message." };
   }
