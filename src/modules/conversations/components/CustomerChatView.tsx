@@ -143,7 +143,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   const [turnstileConfig, setTurnstileConfig] = useState<{ enabled: boolean; siteKey: string } | null>(null);
   const turnstileTokenRef = useRef<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
-  const [consentError, setConsentError] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -336,6 +336,125 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       .some((after) => after.senderType === "CUSTOMER" || after.senderType === "BOT");
   });
 
+  // Menus of the current session stay re-selectable until an agent replies;
+  // picking an earlier option rewinds the flow to that branch (server-enforced).
+  const agentHasReplied = messages.some(
+    (m) => m.sessionId === sessionId && m.senderType === "AGENT"
+  );
+  const canChangeChoice = !isSessionEnded && !agentHasReplied;
+
+  const renderMenuOptions = (msg: MessageDTO, idx: number, kind: "buttons" | "listItems") => {
+    const meta = msg.metadata as Record<string, unknown>;
+    const options = meta[kind] as Array<{ id: string; label: string }>;
+    const nodeId = String(meta.nodeId || "");
+    const after = messages.slice(idx + 1);
+    const isAnsweredPrompt = after.some(
+      (a) => a.senderType === "CUSTOMER" || a.senderType === "BOT"
+    );
+    // Latest pick from this menu (customers may re-choose); older messages without
+    // choice metadata fall back to the next customer reply.
+    const picks = after.filter(
+      (a) =>
+        a.senderType === "CUSTOMER" &&
+        (a.metadata as Record<string, unknown> | null)?.sourceNodeId === nodeId
+    );
+    const lastPickMeta = picks[picks.length - 1]?.metadata as Record<string, unknown> | undefined;
+    const selectedId = lastPickMeta
+      ? String(lastPickMeta.handleId || lastPickMeta.selectedButtonId || "")
+      : "";
+    const fallbackLabel = lastPickMeta
+      ? undefined
+      : after.find((a) => a.senderType === "CUSTOMER")?.content;
+    const isLocked = msg.sessionId !== sessionId || !canChangeChoice;
+    const isList = kind === "listItems";
+
+    return (
+      <div className="mt-2.5 flex flex-col gap-1.5 w-full">
+        {options.map((option, optionIdx) => {
+          const selected = selectedId
+            ? option.id === selectedId
+            : isAnsweredPrompt && fallbackLabel === option.label;
+          const number = isList ? (
+            <span
+              className={`font-semibold font-mono text-[11px] shrink-0 ${
+                selected ? "text-purple-700" : isLocked ? "text-gray-400" : "text-purple-700"
+              }`}
+            >
+              {optionIdx + 1}.
+            </span>
+          ) : null;
+          const label = (
+            <div className="flex items-center gap-2 truncate pr-2">
+              {number}
+              <span className="truncate">{option.label}</span>
+            </div>
+          );
+
+          if (selected) {
+            return (
+              <div
+                key={option.id}
+                className={`w-full py-2 px-3 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none ${
+                  isList
+                    ? "bg-purple-50 text-purple-950 border border-purple-300"
+                    : "bg-emerald-50 text-emerald-950 border border-emerald-300"
+                }`}
+              >
+                {label}
+                <span
+                  className={`text-xs font-bold shrink-0 ${isList ? "text-purple-700" : "text-emerald-700"}`}
+                >
+                  ✓ Terpilih
+                </span>
+              </div>
+            );
+          }
+
+          if (isLocked) {
+            return (
+              <div
+                key={option.id}
+                className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+              >
+                {label}
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={option.id}
+              type="button"
+              disabled={isSending}
+              onClick={() =>
+                handleSelectOption(option.label, {
+                  flowId: String(meta.flowId || ""),
+                  sourceNodeId: nodeId,
+                  handleId: option.id,
+                })
+              }
+              className={`w-full py-2 px-3 bg-white border rounded-xl text-xs shadow-2xs transition-all cursor-pointer text-left flex items-center justify-between group ${
+                isList
+                  ? "hover:bg-purple-50 active:bg-purple-100 text-purple-950 border-purple-200/90 hover:border-purple-300 font-medium"
+                  : "hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border-emerald-200/90 hover:border-emerald-300 font-semibold"
+              }`}
+            >
+              {label}
+              <span
+                className={`group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0 ${
+                  isList ? "text-purple-600" : "text-emerald-600"
+                }`}
+              >
+                →
+              </span>
+            </button>
+          );
+        })}
+        {consentPending && !isAnsweredPrompt && renderConsentNotice("mt-2")}
+      </div>
+    );
+  };
+
   const waitForTurnstileToken = async (timeoutMs = 10_000): Promise<string | undefined> => {
     const deadline = Date.now() + timeoutMs;
     while (!turnstileTokenRef.current && Date.now() < deadline) {
@@ -353,7 +472,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
     if ((!text && !attachment) || isSending) return;
 
     const sendingConsent = consentPending;
-    setConsentError(null);
+    setInlineError(null);
 
     const tempId = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const metadata = customMetadata || (attachment ? { attachments: [attachment] } : null);
@@ -386,7 +505,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         captchaToken = await waitForTurnstileToken();
         if (!captchaToken) {
           setMessages((prev) => prev.filter((m) => m.id !== tempId));
-          setConsentError("Verifikasi keamanan belum selesai. Silakan coba lagi.");
+          setInlineError("Verifikasi keamanan belum selesai. Silakan coba lagi.");
           return;
         }
       }
@@ -432,9 +551,13 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         if (res.code === "CONSENT_REQUIRED") {
           setHasConsented(false);
-          setConsentError(res.message || "Silakan setujui Syarat & Ketentuan terlebih dahulu.");
-        } else if (res.code === "CAPTCHA_FAILED") {
-          setConsentError(res.message || "Verifikasi keamanan gagal. Silakan coba lagi.");
+          setInlineError(res.message || "Silakan setujui Syarat & Ketentuan terlebih dahulu.");
+        } else if (
+          res.code === "CAPTCHA_FAILED" ||
+          res.code === "CHOICE_LOCKED" ||
+          res.code === "CHOICE_INVALID"
+        ) {
+          setInlineError(res.message || "Verifikasi keamanan gagal. Silakan coba lagi.");
         } else {
           alert(res.message || "Gagal mengirim pesan. Silakan coba lagi.");
         }
@@ -812,143 +935,12 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                   )}
 
                   {/* Interactive Button Options */}
-                  {Boolean((msg.metadata as Record<string, unknown> | null)?.buttons) && (() => {
-                    const isAnsweredPrompt = messages.slice(idx + 1).some(
-                      (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
-                    );
-                    const nextCustomerMsg = messages.slice(idx + 1).find((m) => m.senderType === "CUSTOMER");
-
-                    return (
-                      <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                        {((msg.metadata as Record<string, unknown>).buttons as Array<{ id: string; label: string }>).map((btn) => {
-                          const isSelected = nextCustomerMsg?.content === btn.label;
-
-                          if (isAnsweredPrompt) {
-                            if (isSelected) {
-                              return (
-                                <div
-                                  key={btn.id}
-                                  className="w-full py-2 px-3 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
-                                >
-                                  <span className="truncate pr-2">{btn.label}</span>
-                                  <span className="text-emerald-700 text-xs font-bold shrink-0">
-                                    ✓ Terpilih
-                                  </span>
-                                </div>
-                              );
-                            }
-                            return (
-                              <div
-                                key={btn.id}
-                                className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
-                              >
-                                <span className="truncate pr-2">{btn.label}</span>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={btn.id}
-                              type="button"
-                              disabled={isSending}
-                              onClick={() =>
-                                handleSelectOption(btn.label, {
-                                  flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
-                                  sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
-                                  handleId: btn.id,
-                                })
-                              }
-                              className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                            >
-                              <span className="truncate pr-2">{btn.label}</span>
-                              <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                                →
-                              </span>
-                            </button>
-                          );
-                        })}
-                    {consentPending && !isAnsweredPrompt && renderConsentNotice("mt-2")}
-                      </div>
-                    );
-                  })()}
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.buttons) &&
+                    renderMenuOptions(msg, idx, "buttons")}
 
                   {/* Interactive List Menu Items */}
-                  {Boolean((msg.metadata as Record<string, unknown> | null)?.listItems) && (() => {
-                    const isAnsweredPrompt = messages.slice(idx + 1).some(
-                      (after) => after.senderType === "CUSTOMER" || after.senderType === "BOT"
-                    );
-                    const nextCustomerMsg = messages.slice(idx + 1).find((m) => m.senderType === "CUSTOMER");
-
-                    return (
-                      <div className="mt-2.5 flex flex-col gap-1.5 w-full">
-                        {((msg.metadata as Record<string, unknown>).listItems as Array<{ id: string; label: string }>).map((item, itemIdx) => {
-                          const isSelected = nextCustomerMsg?.content === item.label;
-
-                          if (isAnsweredPrompt) {
-                            if (isSelected) {
-                              return (
-                                <div
-                                  key={item.id}
-                                  className="w-full py-2 px-3 bg-purple-50 text-purple-950 border border-purple-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
-                                >
-                                  <div className="flex items-center gap-2 truncate pr-2">
-                                    <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
-                                      {itemIdx + 1}.
-                                    </span>
-                                    <span className="truncate">{item.label}</span>
-                                  </div>
-                                  <span className="text-purple-700 text-xs font-bold shrink-0">
-                                    ✓ Terpilih
-                                  </span>
-                                </div>
-                              );
-                            }
-                            return (
-                              <div
-                                key={item.id}
-                                className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
-                              >
-                                <div className="flex items-center gap-2 truncate pr-2">
-                                  <span className="font-mono text-[11px] text-gray-400 shrink-0">
-                                    {itemIdx + 1}.
-                                  </span>
-                                  <span className="truncate">{item.label}</span>
-                                </div>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              disabled={isSending}
-                              onClick={() =>
-                                handleSelectOption(item.label, {
-                                  flowId: String((msg.metadata as Record<string, unknown>).flowId || ""),
-                                  sourceNodeId: String((msg.metadata as Record<string, unknown>).nodeId || ""),
-                                  handleId: item.id,
-                                })
-                              }
-                              className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
-                            >
-                              <div className="flex items-center gap-2 truncate pr-2">
-                                <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
-                                  {itemIdx + 1}.
-                                </span>
-                                <span className="truncate">{item.label}</span>
-                              </div>
-                              <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
-                                →
-                              </span>
-                            </button>
-                          );
-                        })}
-                    {consentPending && !isAnsweredPrompt && renderConsentNotice("mt-2")}
-                      </div>
-                    );
-                  })()}
+                  {Boolean((msg.metadata as Record<string, unknown> | null)?.listItems) &&
+                    renderMenuOptions(msg, idx, "listItems")}
 
                   {/* Form Request Intake Card */}
                   {Boolean((msg.metadata as Record<string, unknown> | null)?.formTemplateId) && (() => {
@@ -1170,7 +1162,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                   siteKey={turnstileConfig.siteKey}
                   onSuccess={(t) => {
                     turnstileTokenRef.current = t;
-                    setConsentError(null);
+                    setInlineError(null);
                   }}
                   onExpire={() => {
                     turnstileTokenRef.current = null;
@@ -1180,12 +1172,12 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
                   }}
                 />
               )}
-              {consentError && (
-                <p role="alert" className="mb-2 text-[11px] text-amber-700">
-                  {consentError}
-                </p>
-              )}
             </div>
+          )}
+          {inlineError && (
+            <p role="alert" className="mb-2 text-[11px] text-amber-700">
+              {inlineError}
+            </p>
           )}
           <form
             onSubmit={(e) => {

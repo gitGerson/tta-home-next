@@ -10,6 +10,11 @@ import { conversationRepository } from "@/modules/conversations/repositories/con
 import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
 import { resolveQontakRoom } from "@/integrations/qontak/adapter";
 import { enqueueNotification, enqueueQontakResolveRetry } from "@/jobs/producers";
+import {
+  canCustomerChangeChoice,
+  CHOICE_LOCKED_MESSAGE,
+  CustomerChoiceError,
+} from "../choice-rules";
 
 function mapMessageDTO(raw: {
   id: string;
@@ -400,6 +405,37 @@ export const chatbotRuntimeService = {
     }
 
     return dto;
+  },
+
+  /**
+   * Customer picked again from an earlier menu: move the session back to that menu
+   * and out of queue/assignment, under a row lock (re-checks the agent-reply rule,
+   * so a reply landing at the same moment wins). Returns the agent that was removed.
+   */
+  async rewindSessionForChoice(sessionId: string, sourceNodeId: string) {
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM conversation_sessions WHERE id = ${sessionId} FOR UPDATE`;
+      const current = await tx.conversationSession.findUnique({
+        where: { id: sessionId },
+        select: { status: true, assignedAgentId: true },
+      });
+      const agentMessageCount = await tx.message.count({
+        where: { sessionId, senderType: "AGENT" },
+      });
+      if (!current || !canCustomerChangeChoice({ status: current.status, agentMessageCount })) {
+        throw new CustomerChoiceError("CHOICE_LOCKED", CHOICE_LOCKED_MESSAGE);
+      }
+      await tx.conversationSession.update({
+        where: { id: sessionId },
+        data: {
+          status: "BOT",
+          assignedAgentId: null,
+          serviceCategory: null,
+          currentFlowNodeId: sourceNodeId,
+        },
+      });
+      return { previousAgentId: current.assignedAgentId };
+    });
   },
 
   /**

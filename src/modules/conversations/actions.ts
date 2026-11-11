@@ -16,6 +16,7 @@ import {
 } from "./services/conversation.service";
 import { tncService } from "./services/tnc.service";
 import { turnstileService } from "@/modules/captcha/services/turnstile.service";
+import { CustomerChoiceError } from "@/modules/chatbot/choice-rules";
 import {
   sendAgentMessageSchema,
   sendCustomerMessageSchema,
@@ -350,7 +351,7 @@ export async function sendCustomerMessageAction(input: {
 }): Promise<{
   success: boolean;
   message?: string;
-  code?: "CONSENT_REQUIRED" | "CAPTCHA_FAILED";
+  code?: "CONSENT_REQUIRED" | "CAPTCHA_FAILED" | "CHOICE_LOCKED" | "CHOICE_INVALID";
   data?: MessageDTO;
 }> {
   // mediaUrl from the client is ignored; media is derived from verified attachments.
@@ -399,6 +400,9 @@ export async function sendCustomerMessageAction(input: {
   } catch (error) {
     if (error instanceof CustomerConsentRequiredError) {
       return { success: false, code: "CONSENT_REQUIRED", message: error.message };
+    }
+    if (error instanceof CustomerChoiceError) {
+      return { success: false, code: error.code, message: error.message };
     }
     const err = error as Error;
     return { success: false, message: err.message || "Failed to send message." };

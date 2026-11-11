@@ -15,6 +15,13 @@ import { tncService, evaluateSessionConsent } from "./tnc.service";
 import { assertSessionActor, type SessionActorContext } from "./session-access";
 import { assignmentService } from "@/modules/assignments/services/assignment.service";
 import {
+  canCustomerChangeChoice,
+  CHOICE_INVALID_MESSAGE,
+  CHOICE_LOCKED_MESSAGE,
+  CustomerChoiceError,
+  findPromptOption,
+} from "@/modules/chatbot/choice-rules";
+import {
   buildMediaPreviewPath,
   extractMediaKey,
   mediaAccessService,
@@ -986,6 +993,52 @@ export const conversationService = {
       await conversationRepository.updateCustomerConsent(room.customerIdentityId);
     }
 
+    // Menu choice: must be an option the bot actually sent in this session, and is
+    // allowed until an agent replies. Picking from an earlier menu rewinds the flow
+    // there and takes the session out of queue/assignment.
+    const choiceNodeId = safeMetadata.sourceNodeId as string | undefined;
+    const choiceHandleId = (safeMetadata.handleId || safeMetadata.selectedButtonId) as
+      | string
+      | undefined;
+    let chosenOption: { id: string; label: string } | null = null;
+    let isChoiceRewind = false;
+    let removedAgentId: number | null = null;
+    if (choiceNodeId) {
+      const botMessages = await prisma.message.findMany({
+        where: { sessionId: session.id, senderType: "BOT" },
+        select: { metadata: true },
+      });
+      chosenOption = findPromptOption(botMessages, choiceNodeId, choiceHandleId);
+      if (!chosenOption) {
+        throw new CustomerChoiceError("CHOICE_INVALID", CHOICE_INVALID_MESSAGE);
+      }
+      const agentMessageCount = await prisma.message.count({
+        where: { sessionId: session.id, senderType: "AGENT" },
+      });
+      if (!canCustomerChangeChoice({ status: session.status, agentMessageCount })) {
+        throw new CustomerChoiceError("CHOICE_LOCKED", CHOICE_LOCKED_MESSAGE);
+      }
+      if (session.currentFlowNodeId !== choiceNodeId) {
+        // Double tap: the same pick as the customer's last message is not a new choice
+        const lastCustomerMsg = await prisma.message.findFirst({
+          where: { sessionId: session.id, senderType: "CUSTOMER" },
+          orderBy: { createdAt: "desc" },
+          select: { metadata: true },
+        });
+        const lastMeta = lastCustomerMsg?.metadata as Record<string, unknown> | null | undefined;
+        if (
+          lastMeta?.sourceNodeId === choiceNodeId &&
+          (lastMeta.handleId || lastMeta.selectedButtonId) === chosenOption.id
+        ) {
+          throw new CustomerChoiceError("CHOICE_INVALID", "Pilihan ini sudah dipilih.");
+        }
+        const rewound = await chatbotRuntimeService.rewindSessionForChoice(session.id, choiceNodeId);
+        removedAgentId = rewound.previousAgentId;
+        isChoiceRewind = true;
+        session = { ...session, status: "BOT", assignedAgentId: null, serviceCategory: null };
+      }
+    }
+
     const created = await conversationRepository.createMessage({
       sessionId: session.id,
       senderType: "CUSTOMER",
@@ -1030,12 +1083,29 @@ export const conversationService = {
       });
     }
 
+    if (isChoiceRewind && chosenOption) {
+      const pill = await conversationRepository.createMessage({
+        sessionId: session.id,
+        senderType: "SYSTEM",
+        content: `Pelanggan mengubah pilihan menjadi '${chosenOption.label}'.`,
+      });
+      const pillDto = mapMessageDTO(pill);
+      void publishRealtimeEvent({
+        type: "conversation.message.created",
+        scope: `session:${session.id}`,
+        entityId: pillDto.id,
+        payload: pillDto,
+      });
+      // The removed agent loses access: their open chat / list updates live
+      if (removedAgentId) void publishSessionAccessChanged(session.id);
+    }
+
     // Progress chatbot flow if session is in BOT mode or customer selected an option/button
-    if (session.status === "BOT" || safeMetadata.sourceNodeId || safeMetadata.handleId) {
+    if (session.status === "BOT" || choiceNodeId) {
+      // flowId comes from the session (set by the bot), never from the browser
       void chatbotRuntimeService.handleCustomerChoice(session.id, {
-        flowId: safeMetadata.flowId as string | undefined,
-        sourceNodeId: safeMetadata.sourceNodeId as string | undefined,
-        handleId: (safeMetadata.handleId || safeMetadata.selectedButtonId) as string | undefined,
+        sourceNodeId: choiceNodeId,
+        handleId: choiceHandleId,
       });
     }
 
