@@ -6,6 +6,7 @@ import { realtimeClient } from "@/realtime/client";
 import {
   sendCustomerMessageAction,
   startNewCustomerSessionAction,
+  loadOlderCustomerSessionAction,
 } from "../actions";
 import type {
   MessageDTO,
@@ -34,6 +35,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Eye,
+  History,
 } from "lucide-react";
 import { CustomerFormFillModal } from "@/modules/forms/components/CustomerFormFillModal";
 
@@ -55,6 +57,7 @@ interface CustomerChatViewProps {
     customer: CustomerIdentityDTO;
     session: ConversationSessionDTO | null;
     messages: MessageDTO[];
+    hasOlderSessions?: boolean;
     tncConfig?: TncConfigDTO;
   };
 }
@@ -133,6 +136,14 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   const [customer, setCustomer] = useState(initialData.customer);
   const [messages, setMessages] = useState<MessageDTO[]>(initialData.messages);
   const [sessionId, setSessionId] = useState<string | undefined>(initialData.session?.id);
+  const [hasOlderSessions, setHasOlderSessions] = useState(
+    Boolean(initialData.hasOlderSessions)
+  );
+  const [oldestLoadedSessionId, setOldestLoadedSessionId] = useState<string | null>(
+    initialData.session?.id ?? null
+  );
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [isAtTop, setIsAtTop] = useState(false);
   const tncActive = initialData.tncConfig?.isActive !== false;
   const [hasConsented, setHasConsented] = useState(initialData.customer.hasAcceptedConsent);
   const [isSessionEnded, setIsSessionEnded] = useState(
@@ -195,6 +206,54 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
   useEffect(() => {
     scrollToBottom(false);
   }, [scrollToBottom]);
+
+  const updateTopState = useCallback(() => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    setIsAtTop(el.scrollTop <= 16);
+  }, []);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(updateTopState);
+    return () => cancelAnimationFrame(id);
+  }, [messages.length, hasOlderSessions, updateTopState]);
+
+  const handleLoadOlderSession = useCallback(async () => {
+    if (isLoadingOlder || !hasOlderSessions || !oldestLoadedSessionId) return;
+    setIsLoadingOlder(true);
+    const el = chatContainerRef.current;
+    const prevScrollHeight = el?.scrollHeight ?? 0;
+    const prevScrollTop = el?.scrollTop ?? 0;
+
+    try {
+      const res = await loadOlderCustomerSessionAction(token, oldestLoadedSessionId);
+      if (res.success && res.data) {
+        const { sessionId: loadedSessionId, messages: olderMsgs, hasMore } = res.data;
+        setHasOlderSessions(hasMore);
+        if (loadedSessionId) {
+          setOldestLoadedSessionId(loadedSessionId);
+        }
+        if (olderMsgs.length > 0) {
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((m) => m.id));
+            const uniqueOlder = olderMsgs.filter((m) => !existingIds.has(m.id));
+            return uniqueOlder.length > 0 ? [...uniqueOlder, ...prev] : prev;
+          });
+          requestAnimationFrame(() => {
+            if (chatContainerRef.current) {
+              const newScrollHeight = chatContainerRef.current.scrollHeight;
+              chatContainerRef.current.scrollTop =
+                prevScrollTop + (newScrollHeight - prevScrollHeight);
+            }
+          });
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load older session:", err);
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [isLoadingOlder, hasOlderSessions, oldestLoadedSessionId, token]);
 
   // Real-time synchronization on session scope
   useEffect(() => {
@@ -274,7 +333,10 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
       // A new session always needs fresh consent (when T&C is active)
       setHasConsented(!tncActive);
       setIsSessionEnded(false);
-      if (data?.sessionId) setSessionId(data.sessionId);
+      if (data?.sessionId) {
+        setSessionId(data.sessionId);
+        setOldestLoadedSessionId((prev) => prev ?? data.sessionId ?? null);
+      }
       const newMessages = data?.messages ?? [];
       if (newMessages.length > 0) {
         setMessages((prev) => {
@@ -667,8 +729,37 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
 
         <div
           ref={chatContainerRef}
+          onScroll={updateTopState}
           className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative overscroll-y-contain [will-change:scroll-position]"
         >
+          {hasOlderSessions && (
+            <div
+              className={`sticky top-0 z-10 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
+                isAtTop || isLoadingOlder
+                  ? "opacity-100 translate-y-0 scale-100 max-h-12 mb-1"
+                  : "opacity-0 -translate-y-3 scale-95 max-h-0 overflow-hidden mb-0"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={handleLoadOlderSession}
+                disabled={isLoadingOlder}
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border border-emerald-200 text-[#15803d] text-xs font-medium shadow-sm hover:bg-emerald-50 hover:border-emerald-300 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isLoadingOlder ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Memuat sesi sebelumnya...</span>
+                  </>
+                ) : (
+                  <>
+                    <History className="w-3.5 h-3.5 animate-pulse" />
+                    <span>Muat sesi sebelumnya</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
 
         {/* Message Stream */}
         {messages.map((msg, idx) => {

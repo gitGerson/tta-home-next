@@ -85,6 +85,7 @@ export const conversationRepository = {
 
   /**
    * Find customer room by opaque session token.
+   * Loads only the latest session's messages initially; older sessions are loaded on demand.
    */
   async findRoomByToken(sessionToken: string) {
     const room = await prisma.conversationRoom.findUnique({
@@ -93,7 +94,7 @@ export const conversationRepository = {
         customerIdentity: true,
         sessions: {
           orderBy: { createdAt: "desc" },
-          take: 1,
+          take: 2,
           include: {
             assignedAgent: {
               select: { id: true, name: true, username: true },
@@ -105,20 +106,64 @@ export const conversationRepository = {
 
     if (!room) return null;
 
-    // Load full room message history across all sessions in chronological order
-    const allMessages = await prisma.message.findMany({
+    const latestSession = room.sessions[0] || null;
+    const hasOlderSessions = room.sessions.length > 1;
+
+    const latestSessionMessages = latestSession
+      ? await prisma.message.findMany({
+          where: { sessionId: latestSession.id },
+          orderBy: { createdAt: "asc" },
+          take: 250,
+        })
+      : [];
+
+    return {
+      ...room,
+      latestSessionMessages,
+      hasOlderSessions,
+    };
+  },
+
+  /**
+   * Load the next older session's messages before `beforeSessionId` for a customer room.
+   */
+  async findOlderCustomerSession(roomId: string, beforeSessionId: string) {
+    const refSession = await prisma.conversationSession.findFirst({
+      where: { id: beforeSessionId, roomId },
+      select: { id: true, createdAt: true },
+    });
+
+    if (!refSession) {
+      return { sessionId: null, messages: [], hasMore: false };
+    }
+
+    const olderSessions = await prisma.conversationSession.findMany({
       where: {
-        session: {
-          roomId: room.id,
-        },
+        roomId,
+        createdAt: { lt: refSession.createdAt },
       },
+      orderBy: { createdAt: "desc" },
+      take: 2,
+      select: { id: true },
+    });
+
+    if (olderSessions.length === 0) {
+      return { sessionId: null, messages: [], hasMore: false };
+    }
+
+    const targetSession = olderSessions[0];
+    const hasMore = olderSessions.length > 1;
+
+    const messages = await prisma.message.findMany({
+      where: { sessionId: targetSession.id },
       orderBy: { createdAt: "asc" },
       take: 250,
     });
 
     return {
-      ...room,
-      allMessages,
+      sessionId: targetSession.id,
+      messages,
+      hasMore,
     };
   },
 

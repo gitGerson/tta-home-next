@@ -280,6 +280,43 @@ export async function startNewCustomerSessionAction(token: string): Promise<{
   }
 }
 
+export async function loadOlderCustomerSessionAction(
+  token: string,
+  beforeSessionId: string
+): Promise<{
+  success: boolean;
+  message?: string;
+  data?: {
+    sessionId: string | null;
+    messages: MessageDTO[];
+    hasMore: boolean;
+  };
+}> {
+  if (!token || typeof token !== "string" || token.trim().length === 0) {
+    return { success: false, message: "Invalid session token." };
+  }
+  if (!beforeSessionId || typeof beforeSessionId !== "string" || beforeSessionId.trim().length === 0) {
+    return { success: false, message: "Invalid session reference." };
+  }
+
+  try {
+    const res = await conversationService.loadOlderCustomerSession(
+      token.trim(),
+      beforeSessionId.trim()
+    );
+    return {
+      success: true,
+      data: res,
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load older conversation session.",
+    };
+  }
+}
+
 export async function getTncConfigAction(): Promise<ConversationActionResponse<TncConfigDTO>> {
   const session = await getSession();
   if (!session) {

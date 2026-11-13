@@ -772,7 +772,7 @@ export const conversationService = {
         latestSession.status === "QUEUED" ||
         latestSession.status === "ACTIVE")
     ) {
-      const sessionMessages = ((room as { allMessages?: { sessionId: string; createdAt: Date }[] }).allMessages || []).filter(
+      const sessionMessages = ((room as { latestSessionMessages?: { sessionId: string; createdAt: Date }[] }).latestSessionMessages || []).filter(
         (m) => m.sessionId === latestSession!.id
       );
       const lastMsg = sessionMessages[sessionMessages.length - 1];
@@ -816,12 +816,13 @@ export const conversationService = {
         customer,
         session: null,
         messages: [],
+        hasOlderSessions: false,
         tncConfig,
       };
     }
 
     const rawList =
-      (room as { allMessages?: unknown[] }).allMessages || [];
+      (room as { latestSessionMessages?: unknown[] }).latestSessionMessages || [];
     let messages = (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO);
 
     // If session has no dialogue yet (only SYSTEM message or empty), trigger initial chatbot response
@@ -858,7 +859,23 @@ export const conversationService = {
         customer,
       },
       messages,
+      hasOlderSessions: Boolean((room as { hasOlderSessions?: boolean }).hasOlderSessions),
       tncConfig: tncConfig as TncConfigDTO,
+    };
+  },
+
+  async loadOlderCustomerSession(sessionToken: string, beforeSessionId: string) {
+    const room = await conversationRepository.findRoomRefByToken(sessionToken);
+    if (!room) throw new Error("Conversation room not found");
+
+    const result = await conversationRepository.findOlderCustomerSession(
+      room.id,
+      beforeSessionId
+    );
+    return {
+      sessionId: result.sessionId,
+      messages: result.messages.map(mapMessageDTO),
+      hasMore: result.hasMore,
     };
   },
 
