@@ -29,8 +29,11 @@ import {
   markConversationReadAction,
   resolveConversationAction,
 } from "../actions";
-import { ChatMessageItem } from "./ChatMessageItem";
+import { ChatMessageItem, type SubmittedTicketRef } from "./ChatMessageItem";
 import { ChatComposer } from "./ChatComposer";
+import { getTicketByIdAction, getTicketsByCustomerIdAction } from "@/modules/tickets/actions";
+import { TicketDetailModal } from "@/modules/tickets/components/TicketDetailModal";
+import type { TicketDTO } from "@/modules/tickets/types";
 import type {
   ConversationSessionDTO,
   MessageDTO,
@@ -88,6 +91,12 @@ export function ChatStreamPane({
   const [resolveConfirmOpen, setResolveConfirmOpen] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
+  // In-stream ticket detail modal state
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
+  const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
+  const [openingTicketId, setOpeningTicketId] = useState<string | null>(null);
+  const [customerTickets, setCustomerTickets] = useState<TicketDTO[]>([]);
+
   // Column 3 Drawer & Transfer Modal state (Desktop vs Mobile separation)
   const [isDesktopInfoOpen, setIsDesktopInfoOpen] = useState(true);
   const [isMobileInfoOpen, setIsMobileInfoOpen] = useState(false);
@@ -99,7 +108,7 @@ export function ChatStreamPane({
     const checkLg = () => setIsLgScreen(window.innerWidth >= 1024);
     checkLg();
     window.addEventListener("resize", checkLg);
-    return () => window.removeEventListener("resize", checkLg);
+  return () => window.removeEventListener("resize", checkLg);
   }, []);
 
   const sessionId = selectedSession?.id ?? null;
@@ -167,7 +176,7 @@ export function ChatStreamPane({
     }
 
     void loadDetail(sessionId);
-    return () => {
+  return () => {
       ignore = true;
     };
   }, [sessionId, scrollToBottom]);
@@ -208,7 +217,7 @@ export function ChatStreamPane({
       setError("Percakapan ini telah dialihkan. Anda tidak lagi memiliki akses ke percakapan ini.");
     });
 
-    return () => {
+  return () => {
       unsubscribe();
       unsubscribeRevoked();
     };
@@ -312,6 +321,70 @@ export function ChatStreamPane({
       setIsResolving(false);
     }
   };
+
+  const activeCustomerId = sessionDetail?.customer.id ?? selectedSession?.customer.id ?? null;
+
+  useEffect(() => {
+    if (!activeCustomerId) {
+      setCustomerTickets([]);
+      return;
+    }
+
+    let ignore = false;
+    getTicketsByCustomerIdAction(activeCustomerId)
+      .then((res) => {
+        if (!ignore && res.success && res.data) {
+          setCustomerTickets(res.data);
+        }
+      })
+      .catch(() => {});
+
+    const unsubTickets = realtimeClient.subscribe(
+      `customer:${activeCustomerId}:tickets`,
+      () => {
+        getTicketsByCustomerIdAction(activeCustomerId)
+          .then((res) => {
+            if (!ignore && res.success && res.data) {
+              setCustomerTickets(res.data);
+            }
+          })
+          .catch(() => {});
+      }
+    );
+
+    return () => {
+      ignore = true;
+      unsubTickets();
+    };
+  }, [activeCustomerId]);
+
+  const handleOpenTicketById = useCallback(
+    async (ticketId: string) => {
+      if (!ticketId) return;
+      const cached = customerTickets.find((t) => t.id === ticketId);
+      if (cached) {
+        setSelectedTicket(cached);
+        setTicketModalOpen(true);
+        return;
+      }
+
+      setOpeningTicketId(ticketId);
+      try {
+        const res = await getTicketByIdAction(ticketId);
+        if (res.success && res.data) {
+          setSelectedTicket(res.data);
+          setTicketModalOpen(true);
+        } else {
+          setError(res.message || "Failed to load ticket details.");
+        }
+      } catch {
+        setError("Failed to load ticket details.");
+      } finally {
+        setOpeningTicketId(null);
+      }
+    },
+    [customerTickets]
+  );
 
   if (!selectedSession) {
     return (
@@ -610,7 +683,92 @@ export function ChatStreamPane({
                 prevMsg && msg.sessionId && prevMsg.sessionId && prevMsg.sessionId !== msg.sessionId
               );
 
-              return (
+              // Match form prompt card or FORM_SUBMISSION system pill to its ticket
+              let submittedTicket: SubmittedTicketRef | null = null;
+              const msgMeta = (msg.metadata as Record<string, unknown> | null) || null;
+              if (msg.senderType === "SYSTEM") {
+                if (typeof msgMeta?.ticketId === "string") {
+                  submittedTicket = {
+                    ticketId: msgMeta.ticketId,
+                    ticketNumber:
+                      typeof msgMeta.ticketNumber === "string"
+                        ? msgMeta.ticketNumber
+                        : undefined,
+                  };
+                } else {
+                  const ticketMatch = msg.content.match(/Ticket\s+#([A-Z0-9-]+)/i);
+                  if (ticketMatch) {
+                    const matched = customerTickets.find(
+                      (t) => t.ticketNumber.toLowerCase() === ticketMatch[1].toLowerCase()
+                    );
+                    if (matched) {
+                      submittedTicket = {
+                        ticketId: matched.id,
+                        ticketNumber: matched.ticketNumber,
+                      };
+                    }
+                  }
+                }
+              } else if (msgMeta?.formTemplateId) {
+                const formTemplateIdStr = String(msgMeta.formTemplateId);
+                const afterSlice = messages.slice(idx + 1);
+                const nextFormIdx = afterSlice.findIndex(
+                  (after) =>
+                    after.senderType !== "SYSTEM" &&
+                    Boolean((after.metadata as Record<string, unknown> | null)?.formTemplateId)
+                );
+                const relevantSlice = nextFormIdx >= 0 ? afterSlice.slice(0, nextFormIdx) : afterSlice;
+                const submissionMsg = relevantSlice.find((after) => {
+                  if (after.senderType !== "SYSTEM") return false;
+                  const afterMeta = (after.metadata as Record<string, unknown> | null) || null;
+                  if (
+                    afterMeta?.type === "FORM_SUBMISSION" &&
+                    (!afterMeta?.formTemplateId ||
+                      String(afterMeta.formTemplateId) === formTemplateIdStr)
+                  ) {
+                    return true;
+                  }
+                  return /Customer submitted form/i.test(after.content);
+                });
+                const submissionMeta = (submissionMsg?.metadata as Record<string, unknown> | null) || null;
+                if (typeof submissionMeta?.ticketId === "string") {
+                  submittedTicket = {
+                    ticketId: submissionMeta.ticketId,
+                    ticketNumber:
+                      typeof submissionMeta.ticketNumber === "string"
+                        ? submissionMeta.ticketNumber
+                        : undefined,
+                  };
+                } else if (submissionMsg) {
+                  const ticketMatch = submissionMsg.content.match(/Ticket\s+#([A-Z0-9-]+)/i);
+                  if (ticketMatch) {
+                    const matched = customerTickets.find(
+                      (t) => t.ticketNumber.toLowerCase() === ticketMatch[1].toLowerCase()
+                    );
+                    if (matched) {
+                      submittedTicket = {
+                        ticketId: matched.id,
+                        ticketNumber: matched.ticketNumber,
+                      };
+                    }
+                  }
+                }
+                if (!submittedTicket && msg.sessionId) {
+                  const matchedBySession = customerTickets.find(
+                    (t) =>
+                      t.sessionId === msg.sessionId &&
+                      t.formTemplateId === formTemplateIdStr
+                  );
+                  if (matchedBySession) {
+                    submittedTicket = {
+                      ticketId: matchedBySession.id,
+                      ticketNumber: matchedBySession.ticketNumber,
+                    };
+                  }
+                }
+              }
+
+            return (
                 <div key={msg.id} className="flex flex-col w-full">
                   {isNewDay && (
                     <div className="flex items-center justify-center my-3 select-none">
@@ -646,6 +804,9 @@ export function ChatStreamPane({
                   <ChatMessageItem
                     message={msg}
                     customerName={customerDisplay}
+                    submittedTicket={submittedTicket}
+                    openingTicketId={openingTicketId}
+                    onOpenTicket={handleOpenTicketById}
                   />
                 </div>
               );
@@ -671,6 +832,14 @@ export function ChatStreamPane({
         confirmLabel={isResolving ? "Resolving..." : "Resolve Conversation"}
         onConfirm={() => void handleConfirmResolve()}
         busy={isResolving}
+      />
+
+      {/* In-Stream Ticket Detail Modal */}
+      <TicketDetailModal
+        open={ticketModalOpen}
+        onOpenChange={setTicketModalOpen}
+        ticket={selectedTicket}
+        onTicketUpdated={(updated) => setSelectedTicket(updated)}
       />
     </Flex>
 

@@ -2,14 +2,22 @@
 
 import { useState, useEffect, memo } from "react";
 import Image from "next/image";
-import { Clock, Bot, FileText, Download, X, ExternalLink } from "lucide-react";
+import { Clock, Bot, FileText, Download, X, ExternalLink, Loader2, CheckCircle2 } from "lucide-react";
 import { getMaskedMediaUrl } from "../utils/media";
 import { sanitizeHtml } from "@/lib/sanitize";
 import type { MessageDTO } from "../types";
 
+export interface SubmittedTicketRef {
+  ticketId: string;
+  ticketNumber?: string;
+}
+
 interface ChatMessageItemProps {
   message: MessageDTO;
   customerName: string;
+  submittedTicket?: SubmittedTicketRef | null;
+  openingTicketId?: string | null;
+  onOpenTicket?: (ticketId: string) => void;
 }
 
 interface AttachmentItem {
@@ -86,6 +94,9 @@ function parseAttachments(msg: MessageDTO): AttachmentItem[] {
 export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   customerName,
+  submittedTicket,
+  openingTicketId,
+  onOpenTicket,
 }: ChatMessageItemProps) {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewPdf, setPreviewPdf] = useState<{
@@ -108,11 +119,37 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   // System status / event notification pill
   if (message.senderType === "SYSTEM") {
+    const sysMeta = (message.metadata as Record<string, unknown> | null) || null;
+    const sysTicketId =
+      (typeof sysMeta?.ticketId === "string" ? sysMeta.ticketId : null) ||
+      submittedTicket?.ticketId ||
+      null;
+    const isFormSubmission =
+      sysMeta?.type === "FORM_SUBMISSION" || Boolean(sysTicketId);
+    const isOpeningThisTicket = Boolean(sysTicketId && openingTicketId === sysTicketId);
+
     return (
       <div className="flex justify-center my-2 select-none">
-        <span className="px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans">
-          {message.content} • {formatMessageTime(message.createdAt)}
-        </span>
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-gray-200/80 border border-gray-300/60 rounded-full text-[11px] text-gray-600 font-sans">
+          <span>
+            {message.content} • {formatMessageTime(message.createdAt)}
+          </span>
+          {isFormSubmission && sysTicketId && onOpenTicket && (
+            <button
+              type="button"
+              disabled={isOpeningThisTicket}
+              onClick={() => onOpenTicket(sysTicketId)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[10px] font-semibold transition-colors cursor-pointer shadow-2xs"
+            >
+              {isOpeningThisTicket ? (
+                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+              ) : (
+                <ExternalLink className="w-2.5 h-2.5" />
+              )}
+              <span>Lihat Tiket</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -350,28 +387,59 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             )}
 
             {/* Form Request Intake Card */}
-            {Boolean((message.metadata as Record<string, unknown> | null)?.formTemplateId) && (
-              <div className="mt-2.5 p-3 rounded-xl bg-white text-gray-900 border border-emerald-200 shadow-2xs space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
+            {Boolean((message.metadata as Record<string, unknown> | null)?.formTemplateId) && (() => {
+              const isOpeningCardTicket = Boolean(
+                submittedTicket?.ticketId && openingTicketId === submittedTicket.ticketId
+              );
+              return (
+                <div className="mt-2.5 p-3 rounded-xl bg-white text-gray-900 border border-emerald-200 shadow-2xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs text-gray-900 leading-tight truncate">
+                          {String((message.metadata as Record<string, unknown>).formTitle || "Customer Intake Form")}
+                        </p>
+                        <span className="text-[10px] text-gray-400 font-mono">
+                          #{String((message.metadata as Record<string, unknown>).formCode || "form")}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-bold text-xs text-gray-900 leading-tight">
-                        {String((message.metadata as Record<string, unknown>).formTitle || "Customer Intake Form")}
-                      </p>
-                      <span className="text-[10px] text-gray-400 font-mono">
-                        #{String((message.metadata as Record<string, unknown>).formCode || "form")}
+                    {submittedTicket ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Submitted</span>
                       </span>
-                    </div>
+                    ) : (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        Form Sent
+                      </span>
+                    )}
                   </div>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Form Sent
-                  </span>
+
+                  {submittedTicket && onOpenTicket && (
+                    <button
+                      type="button"
+                      disabled={isOpeningCardTicket}
+                      onClick={() => onOpenTicket(submittedTicket.ticketId)}
+                      className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-60 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {isOpeningCardTicket ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        Lihat Data Pengaduan
+                        {submittedTicket.ticketNumber ? ` (#${submittedTicket.ticketNumber})` : ""}
+                      </span>
+                    </button>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Embedded Files inside Mixed Bubble */}
             {fileAttachments.length > 0 && (
