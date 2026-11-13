@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { MousePointerClick, UserCheck, CheckCircle2 } from "lucide-react";
+import { MousePointerClick, Image as ImageIcon, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
 import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
@@ -39,9 +39,12 @@ export const ButtonNode = memo(function ButtonNode({
             {data.title || "Button Prompt"}
           </span>
         </div>
-        <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded">
-          {buttons.length}/3
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {data.mediaUrl && <ImageIcon size={13} className="text-neutral-400 shrink-0" />}
+          <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded">
+            {buttons.length}/3
+          </span>
+        </div>
       </div>
 
       {/* Body */}

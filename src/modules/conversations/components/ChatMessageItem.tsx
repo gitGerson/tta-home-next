@@ -78,7 +78,8 @@ function parseAttachments(msg: MessageDTO): AttachmentItem[] {
   if (msg.mediaUrl && !list.some((a) => a.url === msg.mediaUrl)) {
     const isImg = Boolean(
       msg.mediaUrl.match(/\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i) ||
-      msg.mediaUrl.startsWith("data:image/")
+      msg.mediaUrl.startsWith("data:image/") ||
+      msg.mediaUrl.startsWith("/api/chatbot/media")
     );
     const fileName = msg.mediaUrl.split("/").pop()?.split("?")[0] || (isImg ? "Gambar" : "Dokumen");
     list.push({
@@ -328,7 +329,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         {/* 3. Text Message Bubble (and mixed attachments) */}
         {(!isImageOnly && !isFileOnly) && (
           <div
-            className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl shadow-xs transition-opacity ${
+            className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl overflow-hidden shadow-xs transition-opacity ${
               message.pending ? "opacity-75" : ""
             } ${
               isAgent
@@ -338,6 +339,29 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   : "bg-white text-gray-900 border border-gray-200/90 rounded-tl-xs"
             }`}
           >
+            {/* Header Images inside Mixed Bubble (flush edge-to-edge at top) */}
+            {imageAttachments.length > 0 && (
+              <div className="-mx-3.5 -mt-3.5 mb-2.5 flex flex-col border-b border-black/5 bg-neutral-50">
+                {imageAttachments.map((img, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setPreviewImage(img.url)}
+                    className="block cursor-pointer focus:outline-none w-full"
+                  >
+                    <Image
+                      src={img.url}
+                      alt={img.fileName || "Foto lampiran"}
+                      width={360}
+                      height={280}
+                      unoptimized
+                      className="w-full h-auto max-h-80 object-contain hover:opacity-95 transition-opacity block"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Text Body */}
             {hasText && (
               <div
@@ -359,30 +383,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     {message.content}
                   </p>
                 )}
-              </div>
-            )}
-
-            {/* Embedded Images inside Mixed Bubble */}
-            {imageAttachments.length > 0 && (
-              <div className={`flex flex-col gap-2 ${hasText ? "mt-2.5 pt-2 border-t border-white/20" : ""}`}>
-                {imageAttachments.map((img, i) => (
-                  <div key={i} className="rounded-xl overflow-hidden border border-black/10 bg-black/5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewImage(img.url)}
-                      className="block cursor-pointer focus:outline-none"
-                    >
-                      <Image
-                        src={img.url}
-                        alt={img.fileName || "Foto lampiran"}
-                        width={320}
-                        height={240}
-                        unoptimized
-                        className="max-h-60 w-auto object-contain hover:opacity-95 transition-opacity"
-                      />
-                    </button>
-                  </div>
-                ))}
               </div>
             )}
 

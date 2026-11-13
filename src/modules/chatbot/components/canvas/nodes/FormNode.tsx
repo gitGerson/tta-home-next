@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { FileText, UserCheck, CheckCircle2 } from "lucide-react";
+import { FileText, Image as ImageIcon, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
 import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
@@ -38,6 +38,7 @@ export const FormNode = memo(function FormNode({
             {data.title || "Custom Form Prompt"}
           </span>
         </div>
+        {data.mediaUrl && <ImageIcon size={13} className="text-neutral-400 shrink-0" />}
       </div>
 
       {/* Body */}

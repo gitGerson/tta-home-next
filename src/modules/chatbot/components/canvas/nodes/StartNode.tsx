@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Play } from "lucide-react";
+import { Play, Image as ImageIcon } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
 import type { CustomFlowNode } from "../../../types";
 
@@ -23,14 +23,15 @@ export const StartNode = memo(function StartNode({
         <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
           <Play size={14} className="fill-emerald-800" />
         </div>
-        <div>
-          <div className="text-xs font-bold text-neutral-900 tracking-tight">
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-bold text-neutral-900 tracking-tight truncate">
             {data.title || "Start"}
           </div>
           <div className="text-[10px] text-neutral-500 leading-tight">
             Entry Point
           </div>
         </div>
+        {data.mediaUrl && <ImageIcon size={13} className="text-neutral-400 shrink-0" />}
       </div>
 
       <Handle

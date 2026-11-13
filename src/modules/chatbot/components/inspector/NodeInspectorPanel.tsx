@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { TextField, Button, Select, Badge, IconButton, Tooltip } from "@radix-ui/themes";
 import {
   MessageCopyEditor,
@@ -26,6 +26,8 @@ import {
   Pencil,
   Repeat,
   PanelRightClose,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import type {
   CustomFlowNode,
@@ -107,6 +109,9 @@ export function NodeInspectorPanel({
   availableBotResponses = [],
 }: NodeInspectorPanelProps) {
   const messageEditorRef = useRef<MessageCopyEditorHandle>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
   if (!selectedNode) {
     return (
@@ -397,23 +402,113 @@ export function NodeInspectorPanel({
           </div>
         )}
 
-        {/* Section 3: Media Attachment URL */}
-        {!isStart && !isReuse && (
-          <div className="space-y-1.5">
+        {/* Section 3: Image Attachment (Every Node) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
             <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
               <ImageIcon size={12} className="text-neutral-400" />
-              <span>Media Attachment URL (Optional)</span>
+              <span>Image Attachment (Optional)</span>
             </label>
-            <TextField.Root
-              size="2"
-              disabled={!isEditing}
-              value={data.mediaUrl || ""}
-              onChange={(e) => onUpdateNodeData(id, { mediaUrl: e.target.value || null })}
-              placeholder="https://.../banner.png"
-              className="w-full !rounded-lg"
-            />
+            {isEditing && (
+              <>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setImageUploadError(null);
+                    setIsUploadingImage(true);
+                    try {
+                      const fd = new FormData();
+                      fd.append("file", file);
+                      const res = await fetch("/api/chatbot/media/upload", {
+                        method: "POST",
+                        body: fd,
+                      });
+                      const json = (await res.json()) as {
+                        success?: boolean;
+                        url?: string;
+                        error?: string;
+                      };
+                      if (!res.ok || !json.success || !json.url) {
+                        setImageUploadError(json.error || "Gagal mengunggah gambar.");
+                        return;
+                      }
+                      onUpdateNodeData(id, { mediaUrl: json.url });
+                    } catch {
+                      setImageUploadError("Gagal mengunggah gambar.");
+                    } finally {
+                      setIsUploadingImage(false);
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  disabled={isUploadingImage}
+                  onClick={() => imageInputRef.current?.click()}
+                  className="cursor-pointer text-[10px] h-6 px-2 rounded-md font-medium"
+                >
+                  {isUploadingImage ? (
+                    <>
+                      <Loader2 size={11} className="mr-1 animate-spin" />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={11} className="mr-1" />
+                      Upload Image
+                    </>
+                  )}
+                </Button>
+              </>
+            )}
           </div>
-        )}
+
+          <TextField.Root
+            size="2"
+            disabled={!isEditing}
+            value={data.mediaUrl || ""}
+            onChange={(e) => {
+              setImageUploadError(null);
+              onUpdateNodeData(id, { mediaUrl: e.target.value || null });
+            }}
+            placeholder="https://.../banner.png atau upload gambar"
+            className="w-full !rounded-lg"
+          />
+
+          {imageUploadError && (
+            <p className="text-[11px] text-red-600">{imageUploadError}</p>
+          )}
+
+          {data.mediaUrl && (
+            <div className="relative overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={data.mediaUrl}
+                alt="Node attachment preview"
+                className="w-full max-h-40 object-contain bg-neutral-50 block"
+              />
+              {isEditing && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateNodeData(id, { mediaUrl: null })}
+                  className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors cursor-pointer"
+                  title="Remove image"
+                  aria-label="Remove image"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Section 4A: Quick Reply Buttons (type === "button") */}
         {type === "button" && (

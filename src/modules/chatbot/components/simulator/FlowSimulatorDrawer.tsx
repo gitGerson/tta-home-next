@@ -687,15 +687,15 @@ export function FlowSimulatorDrawer({
               </div>
 
               {/* Bot Bubble */}
-              <div className="p-3 rounded-2xl rounded-tl-xs bg-white text-gray-800 border border-gray-200/80 text-xs sm:text-[13px] leading-relaxed shadow-2xs w-full break-words space-y-2">
-                {/* Media Image */}
+              <div className="p-3 rounded-2xl rounded-tl-xs overflow-hidden bg-white text-gray-800 border border-gray-200/80 text-xs sm:text-[13px] leading-relaxed shadow-2xs w-full break-words space-y-2">
+                {/* Header Media Image (flush edge-to-edge at top of bubble) */}
                 {m.mediaUrl && (
-                  <div className="overflow-hidden rounded-xl border border-black/10 max-w-[280px]">
+                  <div className="-mx-3 -mt-3 mb-2.5 border-b border-black/5 bg-neutral-50">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={m.mediaUrl}
                       alt="Media Lampiran"
-                      className="max-h-56 w-full rounded-xl object-cover"
+                      className="w-full h-auto max-h-80 object-contain block"
                     />
                   </div>
                 )}

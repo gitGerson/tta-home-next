@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Repeat, ArrowRight, CornerDownRight } from "lucide-react";
+import { Repeat, ArrowRight, CornerDownRight, Image as ImageIcon } from "lucide-react";
 import type { CustomFlowNode } from "../../../types";
 
 export const ReuseNode = memo(function ReuseNode({
@@ -33,9 +33,12 @@ export const ReuseNode = memo(function ReuseNode({
             {data.title || "Reuse Bot Response"}
           </span>
         </div>
-        <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded">
-          Reuse
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {data.mediaUrl && <ImageIcon size={13} className="text-neutral-400 shrink-0" />}
+          <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded">
+            Reuse
+          </span>
+        </div>
       </div>
 
       {/* Body */}

@@ -111,7 +111,8 @@ function getRawAttachments(message: MessageDTO): AttachmentItem[] {
     const url = message.mediaUrl;
     const isImg =
       /\.(jpeg|jpg|png|gif|webp|svg|bmp|avif)(\?.*)?$/i.test(url) ||
-      url.startsWith("data:image/");
+      url.startsWith("data:image/") ||
+      url.startsWith("/api/chatbot/media");
     let fileName = "";
     try {
       const pathname = new URL(url).pathname;
@@ -978,35 +979,31 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
               ) : (
                 /* Standard Message Bubble: Text, files, or captioned images */
                 <div
-                  className={`p-3 rounded-2xl text-xs sm:text-[13px] leading-relaxed break-words shadow-2xs ${
+                  className={`p-3 rounded-2xl overflow-hidden text-xs sm:text-[13px] leading-relaxed break-words shadow-2xs ${
                     isMe
                       ? "bg-[#15803d] text-white rounded-tr-xs"
                       : "bg-white text-gray-800 border border-gray-200/80 rounded-tl-xs"
                   } ${msg.pending ? "opacity-75" : ""}`}
                 >
-                  {/* Captioned images */}
+                  {/* Header / Captioned images (flush edge-to-edge at top of bubble) */}
                   {imageAttachments.length > 0 && (
-                    <div className="mb-2 flex flex-col gap-1.5">
+                    <div className="-mx-3 -mt-3 mb-2.5 flex flex-col border-b border-black/5 bg-neutral-50">
                       {imageAttachments.map((img, i) => (
-                        <div
+                        <button
                           key={i}
-                          className="overflow-hidden rounded-xl border border-black/10 max-w-[280px]"
+                          type="button"
+                          onClick={() => setPreviewImage(img.url)}
+                          className="block cursor-pointer focus:outline-none w-full"
                         >
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImage(img.url)}
-                            className="block cursor-pointer focus:outline-none w-full"
-                          >
-                            <Image
-                              src={img.url}
-                              alt={img.fileName || "Foto lampiran"}
-                              width={280}
-                              height={200}
-                              unoptimized
-                              className="max-h-56 h-auto w-full rounded-xl object-cover hover:opacity-95 transition-opacity"
-                            />
-                          </button>
-                        </div>
+                          <Image
+                            src={img.url}
+                            alt={img.fileName || "Foto lampiran"}
+                            width={360}
+                            height={280}
+                            unoptimized
+                            className="w-full h-auto max-h-80 object-contain hover:opacity-95 transition-opacity block"
+                          />
+                        </button>
                       ))}
                     </div>
                   )}
