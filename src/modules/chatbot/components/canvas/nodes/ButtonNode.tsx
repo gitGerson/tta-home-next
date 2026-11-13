@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { MousePointerClick, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
+import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
 
 export const ButtonNode = memo(function ButtonNode({
@@ -46,7 +47,7 @@ export const ButtonNode = memo(function ButtonNode({
       {/* Body */}
       <div className="p-3 space-y-2.5">
         <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-          {data.text || <span className="text-neutral-400 italic">Select an option...</span>}
+          {stripHtmlToText(data.text) || <span className="text-neutral-400 italic">Select an option...</span>}
         </p>
 
         {/* Buttons List with individual right handles and quick add */}

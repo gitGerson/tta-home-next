@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { ListFilter, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
+import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
 
 export const ListNode = memo(function ListNode({
@@ -46,7 +47,7 @@ export const ListNode = memo(function ListNode({
       {/* Body */}
       <div className="p-3 space-y-2">
         <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-          {data.text || <span className="text-neutral-400 italic">Select from list below...</span>}
+          {stripHtmlToText(data.text) || <span className="text-neutral-400 italic">Select from list below...</span>}
         </p>
 
         {/* List items with right handles and quick add */}

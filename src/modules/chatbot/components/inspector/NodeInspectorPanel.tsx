@@ -1,6 +1,12 @@
 "use client";
 
-import { TextField, TextArea, Button, Select, Badge, IconButton, Tooltip } from "@radix-ui/themes";
+import { useRef } from "react";
+import { TextField, Button, Select, Badge, IconButton, Tooltip } from "@radix-ui/themes";
+import {
+  MessageCopyEditor,
+  type MessageCopyEditorHandle,
+} from "./MessageCopyEditor";
+import { stripHtmlToText } from "../../utils/rich-text";
 import {
   X,
   Trash2,
@@ -100,6 +106,8 @@ export function NodeInspectorPanel({
   onEnableEditing,
   availableBotResponses = [],
 }: NodeInspectorPanelProps) {
+  const messageEditorRef = useRef<MessageCopyEditorHandle>(null);
+
   if (!selectedNode) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center text-neutral-400 bg-white select-none relative">
@@ -132,6 +140,10 @@ export function NodeInspectorPanel({
   const IconComponent = meta.icon;
 
   const handleInsertVariable = (varName: string) => {
+    if (messageEditorRef.current) {
+      messageEditorRef.current.insertVariable(varName);
+      return;
+    }
     const current = data.text || "";
     onUpdateNodeData(id, { text: `${current} {{${varName}}}` });
   };
@@ -330,7 +342,7 @@ export function NodeInspectorPanel({
                           <span className="font-semibold text-neutral-800">{n.title}</span>
                           {n.snippet && (
                             <span className="text-neutral-400 text-[10px] truncate max-w-[160px]">
-                              - &ldquo;{n.snippet.slice(0, 25)}&hellip;&rdquo;
+                              - &ldquo;{stripHtmlToText(n.snippet).slice(0, 25)}&hellip;&rdquo;
                             </span>
                           )}
                         </div>
@@ -349,17 +361,17 @@ export function NodeInspectorPanel({
               <label className="text-[11px] font-semibold text-neutral-700">
                 Message Copy
               </label>
-              <span className="text-[10px] text-neutral-400 font-normal">Supports markdown</span>
+              <span className="text-[10px] text-neutral-400 font-normal">
+                {isEditing ? "Select text for formatting" : "Rich text"}
+              </span>
             </div>
 
-            <TextArea
-              size="2"
-              rows={4}
+            <MessageCopyEditor
+              ref={messageEditorRef}
               disabled={!isEditing}
               value={data.text || ""}
-              onChange={(e) => onUpdateNodeData(id, { text: e.target.value })}
+              onChange={(html) => onUpdateNodeData(id, { text: html })}
               placeholder="Ketik template balasan pesan untuk pelanggan..."
-              className="w-full !rounded-lg !text-xs font-sans"
             />
 
             {/* Variable Inserters */}

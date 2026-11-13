@@ -63,6 +63,7 @@ import { FlowChannelBindingDialog } from "./channels/FlowChannelBindingDialog";
 import { ReuseBotResponseDialog } from "./canvas/dialogs/ReuseBotResponseDialog";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
+import { stripHtmlToText } from "../utils/rich-text";
 import { realtimeClient } from "@/realtime/client";
 import {
   listChatbotFlowsAction,
@@ -976,7 +977,9 @@ export function ChatbotWorkspace() {
         id: n.id,
         title: n.data.title || `Node ${n.id}`,
         type: n.type,
-        snippet: n.data.text || (n.type === "form" ? n.data.formTemplateTitle || "Form" : ""),
+        snippet:
+          stripHtmlToText(n.data.text) ||
+          (n.type === "form" ? n.data.formTemplateTitle || "Form" : ""),
       }));
   }, [nodes]);
 

@@ -310,10 +310,10 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               >
                 {isHtml ? (
                   <div
-                    className={`tiptap-content break-words [&_strong]:font-bold [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono ${
+                    className={`tiptap-content break-words [&_strong]:font-bold [&_em]:italic [&_u]:underline [&_s]:line-through [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono ${
                       isAgent
                         ? "text-white [&_p]:text-white [&_span]:text-white [&_strong]:text-white [&_em]:text-white [&_code]:bg-emerald-800/60 [&_code]:text-emerald-100 [&_a]:text-emerald-100 [&_a]:underline hover:[&_a]:text-white"
-                        : "[&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline"
+                        : "[&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_a]:text-[#15803d] [&_a]:underline [&_a]:font-medium hover:[&_a]:text-emerald-800"
                     }`}
                     dangerouslySetInnerHTML={{ __html: sanitizeHtml(message.content) }}
                   />

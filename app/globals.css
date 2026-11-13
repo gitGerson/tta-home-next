@@ -65,14 +65,14 @@ body {
 }
 
 .tiptap-content p.is-editor-empty:first-child::before {
-  content: "Type a reply...";
+  content: attr(data-placeholder);
   float: left;
   color: #9ca3af;
   pointer-events: none;
   height: 0;
 }
 
-@media (min-width: 640px) {
+@media (max-width: 639px) {
   .tiptap-content p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
   }

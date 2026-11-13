@@ -20,6 +20,8 @@ import type { TncConfigDTO } from "@/modules/conversations/types";
 import { getTncConfigAction } from "@/modules/conversations/actions";
 import { DEFAULT_TNC_CONFIG } from "@/modules/conversations/services/tnc.service";
 import { CustomerTncModal } from "@/modules/conversations/components/CustomerTncModal";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { isHtmlContent } from "../../utils/rich-text";
 import type { Edge } from "@xyflow/react";
 
 interface FlowSimulatorDrawerProps {
@@ -699,7 +701,16 @@ export function FlowSimulatorDrawer({
                 )}
 
                 {/* Text Content */}
-                {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                {m.text && (
+                  isHtmlContent(m.text) ? (
+                    <div
+                      className="tiptap-content break-words [&_strong]:font-bold [&_em]:italic [&_u]:underline [&_s]:line-through [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:bg-gray-100 [&_code]:text-emerald-700 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-sm [&_code]:font-mono [&_a]:text-[#15803d] [&_a]:underline [&_a]:font-medium hover:[&_a]:text-emerald-800"
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(m.text) }}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap">{m.text}</p>
+                  )
+                )}
 
                 {/* Interactive Button Options */}
                 {m.buttons && m.buttons.length > 0 && (

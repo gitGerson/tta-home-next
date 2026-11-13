@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { FileText, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
+import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
 
 export const FormNode = memo(function FormNode({
@@ -42,7 +43,7 @@ export const FormNode = memo(function FormNode({
       {/* Body */}
       <div className="p-3 space-y-2">
         <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-          {data.text || "Please fill in the following form:"}
+          {stripHtmlToText(data.text) || "Please fill in the following form:"}
         </p>
 
         <div className="p-2 bg-amber-50/60 rounded-lg border border-amber-200/60 text-xs">

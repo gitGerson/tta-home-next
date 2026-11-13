@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { MessageSquareText, Image as ImageIcon, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
+import { stripHtmlToText } from "../../../utils/rich-text";
 import type { CustomFlowNode } from "../../../types";
 
 export const TextNode = memo(function TextNode({
@@ -43,7 +44,7 @@ export const TextNode = memo(function TextNode({
       {/* Body */}
       <div className="p-3 space-y-2">
         <p className="text-xs text-neutral-600 line-clamp-3 leading-relaxed font-sans">
-          {data.text || <span className="text-neutral-400 italic">No message text configured...</span>}
+          {stripHtmlToText(data.text) || <span className="text-neutral-400 italic">No message text configured...</span>}
         </p>
 
         {/* Action badge if configured */}
