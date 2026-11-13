@@ -28,6 +28,7 @@ import {
   Building2,
   CheckCircle2,
   RotateCcw,
+  Download,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
@@ -259,11 +260,44 @@ export function TicketDetailModal({
       })}`}
       maxWidth="840px"
       footer={
-        <Flex justify="end">
+        <Flex justify="between" align="center" wrap="wrap" gap="2" className="w-full">
+          <Flex gap="2" align="center">
+            <Button
+              variant="soft"
+              color="jade"
+              asChild
+              className="cursor-pointer"
+            >
+              <a
+                href={`/api/tickets/${currentTicket.id}/pdf?inline=1`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={14} />
+                <span>Preview PDF</span>
+              </a>
+            </Button>
+            <Button
+              variant="solid"
+              color="jade"
+              asChild
+              className="cursor-pointer"
+            >
+              <a
+                href={`/api/tickets/${currentTicket.id}/pdf`}
+                download={`Ticket-${currentTicket.ticketNumber}.pdf`}
+              >
+                <Download size={14} />
+                <span>Download PDF</span>
+              </a>
+            </Button>
+          </Flex>
+
           <Button
             variant="soft"
             color="gray"
             onClick={() => onOpenChange(false)}
+            className="cursor-pointer"
           >
             Close
           </Button>
