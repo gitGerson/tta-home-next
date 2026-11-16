@@ -10,6 +10,7 @@ import type {
   PaginatedResult,
 } from "../types";
 import type { TicketStatus, TicketPriority, Prisma } from "@prisma/client";
+import type { FormFieldDefinition } from "@/modules/forms/types";
 import { checkTicketTransition, isReopen } from "../status-rules";
 
 async function mapAttachmentDTO(raw: {
@@ -68,6 +69,9 @@ async function mapTicketDTO(raw: TicketWithDetails): Promise<TicketDTO> {
     sessionId: raw.sessionId,
     formTemplateId: raw.formTemplateId,
     formTemplateTitle: raw.formTemplate?.title || null,
+    formFields: Array.isArray(raw.formTemplate?.fields)
+      ? (raw.formTemplate.fields as unknown as FormFieldDefinition[])
+      : null,
     category: raw.category,
     title: raw.title,
     status: raw.status as TicketDTO["status"],

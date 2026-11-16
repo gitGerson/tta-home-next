@@ -37,7 +37,20 @@ export const createFormTemplateSchema = z.object({
   category: z.enum(["GENERAL", "PRODUK", "KULINER"]).default("GENERAL"),
   fields: z
     .array(formFieldDefinitionSchema)
-    .min(1, "At least one form field is required"),
+    .min(1, "At least one form field is required")
+    .superRefine((fields, ctx) => {
+      const seen = new Set<string>();
+      fields.forEach((field, index) => {
+        if (seen.has(field.name)) {
+          ctx.addIssue({
+            code: "custom",
+            message: `Duplicate field key "${field.name}"`,
+            path: [index, "name"],
+          });
+        }
+        seen.add(field.name);
+      });
+    }),
   isActive: z.boolean().default(true),
 });
 

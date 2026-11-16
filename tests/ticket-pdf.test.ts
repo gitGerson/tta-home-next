@@ -14,6 +14,10 @@ describe("ticket PDF generator", () => {
       sessionId: "sess_001",
       formTemplateId: "tmpl_001",
       formTemplateTitle: "[PRODUK] Form Keluhan Produk",
+      formFields: [
+        { id: "f1", name: "nama_produk", label: "Nama Produk", type: "TEXT", required: true },
+        { id: "f2", name: "kronologi_keluhan", label: "Kronologi Keluhan", type: "TEXTAREA", required: true },
+      ],
       category: "PRODUK",
       title: "Kemasan produk teh melati bocor",
       status: "IN_PROGRESS",

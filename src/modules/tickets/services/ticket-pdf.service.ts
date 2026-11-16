@@ -5,6 +5,7 @@ import { storageAdapter } from "@/infrastructure/storage/adapter";
 import { formatPhoneNumber } from "@/modules/conversations/utils/format";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketPriorityType, TicketStatusType } from "../types";
+import { buildFormAnswerRows } from "../utils/form-answers";
 
 const INK = {
   black: "#111827",
@@ -122,12 +123,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatFieldLabel(key: string): string {
-  return key
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function formatFormValue(val: unknown): string {
@@ -404,7 +399,7 @@ export async function generateTicketPdfBuffer(params: {
     // -------------------------------------------------------------------------
     drawSectionHeading("Data Isian Formulir");
 
-    const formEntries = Object.entries(ticket.formData || {});
+    const formEntries = buildFormAnswerRows(ticket.formData, ticket.formFields);
     if (formEntries.length === 0) {
       ensureSpace(24);
       doc
@@ -440,9 +435,9 @@ export async function generateTicketPdfBuffer(params: {
         });
       doc.y = thY + 20;
 
-      formEntries.forEach(([key, rawVal], index) => {
-        const label = formatFieldLabel(key);
-        const valueText = formatFormValue(rawVal);
+      formEntries.forEach((row, index) => {
+        const label = row.label;
+        const valueText = formatFormValue(row.value);
 
         doc.font("Helvetica-Bold").fontSize(8.5);
         const labelH = doc.heightOfString(label, { width: labelColW - 14 });

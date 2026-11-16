@@ -43,6 +43,7 @@ import { EscalateToHomeModal } from "@/modules/work-orders/components/EscalateTo
 import { getWorkOrderDetailsAction } from "@/modules/work-orders/actions";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketStatusType, TicketPriorityType } from "../types";
+import { buildFormAnswerRows } from "../utils/form-answers";
 import { getCustomerInitials, formatPhoneNumber } from "@/modules/conversations/utils/format";
 
 interface TicketDetailModalProps {
@@ -634,13 +635,13 @@ export function TicketDetailModal({
             </Text>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {Object.entries(currentTicket.formData).map(([key, val]) => (
+              {buildFormAnswerRows(currentTicket.formData, currentTicket.formFields).map(({ key, label, value: val }) => (
                 <Box
                   key={key}
                   className="p-2.5 bg-white border border-neutral-200/80 rounded-md"
                 >
-                  <label className="text-[11px] font-semibold text-neutral-500 block uppercase tracking-wider mb-0.5">
-                    {key.replace(/_/g, " ")}
+                  <label className="text-[11px] font-semibold text-neutral-500 block mb-0.5">
+                    {label}
                   </label>
                   <Text size="2" className="text-neutral-900 font-medium break-words">
                     {typeof val === "object"

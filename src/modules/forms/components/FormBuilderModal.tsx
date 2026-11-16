@@ -71,11 +71,15 @@ const FIELD_TYPES: { label: string; value: FormFieldType }[] = [
 ];
 
 function generateFieldKey(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, "_")
-    .replace(/_+/g, "_")
-    .slice(0, 32) || "field";
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_+/, "")
+      .slice(0, 32)
+      .replace(/_+$/, "") || "field"
+  );
 }
 
 export function FormBuilderModal({
@@ -94,6 +98,9 @@ export function FormBuilderModal({
   const [isActive, setIsActive] = useState(true);
   const [fields, setFields] = useState<FormFieldDefinition[]>([]);
   const [activeTab, setActiveTab] = useState<"builder" | "preview">("builder");
+  // Field ids whose key still follows the label. Keys of saved fields are never
+  // auto-renamed, otherwise answers on existing tickets lose their label.
+  const [autoKeyIds, setAutoKeyIds] = useState<Set<string>>(new Set());
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -113,6 +120,7 @@ export function FormBuilderModal({
         setCategory(template.category);
         setIsActive(template.isActive);
         setFields(JSON.parse(JSON.stringify(template.fields)));
+        setAutoKeyIds(new Set());
       } else {
         setCode("");
         setTitle("");
@@ -121,6 +129,7 @@ export function FormBuilderModal({
         setIsActive(true);
         // Default with 2 starter fields
         setFields(JSON.parse(JSON.stringify(DEFAULT_STARTER_FIELDS)));
+        setAutoKeyIds(new Set(DEFAULT_STARTER_FIELDS.map((f) => f.id)));
       }
       setErrorMessage(null);
       setActiveTab("builder");
@@ -140,6 +149,16 @@ export function FormBuilderModal({
         required: false,
       },
     ]);
+    setAutoKeyIds((prev) => new Set(prev).add(id));
+  };
+
+  const handleKeyManuallyEdited = (id: string) => {
+    setAutoKeyIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
   };
 
   const handleUpdateField = (
@@ -213,6 +232,17 @@ export function FormBuilderModal({
         }
       }
       sanitizedFields.push({ ...f, name: fieldKey });
+    }
+
+    const seenKeys = new Set<string>();
+    for (const f of sanitizedFields) {
+      if (seenKeys.has(f.name)) {
+        setErrorMessage(
+          `Field key "${f.name}" is used more than once. Each field needs a unique key.`
+        );
+        return;
+      }
+      seenKeys.add(f.name);
     }
 
     setIsSubmitting(true);
@@ -421,6 +451,8 @@ export function FormBuilderModal({
                   field={field}
                   index={idx}
                   total={fields.length}
+                  autoKey={autoKeyIds.has(field.id)}
+                  onKeyManuallyEdited={() => handleKeyManuallyEdited(field.id)}
                   onChange={(patch) => handleUpdateField(idx, patch)}
                   onRemove={() => handleRemoveField(idx)}
                   onMove={(dir) => handleMoveField(idx, dir)}
@@ -572,6 +604,8 @@ function FieldEditorItem({
   field,
   index,
   total,
+  autoKey,
+  onKeyManuallyEdited,
   onChange,
   onRemove,
   onMove,
@@ -579,6 +613,8 @@ function FieldEditorItem({
   field: FormFieldDefinition;
   index: number;
   total: number;
+  autoKey: boolean;
+  onKeyManuallyEdited: () => void;
   onChange: (patch: Partial<FormFieldDefinition>) => void;
   onRemove: () => void;
   onMove: (direction: "up" | "down") => void;
@@ -658,12 +694,9 @@ function FieldEditorItem({
             value={field.label}
             onChange={(e) => {
               const label = e.target.value;
-              onChange({
-                label,
-                name: field.name.startsWith("field_")
-                  ? generateFieldKey(label)
-                  : field.name,
-              });
+              onChange(
+                autoKey ? { label, name: generateFieldKey(label) } : { label }
+              );
             }}
           />
         </Box>
@@ -676,11 +709,12 @@ function FieldEditorItem({
             size="1"
             placeholder="field_key"
             value={field.name}
-            onChange={(e) =>
+            onChange={(e) => {
+              onKeyManuallyEdited();
               onChange({
                 name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""),
-              })
-            }
+              });
+            }}
             className="font-mono text-xs"
           />
         </Box>

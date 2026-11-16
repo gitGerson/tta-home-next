@@ -1,3 +1,5 @@
+import type { FormFieldDefinition } from "@/modules/forms/types";
+
 export type TicketStatusType =
   | "NEW"
   | "IN_PROGRESS"
@@ -40,6 +42,8 @@ export interface TicketDTO {
   sessionId?: string | null;
   formTemplateId?: string | null;
   formTemplateTitle?: string | null;
+  /** Current template field definitions, used to label `formData` answers. */
+  formFields?: FormFieldDefinition[] | null;
   category: string;
   title: string;
   status: TicketStatusType;

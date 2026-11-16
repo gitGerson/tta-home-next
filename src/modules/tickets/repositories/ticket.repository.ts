@@ -41,6 +41,7 @@ export const ticketIncludeAll = {
       id: true,
       title: true,
       code: true,
+      fields: true,
     },
   },
   assignedAgent: {
