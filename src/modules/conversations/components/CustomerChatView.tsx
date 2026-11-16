@@ -446,10 +446,11 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
               {optionIdx + 1}.
             </span>
           ) : null;
+          // min-w-0 + wrapping keeps long labels inside the bubble on narrow screens
           const label = (
-            <div className="flex items-center gap-2 truncate pr-2">
+            <div className="flex items-start gap-2 min-w-0 flex-1 pr-2">
               {number}
-              <span className="truncate">{option.label}</span>
+              <span className="min-w-0 break-words">{option.label}</span>
             </div>
           );
 
@@ -979,7 +980,7 @@ export function CustomerChatView({ token, initialData }: CustomerChatViewProps) 
               ) : (
                 /* Standard Message Bubble: Text, files, or captioned images */
                 <div
-                  className={`p-3 rounded-2xl overflow-hidden text-xs sm:text-[13px] leading-relaxed break-words shadow-2xs ${
+                  className={`p-3 max-w-full min-w-0 rounded-2xl overflow-hidden text-xs sm:text-[13px] leading-relaxed break-words shadow-2xs ${
                     isMe
                       ? "bg-[#15803d] text-white rounded-tr-xs"
                       : "bg-white text-gray-800 border border-gray-200/80 rounded-tl-xs"
