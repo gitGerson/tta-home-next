@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  Copy,
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
 import {
@@ -40,6 +41,8 @@ import {
   updateTicketPriorityAction,
 } from "../actions";
 import { TicketDetailModal } from "./TicketDetailModal";
+import { buildFormAnswerText } from "../utils/form-answers";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import type {
   TicketDTO,
@@ -126,6 +129,24 @@ export function TicketsWorkspace() {
 
   // Detail Modal state
   const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{
+    ticketId: string;
+    ok: boolean;
+  } | null>(null);
+
+  const handleCopySubmittedData = async (t: TicketDTO) => {
+    const text = buildFormAnswerText(
+      t.formData,
+      t.formFields,
+      t.formTemplateTitle || t.title
+    );
+    const ok = await copyTextToClipboard(text);
+    setCopyFeedback({ ticketId: t.id, ok });
+    setTimeout(
+      () => setCopyFeedback((cur) => (cur?.ticketId === t.id ? null : cur)),
+      2000
+    );
+  };
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const showFeedback = (text: string, type: "success" | "error" = "success") => {
@@ -564,7 +585,7 @@ export function TicketsWorkspace() {
               <Table.ColumnHeaderCell className="w-24 text-center">Category</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell className="w-28 text-center">Priority</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell className="w-28 text-center">Status</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell className="w-48 text-right">Action</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell className="w-64 text-right">Action</Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
 
@@ -745,6 +766,29 @@ export function TicketsWorkspace() {
                           >
                             <FlowIcon size={12} className="mr-1" />
                             {nextFlow.label}
+                          </Button>
+                        );
+                      })()}
+
+                      {(() => {
+                        const feedback =
+                          copyFeedback?.ticketId === t.id ? copyFeedback : null;
+                        return (
+                          <Button
+                            size="1"
+                            variant="soft"
+                            color={feedback ? (feedback.ok ? "jade" : "red") : "gray"}
+                            className="cursor-pointer whitespace-nowrap"
+                            title="Copy submitted form data as text"
+                            disabled={Object.keys(t.formData || {}).length === 0}
+                            onClick={() => handleCopySubmittedData(t)}
+                          >
+                            {feedback?.ok ? (
+                              <CheckCircle2 size={13} className="mr-1" />
+                            ) : (
+                              <Copy size={13} className="mr-1" />
+                            )}
+                            {feedback ? (feedback.ok ? "Copied" : "Failed") : "Copy"}
                           </Button>
                         );
                       })()}

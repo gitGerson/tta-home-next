@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Download,
+  Copy,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
@@ -43,8 +44,12 @@ import { EscalateToHomeModal } from "@/modules/work-orders/components/EscalateTo
 import { getWorkOrderDetailsAction } from "@/modules/work-orders/actions";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketStatusType, TicketPriorityType } from "../types";
-import { buildFormAnswerRows } from "../utils/form-answers";
+import { buildFormAnswerRows, buildFormAnswerText } from "../utils/form-answers";
 import { getCustomerInitials, formatPhoneNumber } from "@/modules/conversations/utils/format";
+import { copyTextToClipboard } from "@/lib/clipboard";
+
+// Inline PDF preview hidden for now; Download PDF stays available.
+const SHOW_PDF_PREVIEW = false;
 
 interface TicketDetailModalProps {
   open: boolean;
@@ -112,6 +117,20 @@ export function TicketDetailModal({
   const [workOrder, setWorkOrder] = useState<WorkOrderDTO | null>(null);
   const [caps, setCaps] = useState<TicketCapabilities>(NO_CAPABILITIES);
   const [reopenNote, setReopenNote] = useState("");
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
+  const handleCopySubmittedData = async () => {
+    if (!currentTicket) return;
+    const ok = await copyTextToClipboard(
+      buildFormAnswerText(
+        currentTicket.formData,
+        currentTicket.formFields,
+        currentTicket.formTemplateTitle || currentTicket.title
+      )
+    );
+    setCopyState(ok ? "copied" : "failed");
+    setTimeout(() => setCopyState("idle"), 2000);
+  };
 
   // Server-provided capabilities (display only; the server re-checks every change)
   useEffect(() => {
@@ -263,21 +282,23 @@ export function TicketDetailModal({
       footer={
         <Flex justify="between" align="center" wrap="wrap" gap="2" className="w-full">
           <Flex gap="2" align="center">
-            <Button
-              variant="soft"
-              color="jade"
-              asChild
-              className="cursor-pointer"
-            >
-              <a
-                href={`/api/tickets/${currentTicket.id}/pdf?inline=1`}
-                target="_blank"
-                rel="noopener noreferrer"
+            {SHOW_PDF_PREVIEW && (
+              <Button
+                variant="soft"
+                color="jade"
+                asChild
+                className="cursor-pointer"
               >
-                <ExternalLink size={14} />
-                <span>Preview PDF</span>
-              </a>
-            </Button>
+                <a
+                  href={`/api/tickets/${currentTicket.id}/pdf?inline=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={14} />
+                  <span>Preview PDF</span>
+                </a>
+              </Button>
+            )}
             <Button
               variant="solid"
               color="jade"
@@ -291,6 +312,19 @@ export function TicketDetailModal({
                 <Download size={14} />
                 <span>Download PDF</span>
               </a>
+            </Button>
+            <Button
+              variant="soft"
+              color={copyState === "failed" ? "red" : "jade"}
+              className="cursor-pointer"
+              disabled={Object.keys(currentTicket.formData || {}).length === 0}
+              onClick={handleCopySubmittedData}
+              title="Copy submitted form data as text"
+            >
+              {copyState === "copied" ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+              <span>
+                {copyState === "copied" ? "Copied" : copyState === "failed" ? "Failed" : "Copy"}
+              </span>
             </Button>
           </Flex>
 

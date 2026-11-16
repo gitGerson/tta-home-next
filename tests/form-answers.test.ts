@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildFormAnswerRows, humanizeFieldKey } from "../src/modules/tickets/utils/form-answers";
+import { buildFormAnswerRows, buildFormAnswerText, humanizeFieldKey } from "../src/modules/tickets/utils/form-answers";
 import { createFormTemplateSchema } from "../src/modules/forms/schemas/form-template.schema";
 import type { FormFieldDefinition } from "../src/modules/forms/types";
 
@@ -37,6 +37,22 @@ describe("buildFormAnswerRows", () => {
   it("falls back to humanized keys when the template is gone", () => {
     const rows = buildFormAnswerRows({ issue_details: "z" }, null);
     assert.deepEqual(rows, [{ key: "issue_details", label: "Issue Details", value: "z" }]);
+  });
+
+  it("builds copyable 'Label: value' text, one answer per line", () => {
+    const text = buildFormAnswerText(
+      { n: "Raden\nFathur", customer_name: "A", h: "", extra: ["x", "y"] },
+      fields
+    );
+    assert.equal(
+      text,
+      ["Jenis Outlet: A", "Nama Pelanggan: Raden Fathur", "Hari, tanggal transaksi: -", "Extra: x, y"].join("\n")
+    );
+  });
+
+  it("puts the form name above the answers when given", () => {
+    const text = buildFormAnswerText({ n: "bghh" }, fields, "Form Keluhan Produk");
+    assert.equal(text, "Form Keluhan Produk\nNama Pelanggan: bghh");
   });
 
   it("humanizes keys", () => {

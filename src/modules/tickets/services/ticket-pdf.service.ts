@@ -5,7 +5,7 @@ import { storageAdapter } from "@/infrastructure/storage/adapter";
 import { formatPhoneNumber } from "@/modules/conversations/utils/format";
 import type { WorkOrderDTO } from "@/modules/work-orders/types";
 import type { TicketDTO, TicketPriorityType, TicketStatusType } from "../types";
-import { buildFormAnswerRows } from "../utils/form-answers";
+import { buildFormAnswerRows, formatFormValue } from "../utils/form-answers";
 
 const INK = {
   black: "#111827",
@@ -123,25 +123,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatFormValue(val: unknown): string {
-  if (val === null || val === undefined || val === "") return "-";
-  if (typeof val === "boolean") return val ? "Ya" : "Tidak";
-  if (Array.isArray(val)) {
-    if (val.length === 0) return "-";
-    return val
-      .map((item) =>
-        typeof item === "object" && item !== null
-          ? JSON.stringify(item)
-          : String(item)
-      )
-      .join(", ");
-  }
-  if (typeof val === "object") {
-    return JSON.stringify(val);
-  }
-  return String(val);
 }
 
 export async function generateTicketPdfBuffer(params: {
