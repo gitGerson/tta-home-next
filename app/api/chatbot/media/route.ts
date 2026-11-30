@@ -13,8 +13,11 @@ function inferContentType(key: string, fallback?: string): string {
 }
 
 export async function GET(request: Request) {
+  // Keep outside try/catch: during build, Next.js throws here to stop prerendering,
+  // and that signal must not be caught.
+  const { searchParams } = new URL(request.url);
+
   try {
-    const { searchParams } = new URL(request.url);
     const key = searchParams.get("key")?.trim() || "";
 
     if (
