@@ -197,6 +197,9 @@ pm2 start "pnpm exec tsx server/workers/index.ts" --name "tta-crm-worker"
 | `pnpm run prisma:studio` | Opens Prisma Studio UI for database inspection |
 | `pnpm run secret:generate`| Generates a cryptographically strong 32-byte hex secret for `SESSION_SECRET` |
 | `pnpm run ldap:test` | Tests LDAP connection and bind credentials |
+| `pnpm qontak:webhook:test` | Checks the CRM webhook endpoint without DB writes (`--url <base>` to choose the target) |
+| `pnpm qontak:send:test --room-id <id> --channel <wa\|whatsapp\|wa_cloud>` | Sends a **real** message with the app's Qontak code and shows the endpoint and response |
+| `pnpm qontak:resolve:test --room-id <id>` | **Really** resolves the Qontak room with the app's code and shows the endpoint and response |
 
 ---
 
