@@ -24,6 +24,7 @@ const CUSTOMER_ALLOWED_PATTERNS: RegExp[] = [
   /^\/inbound\/start\/?$/, // human start page (Turnstile)
   /^\/api\/conversations\/media\/preview\/?$/, // authorized media (room token)
   /^\/api\/conversations\/upload\/?$/, // customer uploads (room token)
+  /^\/api\/chatbot\/media\/?$/, // chatbot node images (chatbot/images/*)
   /^\/_next\//, // framework assets
   /^\/favicon\//,
   /^\/assets\//,
