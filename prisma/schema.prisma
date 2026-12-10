@@ -165,6 +165,7 @@ model User {
   username         String                @unique
   password         String
   name             String
+  displayName      String?               @map("display_name") @db.VarChar(100)
   email            String                @unique
   phone            String?               @map("phone_number")
   profilePicture   String?               @map("profile_picture") @db.VarChar(500)

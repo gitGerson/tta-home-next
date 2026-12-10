@@ -70,7 +70,7 @@ export async function getUserDetailAction(id: number): Promise<ActionResponse<Us
 
 export async function updateManagedUserAction(
   id: number,
-  data: { name?: string; phone?: string | null; roleIds?: number[] }
+  data: { name?: string; displayName?: string | null; phone?: string | null; roleIds?: number[] }
 ): Promise<ActionResponse<UserListItemDTO>> {
   const session = await getSession();
   if (!session) {

@@ -6,6 +6,7 @@ export interface AgentDTO {
   id: number; // User.id
   userId: number;
   name: string;
+  displayName?: string | null;
   email: string;
   username: string;
   phone: string | null;
@@ -27,6 +28,7 @@ export interface SaveAgentInput {
 export interface CandidateUserDTO {
   id: number;
   name: string;
+  displayName?: string | null;
   email: string;
   username: string;
   isAlreadyAgent: boolean;

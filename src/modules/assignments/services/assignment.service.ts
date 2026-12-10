@@ -38,6 +38,7 @@ export class AssignmentService {
         id: r.id,
         userId: r.id,
         name: r.name,
+        displayName: r.displayName,
         email: r.email,
         username: r.username,
         phone: r.phone,
@@ -81,6 +82,7 @@ export class AssignmentService {
       id: updated.id,
       userId: updated.id,
       name: updated.name,
+      displayName: updated.displayName,
       email: updated.email,
       username: updated.username,
       phone: updated.phone,
@@ -137,9 +139,11 @@ export class AssignmentService {
         if (claimed.count === 0) {
           const current = await tx.conversationSession.findUnique({
             where: { id: sessionId },
-            select: { assignedAgent: { select: { id: true, name: true } } },
+            select: { assignedAgent: { select: { id: true, name: true, displayName: true } } },
           });
-          return current?.assignedAgent ?? null;
+          return current?.assignedAgent
+            ? { id: current.assignedAgent.id, name: current.assignedAgent.displayName?.trim() || current.assignedAgent.name }
+            : null;
         }
 
         await tx.user.update({

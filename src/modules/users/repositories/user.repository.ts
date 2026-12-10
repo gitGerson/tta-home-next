@@ -17,6 +17,7 @@ export const userRepository = {
       const q = filter.search.trim();
       where.OR = [
         { name: { contains: q } },
+        { displayName: { contains: q } },
         { username: { contains: q } },
         { email: { contains: q } },
       ];
@@ -134,11 +135,12 @@ export const userRepository = {
    */
   async updateUserWithRoles(
     id: number,
-    data: { name?: string; phone?: string | null; roleIds?: number[] }
+    data: { name?: string; displayName?: string | null; phone?: string | null; roleIds?: number[] }
   ) {
     return prisma.$transaction(async (tx) => {
       const updateData: Prisma.UserUpdateInput = {};
       if (data.name !== undefined) updateData.name = data.name;
+      if (data.displayName !== undefined) updateData.displayName = data.displayName;
       if (data.phone !== undefined) updateData.phone = data.phone;
 
       if (Object.keys(updateData).length > 0) {

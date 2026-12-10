@@ -8,6 +8,7 @@ export interface UserListItemDTO {
   id: number;
   username: string;
   name: string;
+  displayName: string | null;
   email: string;
   phone: string | null;
   profilePicture: string | null;
@@ -21,6 +22,7 @@ export interface UserDetailDTO {
   id: number;
   username: string;
   name: string;
+  displayName: string | null;
   email: string;
   phone: string | null;
   profilePicture: string | null;

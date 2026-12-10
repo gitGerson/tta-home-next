@@ -207,6 +207,7 @@ export function UsersTab() {
           <Table.Header>
             <Table.Row>
               <Table.ColumnHeaderCell>User</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>Display Name</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Contact</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Account Type</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Assigned Roles</Table.ColumnHeaderCell>
@@ -218,7 +219,7 @@ export function UsersTab() {
           <Table.Body>
             {isLoading && users.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={6}>
+                <Table.Cell colSpan={7}>
                   <Flex align="center" justify="center" gap="2" py="6">
                     <Loader2 size={18} className="animate-spin" style={{ color: "var(--jade-11)" }} />
                     <Text size="2" color="gray">
@@ -229,7 +230,7 @@ export function UsersTab() {
               </Table.Row>
             ) : users.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={6}>
+                <Table.Cell colSpan={7}>
                   <Flex direction="column" align="center" justify="center" py="8" gap="2">
                     <UsersIcon size={32} style={{ color: "var(--gray-8)" }} />
                     <Text size="2" weight="medium" color="gray">
@@ -279,6 +280,18 @@ export function UsersTab() {
                         </Text>
                       </Flex>
                     </Flex>
+                  </Table.Cell>
+
+                  <Table.Cell>
+                    {user.displayName ? (
+                      <Text size="2" weight="medium">
+                        {user.displayName}
+                      </Text>
+                    ) : (
+                      <Text size="1" color="gray" style={{ fontStyle: "italic" }}>
+                        {user.name} (default)
+                      </Text>
+                    )}
                   </Table.Cell>
 
                   <Table.Cell>
@@ -339,7 +352,7 @@ export function UsersTab() {
                       }}
                     >
                       <Edit2 size={13} />
-                      <span>Edit Roles</span>
+                      <span>Edit</span>
                     </Button>
                   </Table.Cell>
                 </Table.Row>

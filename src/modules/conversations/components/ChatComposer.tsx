@@ -41,6 +41,7 @@ export interface ChatAttachmentDTO {
 export interface MentionUserDTO {
   id: number | string;
   name: string;
+  displayName?: string | null;
   username: string;
   profilePicture?: string | null;
   initials?: string;
@@ -390,7 +391,7 @@ export function ChatComposer({
       const textBefore = state.doc.textBetween(Math.max(0, from - 20), from, "\n", "\0");
       const match = textBefore.match(/@([a-zA-Z0-9_.-]*)$/);
 
-      const displayName = user.name || user.username;
+      const displayName = user.displayName || user.name || user.username;
 
       if (match) {
         const matchLength = match[0].length;
@@ -651,7 +652,7 @@ export function ChatComposer({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold truncate leading-tight">{user.name}</p>
+                    <p className="text-xs font-semibold truncate leading-tight">{user.displayName || user.name}</p>
                     <p className="text-[11px] text-gray-400 truncate">@{user.username}</p>
                   </div>
                 </div>

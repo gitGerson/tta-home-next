@@ -21,6 +21,7 @@ export const userService = {
       id: u.id,
       username: u.username,
       name: u.name,
+      displayName: u.displayName,
       email: u.email,
       phone: u.phone,
       profilePicture: u.profilePicture,
@@ -63,6 +64,7 @@ export const userService = {
       id: user.id,
       username: user.username,
       name: user.name,
+      displayName: user.displayName,
       email: user.email,
       phone: user.phone,
       profilePicture: user.profilePicture,
@@ -80,7 +82,7 @@ export const userService = {
   async updateUser(
     actorId: number,
     id: number,
-    data: { name?: string; phone?: string | null; roleIds?: number[] }
+    data: { name?: string; displayName?: string | null; phone?: string | null; roleIds?: number[] }
   ): Promise<UserListItemDTO> {
     // Role changes go through the RBAC delegation guard (self-edit,
     // super_admin grant/revoke, last-super_admin invariant).
@@ -90,6 +92,7 @@ export const userService = {
 
     const updated = await userRepository.updateUserWithRoles(id, {
       name: data.name,
+      displayName: data.displayName,
       phone: data.phone,
     });
     if (!updated) {
@@ -100,6 +103,7 @@ export const userService = {
       id: updated.id,
       username: updated.username,
       name: updated.name,
+      displayName: updated.displayName,
       email: updated.email,
       phone: updated.phone,
       profilePicture: updated.profilePicture,

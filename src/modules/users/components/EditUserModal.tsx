@@ -38,6 +38,7 @@ export function EditUserModal({
   onSuccess,
 }: EditUserModalProps) {
   const [name, setName] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [phone, setPhone] = useState("");
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -59,6 +60,7 @@ export function EditUserModal({
     setPrevUser(user);
     if (user && open) {
       setName(user.name);
+      setDisplayName(user.displayName || "");
       setPhone(user.phone || "");
       const matchingIds = roles
         .filter((r) => user.roles.includes(r.name))
@@ -112,6 +114,7 @@ export function EditUserModal({
     try {
       const res = await updateManagedUserAction(user.id, {
         name: name.trim(),
+        displayName: displayName.trim() ? displayName.trim() : null,
         phone: phone.trim() ? phone.trim() : null,
         roleIds: selectedRoleIds,
       });
@@ -234,6 +237,22 @@ export function EditUserModal({
               required
               disabled={isSubmitting}
             />
+          </Flex>
+
+          <Flex direction="column" gap="1">
+            <Text as="label" size="2" weight="medium">
+              Display Name (Live Chat)
+            </Text>
+            <TextField.Root
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder={name || "e.g. Budi - Customer Care"}
+              maxLength={100}
+              disabled={isSubmitting}
+            />
+            <Text size="1" color="gray">
+              Shown to customers and agents in live chat. Defaults to full name if empty.
+            </Text>
           </Flex>
 
           <Flex direction="column" gap="1">

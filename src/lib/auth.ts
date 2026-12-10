@@ -25,6 +25,7 @@ function getSessionSecret(): Uint8Array {
 export interface SessionPayload {
   userId: number;
   username: string;
+  displayName?: string;
   role?: string;
   /** Token version at issue time; must equal users.token_version to stay valid. */
   tv?: number;
@@ -120,7 +121,7 @@ const loadAccountState = cache(async (userId: number) => {
   const { prisma } = await import("@/lib/prisma");
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { isActive: true, tokenVersion: true },
+    select: { isActive: true, tokenVersion: true, name: true, displayName: true },
   });
 });
 
@@ -156,7 +157,10 @@ export async function getSession(): Promise<SessionPayload | null> {
     if (!isSessionCurrent(payload, account)) {
       return null;
     }
-    return payload;
+    return {
+      ...payload,
+      displayName: account?.displayName?.trim() || account?.name || payload.username,
+    };
   } catch {
     return null;
   }

@@ -9,6 +9,12 @@ export const userFilterSchema = z.object({
 
 export const updateManagedUserSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100).optional(),
+  displayName: z
+    .string()
+    .trim()
+    .max(100, "Display name must be at most 100 characters")
+    .nullable()
+    .optional(),
   phone: z.string().max(20).nullable().optional(),
   roleIds: z.array(z.number().int().positive()).optional(),
 });

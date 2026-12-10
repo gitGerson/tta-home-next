@@ -33,6 +33,7 @@ export class AgentRepository {
       select: {
         id: true,
         name: true,
+        displayName: true,
         email: true,
         username: true,
         specialization: true,
@@ -120,6 +121,7 @@ export class AgentRepository {
       select: {
         id: true,
         name: true,
+        displayName: true,
         workingHours: true,
         timezone: true,
         lastAssignedAt: true,
@@ -129,7 +131,7 @@ export class AgentRepository {
 
     return rows.map((r) => ({
       id: r.id,
-      name: r.name,
+      name: r.displayName?.trim() || r.name,
       workingHours: r.workingHours,
       timezone: r.timezone,
       lastAssignedAt: r.lastAssignedAt,

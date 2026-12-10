@@ -51,6 +51,7 @@ export interface ConversationSessionDTO {
   assignedAgent?: {
     id: number;
     name: string;
+    displayName?: string | null;
     username: string;
   } | null;
   qontakRoomId?: string | null;

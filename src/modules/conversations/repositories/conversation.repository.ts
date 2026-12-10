@@ -97,7 +97,7 @@ export const conversationRepository = {
           take: 2,
           include: {
             assignedAgent: {
-              select: { id: true, name: true, username: true },
+              select: { id: true, name: true, displayName: true, username: true },
             },
           },
         },
@@ -220,7 +220,7 @@ export const conversationRepository = {
       },
       include: {
         assignedAgent: {
-          select: { id: true, name: true, username: true },
+          select: { id: true, name: true, displayName: true, username: true },
         },
         messages: {
           orderBy: { createdAt: "asc" },
@@ -250,7 +250,7 @@ export const conversationRepository = {
         orderBy: { createdAt: "desc" },
         include: {
           assignedAgent: {
-            select: { id: true, name: true, username: true },
+            select: { id: true, name: true, displayName: true, username: true },
           },
         },
       });
@@ -302,7 +302,7 @@ export const conversationRepository = {
       },
       include: {
         assignedAgent: {
-          select: { id: true, name: true, username: true },
+          select: { id: true, name: true, displayName: true, username: true },
         },
       },
     });
@@ -374,7 +374,7 @@ export const conversationRepository = {
           },
         },
         assignedAgent: {
-          select: { id: true, name: true, username: true },
+          select: { id: true, name: true, displayName: true, username: true },
         },
         _count: {
           select: {
@@ -461,7 +461,7 @@ export const conversationRepository = {
       },
       include: {
         assignedAgent: {
-          select: { id: true, name: true, username: true },
+          select: { id: true, name: true, displayName: true, username: true },
         },
       },
     });
@@ -487,7 +487,7 @@ export const conversationRepository = {
       },
       include: {
         assignedAgent: {
-          select: { id: true, name: true, username: true },
+          select: { id: true, name: true, displayName: true, username: true },
         },
       },
     });
@@ -538,7 +538,7 @@ export const conversationRepository = {
           take: 1,
           include: {
             assignedAgent: {
-              select: { id: true, name: true, username: true },
+              select: { id: true, name: true, displayName: true, username: true },
             },
             messages: {
               orderBy: { createdAt: "desc" },

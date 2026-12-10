@@ -417,7 +417,7 @@ export function CustomerContextDrawer({
                         <Flex align="center" gap="1">
                           <UserCheck size={12} style={{ color: "var(--jade-11)" }} />
                           <Text size="1" weight="medium">
-                            {session.assignedAgent.name}
+                            {session.assignedAgent.displayName || session.assignedAgent.name}
                           </Text>
                         </Flex>
                       ) : (

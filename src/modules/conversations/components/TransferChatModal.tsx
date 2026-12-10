@@ -27,6 +27,7 @@ interface TransferChatModalProps {
 interface AgentOption {
   id: number;
   name: string;
+  displayName?: string | null;
   username: string;
   specialization: string | null;
 }
@@ -244,7 +245,7 @@ export function TransferChatModal({
                         value={String(agent.id)}
                         disabled={agent.id === session.assignedAgentId}
                       >
-                        {agent.name} (@{agent.username})
+                        {agent.displayName || agent.name} (@{agent.username})
                         {agent.id === session.assignedAgentId ? " (Currently handling)" : ""}
                       </Select.Item>
                     ))}

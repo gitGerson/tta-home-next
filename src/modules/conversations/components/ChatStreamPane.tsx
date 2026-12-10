@@ -591,7 +591,7 @@ export function ChatStreamPane({
                     <Text size="1" color="gray" truncate style={{ fontSize: "11px", lineHeight: "15px" }}>
                       Assigned to{" "}
                       <span style={{ color: "var(--gray-12)", fontWeight: 500 }}>
-                        {active.assignedAgent.name}
+                        {active.assignedAgent.displayName || active.assignedAgent.name}
                       </span>
                     </Text>
                   </Flex>

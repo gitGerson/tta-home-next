@@ -90,6 +90,36 @@ function mapMessageDTO(raw: {
   };
 }
 
+/**
+ * Overlay current agent displayName (falling back to name/username) on historical
+ * AGENT messages so past messages reflect display-name updates immediately.
+ */
+async function resolveAgentSenderNames(messages: MessageDTO[]): Promise<MessageDTO[]> {
+  const ids = new Set<number>();
+  for (const m of messages) {
+    if (m.senderType === "AGENT" && m.senderId) {
+      const parsed = Number(m.senderId);
+      if (Number.isInteger(parsed) && parsed > 0) ids.add(parsed);
+    }
+  }
+  if (ids.size === 0) return messages;
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: Array.from(ids) } },
+    select: { id: true, name: true, displayName: true, username: true },
+  });
+  const nameMap = new Map<string, string>();
+  for (const u of users) {
+    nameMap.set(String(u.id), u.displayName?.trim() || u.name || u.username);
+  }
+
+  return messages.map((m) => {
+    if (m.senderType !== "AGENT" || !m.senderId) return m;
+    const liveName = nameMap.get(m.senderId);
+    return liveName ? { ...m, senderName: liveName } : m;
+  });
+}
+
 /** httpOnly cookie that remembers a returning web-chat visitor (30 days). */
 /** Customer acted before agreeing to the T&C for the current session. */
 export class CustomerConsentRequiredError extends Error {
@@ -182,7 +212,7 @@ export const conversationService = {
     const raw = await conversationRepository.getSessionWithMessages(sessionId);
     if (!raw) return null;
 
-    const messages = raw.messages.map(mapMessageDTO);
+    const messages = await resolveAgentSenderNames(raw.messages.map(mapMessageDTO));
     const latestMessage = messages.length > 0 ? messages[messages.length - 1] : null;
 
     return {
@@ -661,12 +691,12 @@ export const conversationService = {
       }
       const targetUser = await prisma.user.findUnique({
         where: { id: params.targetAgentId },
-        select: { id: true, name: true, specialization: true, isActive: true },
+        select: { id: true, name: true, displayName: true, specialization: true, isActive: true },
       });
       if (!targetUser || !targetUser.specialization || !targetUser.isActive) {
         throw new Error("Target user is not an active configured agent.");
       }
-      targetLabel = `agent ${targetUser.name}`;
+      targetLabel = `agent ${targetUser.displayName?.trim() || targetUser.name}`;
     } else if (params.serviceCategory) {
       targetLabel = `${params.serviceCategory} queue`;
     } else {
@@ -745,12 +775,13 @@ export const conversationService = {
    * Deliberately omits contact details such as email.
    */
   async listTransferableAgents(): Promise<
-    { id: number; name: string; username: string; specialization: string | null }[]
+    { id: number; name: string; displayName?: string | null; username: string; specialization: string | null }[]
   > {
     const agents = await assignmentService.listAgents({ activeOnly: true });
     return agents.map((a) => ({
       id: a.id,
       name: a.name,
+      displayName: a.displayName,
       username: a.username,
       specialization: a.specialization,
     }));
@@ -823,7 +854,9 @@ export const conversationService = {
 
     const rawList =
       (room as { latestSessionMessages?: unknown[] }).latestSessionMessages || [];
-    let messages = (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO);
+    let messages = await resolveAgentSenderNames(
+      (rawList as Parameters<typeof mapMessageDTO>[0][]).map(mapMessageDTO)
+    );
 
     // If session has no dialogue yet (only SYSTEM message or empty), trigger initial chatbot response
     const hasDialogue = messages.some(
@@ -874,7 +907,7 @@ export const conversationService = {
     );
     return {
       sessionId: result.sessionId,
-      messages: result.messages.map(mapMessageDTO),
+      messages: await resolveAgentSenderNames(result.messages.map(mapMessageDTO)),
       hasMore: result.hasMore,
     };
   },

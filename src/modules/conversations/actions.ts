@@ -155,7 +155,7 @@ export async function sendAgentMessageAction(input: {
     const message = await conversationService.sendAgentMessage({
       sessionId: parsed.data.sessionId,
       agentId: session.userId,
-      agentName: session.username || "Agent",
+      agentName: session.displayName || session.username || "Agent",
       content: parsed.data.content,
       mediaUrl: parsed.data.mediaUrl,
       metadata: parsed.data.metadata,
@@ -215,7 +215,7 @@ export async function resolveConversationAction(
   try {
     const updated = await conversationService.resolveSession(
       sessionId,
-      session.username || "Agent",
+      session.displayName || session.username || "Agent",
       ctx
     );
     if (!updated) {
@@ -538,7 +538,7 @@ export async function transferConversationAction(
       serviceCategory: parsed.data.serviceCategory,
       reason: parsed.data.reason,
       actorId: session.userId,
-      actorName: session.username,
+      actorName: session.displayName || session.username,
       ctx,
     });
 
@@ -563,7 +563,7 @@ export async function transferConversationAction(
 
 export async function listAgentsForTransferAction(): Promise<
   ConversationActionResponse<
-    { id: number; name: string; username: string; specialization: string | null }[]
+    { id: number; name: string; displayName?: string | null; username: string; specialization: string | null }[]
   >
 > {
   const session = await getSession();
