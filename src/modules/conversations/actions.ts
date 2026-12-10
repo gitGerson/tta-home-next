@@ -561,6 +561,43 @@ export async function transferConversationAction(
   }
 }
 
+export async function sendFollowUpAction(
+  sessionId: string
+): Promise<ConversationActionResponse<MessageDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canReply && !ctx.canResolve) {
+    return {
+      success: false,
+      message: "Forbidden. You do not have permission to send follow-up messages.",
+    };
+  }
+
+  try {
+    const sysMsg = await conversationService.sendFollowUp({
+      sessionId,
+      agentId: session.userId,
+      agentName: session.displayName || session.username || "Agent",
+      ctx,
+    });
+    return {
+      success: true,
+      message: "Follow-up WhatsApp message sent.",
+      data: sysMsg,
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to send follow-up message.",
+    };
+  }
+}
+
 export async function listAgentsForTransferAction(): Promise<
   ConversationActionResponse<
     { id: number; name: string; displayName?: string | null; username: string; specialization: string | null }[]

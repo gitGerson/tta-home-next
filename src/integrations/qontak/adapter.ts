@@ -8,10 +8,15 @@ import {
   QontakAdapterError,
   redactSensitiveData,
 } from "./client";
-import { sendMessagePayloadSchema, whatsappChannelSchema } from "./schemas";
+import {
+  sendMessagePayloadSchema,
+  sendTemplateMessagePayloadSchema,
+  whatsappChannelSchema,
+} from "./schemas";
 import type {
   SendMessagePayload,
   SendMessageResult,
+  SendTemplateMessagePayload,
   WebhookRegistrationResult,
 } from "./types";
 
@@ -254,6 +259,84 @@ export async function sendWhatsAppOpeningMessage(
 
 
 
+
+export async function sendWhatsAppTemplateMessage(
+  payload: SendTemplateMessagePayload,
+  timeoutMs = 10000
+): Promise<SendMessageResult> {
+  try {
+    getQontakAuthConfig();
+    const parsed = sendTemplateMessagePayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new QontakAdapterError("Invalid WhatsApp template message payload.", 400);
+    }
+
+    const base = getQontakBaseUrl();
+    const targetUrl = `${base}/v1/broadcasts/whatsapp/direct`;
+    const response = await fetch(targetUrl, {
+      method: "POST",
+      headers: {
+        ...buildQontakAuthHeaders("POST", targetUrl),
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        to_number: parsed.data.toNumber,
+        to_name: parsed.data.toName,
+        message_template_id: parsed.data.messageTemplateId,
+        channel_integration_id: parsed.data.channelIntegrationId,
+        language: { code: parsed.data.languageCode },
+        parameters: {
+          body: parsed.data.bodyParams.map((p) => ({
+            key: p.key,
+            value: p.value,
+            value_text: p.valueText,
+          })),
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    });
+
+    const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    const validJson = Boolean(data && typeof data === "object" && !Array.isArray(data));
+    const innerData =
+      validJson && data?.data && typeof data.data === "object"
+        ? (data.data as Record<string, unknown>)
+        : null;
+
+    const success = response.ok && data?.status === "success";
+    const status = success
+      ? ("accepted" as const)
+      : !validJson || response.ok || response.status >= 500
+        ? ("unknown" as const)
+        : ("failed" as const);
+
+    return {
+      status,
+      httpCode: response.status,
+      messageId: typeof innerData?.id === "string" ? innerData.id : undefined,
+      detail: success
+        ? `Template message accepted by Qontak (HTTP ${response.status}).`
+        : typeof data?.message === "string"
+          ? data.message
+          : `Template broadcast returned ${status} (HTTP ${response.status}).`,
+    };
+  } catch (err) {
+    if (err instanceof QontakAdapterError) {
+      return {
+        status: "failed",
+        httpCode: err.status,
+        detail: err.message,
+      };
+    }
+    return {
+      status: "unknown",
+      httpCode: 0,
+      detail: "Network or timeout error while calling Qontak Outbound Direct API.",
+    };
+  }
+}
 
 export async function resolveQontakRoom(
   roomId: string,

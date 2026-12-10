@@ -6,6 +6,7 @@ import { test } from "node:test";
 import type { AddressInfo } from "node:net";
 import {
   sendWhatsAppMessage,
+  sendWhatsAppTemplateMessage,
   resolveQontakRoom,
 } from "../src/integrations/qontak/adapter";
 import {
@@ -198,4 +199,103 @@ test("Qontak Resolve Room uses PUT with HMAC-SHA256 and falls back to Bearer whe
     buildQontakAuthHeaders("POST", "https://service-chat.qontak.com/api/open/v1/messages/whatsapp"),
     { Authorization: "Bearer legacy-bearer" }
   );
+});
+
+test("Qontak Outbound Direct API sends approved template with HMAC-SHA256", async (t) => {
+  const savedEnv = {
+    QONTAK_CLIENT_ID: process.env.QONTAK_CLIENT_ID,
+    QONTAK_CLIENT_SECRET: process.env.QONTAK_CLIENT_SECRET,
+    QONTAK_ACCESS_TOKEN: process.env.QONTAK_ACCESS_TOKEN,
+    QONTAK_API_BASE_URL: process.env.QONTAK_API_BASE_URL,
+  };
+
+  t.after(() => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  process.env.QONTAK_CLIENT_ID = "cid-tpl";
+  process.env.QONTAK_CLIENT_SECRET = "csec-tpl";
+  delete process.env.QONTAK_ACCESS_TOKEN;
+
+  let responseStatus = 201;
+  let responseBody: Record<string, unknown> = {
+    status: "success",
+    data: { id: "broadcast-id-1" },
+  };
+  let receivedBody: Record<string, unknown> | null = null;
+
+  const mock = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, "/qontak/chat/v1/broadcasts/whatsapp/direct");
+    verifyHmacHeader(req, "cid-tpl", "csec-tpl");
+    assert.equal(req.headers["content-type"], "application/json");
+
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    receivedBody = JSON.parse(raw) as Record<string, unknown>;
+
+    res
+      .writeHead(responseStatus, { "Content-Type": "application/json" })
+      .end(JSON.stringify(responseBody));
+  });
+
+  mock.listen(0, "127.0.0.1");
+  await once(mock, "listening");
+
+  t.after(async () => {
+    mock.closeAllConnections();
+    await new Promise((resolve) => mock.close(resolve));
+  });
+
+  const addr = mock.address() as AddressInfo;
+  process.env.QONTAK_API_BASE_URL = `http://127.0.0.1:${addr.port}/qontak/chat`;
+
+  const result = await sendWhatsAppTemplateMessage({
+    toNumber: "6281234567890",
+    toName: "Budi",
+    messageTemplateId: "tpl-uuid-123",
+    channelIntegrationId: "chan-uuid-456",
+    languageCode: "id",
+    bodyParams: [
+      { key: "1", value: "link", valueText: "https://chat.tongtji.com/c/HUA1K8" },
+    ],
+  });
+
+  assert.equal(result.status, "accepted");
+  assert.equal(result.httpCode, 201);
+  assert.equal(result.messageId, "broadcast-id-1");
+  assert.deepEqual(receivedBody, {
+    to_number: "6281234567890",
+    to_name: "Budi",
+    message_template_id: "tpl-uuid-123",
+    channel_integration_id: "chan-uuid-456",
+    language: { code: "id" },
+    parameters: {
+      body: [
+        {
+          key: "1",
+          value: "link",
+          value_text: "https://chat.tongtji.com/c/HUA1K8",
+        },
+      ],
+    },
+  });
+
+  responseStatus = 422;
+  responseBody = { status: "error", message: "Template not approved" };
+  const errRes = await sendWhatsAppTemplateMessage({
+    toNumber: "6281234567890",
+    toName: "Budi",
+    messageTemplateId: "tpl-uuid-123",
+    channelIntegrationId: "chan-uuid-456",
+    bodyParams: [
+      { key: "1", value: "link", valueText: "https://chat.tongtji.com/c/HUA1K8" },
+    ],
+  });
+  assert.equal(errRes.status, "failed");
+  assert.equal(errRes.httpCode, 422);
+  assert.equal(errRes.detail, "Template not approved");
 });

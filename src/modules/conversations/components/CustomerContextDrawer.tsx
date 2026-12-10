@@ -31,7 +31,12 @@ import {
   UserCheck,
   Ticket as TicketIcon,
   Loader2,
+  Send,
+  AlertCircle,
 } from "lucide-react";
+import { Callout } from "@radix-ui/themes";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
+import { sendFollowUpAction } from "../actions";
 import type { ConversationSessionDTO, SessionStatusType } from "../types";
 import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials, isWebVisitorId } from "../utils/format";
 import { getTicketsByCustomerIdAction } from "@/modules/tickets/actions";
@@ -73,8 +78,20 @@ export function CustomerContextDrawer({
   const [isLoadingTickets, setIsLoadingTickets] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
+  const [confirmFollowUpOpen, setConfirmFollowUpOpen] = useState(false);
+  const [isSendingFollowUp, setIsSendingFollowUp] = useState(false);
+  const [followUpFeedback, setFollowUpFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const customerId = session?.customer?.id;
+  const sessionId = session?.id;
+
+  useEffect(() => {
+    setFollowUpFeedback(null);
+    setConfirmFollowUpOpen(false);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!customerId) return;
@@ -126,6 +143,30 @@ export function CustomerContextDrawer({
   const isWebInbound = customer.channelIntegrationId === "WEB_INBOUND" || isWebVisitorId(rawPhone);
   const isResolvedOrClosed =
     session.status === "RESOLVED" || session.status === "CLOSED";
+  const hasWhatsAppChannel =
+    Boolean(customer.channelIntegrationId) &&
+    !isWebInbound &&
+    Boolean(rawPhone?.trim());
+
+  const handleConfirmFollowUp = async () => {
+    setIsSendingFollowUp(true);
+    setFollowUpFeedback(null);
+    try {
+      const res = await sendFollowUpAction(session.id);
+      setFollowUpFeedback({
+        type: res.success ? "success" : "error",
+        text: res.message || (res.success ? "Follow-up WhatsApp message sent." : "Failed to send follow-up message."),
+      });
+    } catch {
+      setFollowUpFeedback({
+        type: "error",
+        text: "Unexpected error while sending follow-up message.",
+      });
+    } finally {
+      setIsSendingFollowUp(false);
+      setConfirmFollowUpOpen(false);
+    }
+  };
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -494,6 +535,23 @@ export function CustomerContextDrawer({
                   </Text>
 
                   <Flex direction="column" gap="2">
+                    {hasWhatsAppChannel && (
+                      <Button
+                        size="2"
+                        variant="soft"
+                        color="amber"
+                        disabled={isSendingFollowUp}
+                        onClick={() => {
+                          setFollowUpFeedback(null);
+                          setConfirmFollowUpOpen(true);
+                        }}
+                        style={{ cursor: "pointer" }}
+                      >
+                        <Send size={14} />
+                        <span>Follow Up</span>
+                      </Button>
+                    )}
+
                     {!isResolvedOrClosed && (
                       <>
                         <Button
@@ -527,6 +585,22 @@ export function CustomerContextDrawer({
                           This conversation was resolved on {session.resolvedAt ? new Date(session.resolvedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "today"}.
                         </Text>
                       </Flex>
+                    )}
+
+                    {followUpFeedback && (
+                      <Callout.Root
+                        color={followUpFeedback.type === "success" ? "jade" : "red"}
+                        size="1"
+                      >
+                        <Callout.Icon>
+                          {followUpFeedback.type === "success" ? (
+                            <CheckCircle2 size={14} />
+                          ) : (
+                            <AlertCircle size={14} />
+                          )}
+                        </Callout.Icon>
+                        <Callout.Text size="1">{followUpFeedback.text}</Callout.Text>
+                      </Callout.Root>
                     )}
                   </Flex>
                 </Box>
@@ -644,6 +718,19 @@ export function CustomerContextDrawer({
             prev.map((t) => (t.id === updated.id ? updated : t))
           );
         }}
+      />
+
+      {/* Follow Up Confirmation */}
+      <ConfirmDialog
+        open={confirmFollowUpOpen}
+        onOpenChange={setConfirmFollowUpOpen}
+        title="Send Follow-Up WhatsApp"
+        description={`Resend the web-chat link to ${displayName} (${formattedPhone}) using the approved follow-up WhatsApp template?`}
+        confirmLabel="Send Follow Up"
+        cancelLabel="Cancel"
+        color="amber"
+        busy={isSendingFollowUp}
+        onConfirm={handleConfirmFollowUp}
       />
     </Flex>
   );

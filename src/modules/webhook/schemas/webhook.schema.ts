@@ -13,6 +13,7 @@ export const updateWebhookSettingsSchema = z
       .trim()
       .min(1, "Opening message cannot be empty.")
       .max(2000, "Opening message cannot exceed 2000 characters."),
+    followUpTemplateId: z.string().trim().max(120).optional().default(""),
     whitelistedChannelIds: z.array(z.string().trim().min(1)).max(50).optional(),
     whitelistedChannels: z.array(whitelistedChannelItemSchema).max(50).optional(),
   })

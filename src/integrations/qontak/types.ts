@@ -4,6 +4,15 @@ export interface SendMessagePayload {
   text: string;
 }
 
+export interface SendTemplateMessagePayload {
+  toNumber: string;
+  toName: string;
+  messageTemplateId: string;
+  channelIntegrationId: string;
+  languageCode?: string;
+  bodyParams: { key: string; value: string; valueText: string }[];
+}
+
 export interface SendMessageResult {
   status: "accepted" | "failed" | "unknown";
   httpCode: number;

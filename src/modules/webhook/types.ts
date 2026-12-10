@@ -6,6 +6,7 @@ export interface WhitelistedChannelItem {
 export interface WebhookSettingsDTO {
   autoReplyEnabled: boolean;
   openingMessageTemplate: string;
+  followUpTemplateId: string;
   whitelistedChannelIds: string[];
   whitelistedChannels: WhitelistedChannelItem[];
   accessTokenConfigured: boolean;

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 export const WEBHOOK_SETTING_KEYS = {
   AUTO_REPLY_ENABLED: "webhook_auto_reply_enabled",
   OPENING_MESSAGE: "webhook_opening_message",
+  FOLLOW_UP_TEMPLATE_ID: "webhook_follow_up_template_id",
   WHITELISTED_CHANNELS: "webhook_whitelisted_channel_ids",
   REGISTERED_AT: "webhook_registered_at",
   REGISTERED_URL: "webhook_registered_url",

@@ -76,6 +76,7 @@ export function WebhookTab() {
   // Form draft states
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [openingMessage, setOpeningMessage] = useState("");
+  const [followUpTemplateId, setFollowUpTemplateId] = useState("");
   const [channels, setChannels] = useState<WhitelistedChannelItem[]>([]);
   const [newChannelId, setNewChannelId] = useState("");
   const [newChannelAlias, setNewChannelAlias] = useState("");
@@ -113,6 +114,7 @@ export function WebhookTab() {
           if (!preserveDraft) {
             setAutoReplyEnabled(res.data.settings.autoReplyEnabled);
             setOpeningMessage(res.data.settings.openingMessageTemplate);
+            setFollowUpTemplateId(res.data.settings.followUpTemplateId || "");
             const loadedChannels = res.data.settings.whitelistedChannels?.length
               ? res.data.settings.whitelistedChannels
               : (res.data.settings.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
@@ -144,6 +146,7 @@ export function WebhookTab() {
           setReplies(res.data.replies);
           setAutoReplyEnabled(res.data.settings.autoReplyEnabled);
           setOpeningMessage(res.data.settings.openingMessageTemplate);
+          setFollowUpTemplateId(res.data.settings.followUpTemplateId || "");
           const loadedChannels = res.data.settings.whitelistedChannels?.length
             ? res.data.settings.whitelistedChannels
             : (res.data.settings.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
@@ -217,6 +220,7 @@ export function WebhookTab() {
       const res = await updateWebhookSettingsAction({
         autoReplyEnabled,
         openingMessageTemplate: openingMessage,
+        followUpTemplateId: followUpTemplateId.trim(),
         whitelistedChannels: channels,
         whitelistedChannelIds: channels.map((c) => c.channelId),
       });
@@ -225,6 +229,7 @@ export function WebhookTab() {
         setSettings(res.data);
         setAutoReplyEnabled(res.data.autoReplyEnabled);
         setOpeningMessage(res.data.openingMessageTemplate);
+        setFollowUpTemplateId(res.data.followUpTemplateId || "");
         const savedChannels = res.data.whitelistedChannels?.length
           ? res.data.whitelistedChannels
           : (res.data.whitelistedChannelIds || []).map((id) => ({ channelId: id, alias: id }));
@@ -644,6 +649,27 @@ export function WebhookTab() {
                 Use <Code>{"{link}"}</Code> to place the customer&apos;s unique web-chat session URL.
                 If omitted, the link is appended on a new line automatically.
               </Text>
+
+              <Box pt="2">
+                <Text as="label" htmlFor="follow-up-template-id" size="2" weight="medium">
+                  Follow-Up WhatsApp Template ID (Outbound Direct)
+                </Text>
+                <TextField.Root
+                  id="follow-up-template-id"
+                  mt="1"
+                  value={followUpTemplateId}
+                  onChange={(e) => {
+                    setFollowUpTemplateId(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  placeholder="e.g. 60cccaa0-ccd9-4efd-bdfb-875859c4b50a"
+                />
+                <Text size="1" color="gray" mt="1" style={{ display: "block" }}>
+                  Approved Mekari Qontak template ID used by Live Chat&apos;s{" "}
+                  <strong>Follow Up</strong> button to resend the customer&apos;s link via{" "}
+                  <Code>{"{{1}}"}</Code> (full URL) outside the 24-hour window.
+                </Text>
+              </Box>
             </Flex>
 
             <Flex direction="column" gap="3" style={{ flex: 1 }}>

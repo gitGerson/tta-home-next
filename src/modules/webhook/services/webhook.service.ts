@@ -94,6 +94,7 @@ export const webhookService = {
       autoReplyEnabled,
       openingMessageTemplate:
         map[WEBHOOK_SETTING_KEYS.OPENING_MESSAGE]?.trim() || DEFAULT_OPENING_MESSAGE,
+      followUpTemplateId: map[WEBHOOK_SETTING_KEYS.FOLLOW_UP_TEMPLATE_ID]?.trim() || "",
       whitelistedChannelIds,
       whitelistedChannels,
       accessTokenConfigured: isQontakConfigured(),
@@ -141,6 +142,11 @@ export const webhookService = {
         WEBHOOK_SETTING_KEYS.OPENING_MESSAGE,
         input.openingMessageTemplate.trim(),
         "Opening message template sent to customers on WhatsApp"
+      ),
+      webhookRepository.upsertSetting(
+        WEBHOOK_SETTING_KEYS.FOLLOW_UP_TEMPLATE_ID,
+        (input.followUpTemplateId || "").trim(),
+        "Approved Qontak WhatsApp template ID for out-of-window follow-up"
       ),
       webhookRepository.upsertSetting(
         WEBHOOK_SETTING_KEYS.WHITELISTED_CHANNELS,

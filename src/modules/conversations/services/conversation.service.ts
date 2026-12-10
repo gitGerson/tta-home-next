@@ -6,9 +6,15 @@ import {
   publishRealtimeEvent,
   publishSessionAccessChanged,
 } from "@/realtime/publisher";
-import { resolveQontakRoom } from "@/integrations/qontak/adapter";
+import {
+  resolveQontakRoom,
+  sendWhatsAppTemplateMessage,
+} from "@/integrations/qontak/adapter";
 import { enqueueNotification, enqueueQontakResolveRetry } from "@/jobs/producers";
-import { webhookRepository } from "@/modules/webhook/repositories/webhook.repository";
+import {
+  WEBHOOK_SETTING_KEYS,
+  webhookRepository,
+} from "@/modules/webhook/repositories/webhook.repository";
 import { chatbotRuntimeService } from "@/modules/chatbot/services/chatbot-runtime.service";
 import { conversationRepository } from "../repositories/conversation.repository";
 import { tncService, evaluateSessionConsent } from "./tnc.service";
@@ -768,6 +774,92 @@ export const conversationService = {
     }
 
     return updatedDetail;
+  },
+
+  /**
+   * Resend the customer's personal web-chat link via Mekari Qontak's approved
+   * WhatsApp Outbound Direct Template API. Works on both active and resolved/closed
+   * sessions so customers outside the 24-hour window can still be reached.
+   */
+  async sendFollowUp(params: {
+    sessionId: string;
+    agentId: number;
+    agentName: string;
+    ctx: SessionActorContext;
+  }): Promise<MessageDTO> {
+    const current = await conversationRepository.getSessionWithMessages(params.sessionId, 1);
+    if (!current) {
+      throw new Error("Conversation session not found.");
+    }
+
+    assertSessionActor({ session: current, ctx: params.ctx, mode: "act" });
+
+    const customer = current.room.customerIdentity;
+    if (
+      !customer.channelIntegrationId ||
+      customer.channelIntegrationId.toUpperCase() === "WEB_INBOUND"
+    ) {
+      throw new Error("Pelanggan ini berasal dari web chat tanpa saluran WhatsApp.");
+    }
+
+    const toNumber = (customer.phoneNumber || customer.accountUniqId || "").trim();
+    if (!toNumber) {
+      throw new Error("Nomor WhatsApp pelanggan tidak tersedia.");
+    }
+
+    const settingsMap = await webhookRepository.getSettingsMap();
+    const templateId = (settingsMap[WEBHOOK_SETTING_KEYS.FOLLOW_UP_TEMPLATE_ID] || "").trim();
+    if (!templateId) {
+      throw new Error(
+        "Follow-up WhatsApp template ID belum dikonfigurasi di Settings → Webhook."
+      );
+    }
+
+    const personalChatLink = buildCustomerChatUrl(current.room.sessionToken);
+    const result = await sendWhatsAppTemplateMessage({
+      toNumber,
+      toName: customer.name || toNumber,
+      messageTemplateId: templateId,
+      channelIntegrationId: customer.channelIntegrationId,
+      languageCode: "id",
+      bodyParams: [
+        {
+          key: "1",
+          value: "link",
+          valueText: personalChatLink,
+        },
+      ],
+    });
+
+    if (result.status !== "accepted") {
+      throw new Error(
+        result.detail || `Gagal mengirim follow-up WhatsApp (HTTP ${result.httpCode}).`
+      );
+    }
+
+    const sysMsg = await conversationRepository.createMessage({
+      sessionId: current.id,
+      senderType: "SYSTEM",
+      senderId: String(params.agentId),
+      content: `Follow-up WhatsApp terkirim ke pelanggan oleh ${params.agentName}.`,
+      metadata: {
+        type: "FOLLOW_UP_SENT",
+        sentBy: params.agentName,
+        sentById: params.agentId,
+        qontakMessageId: result.messageId ?? null,
+      },
+    });
+
+    const sysDto = mapMessageDTO(sysMsg);
+
+    void publishRealtimeEvent({
+      type: "conversation.message.created",
+      scope: `session:${current.id}`,
+      entityId: sysDto.id,
+      payload: sysDto,
+    });
+
+    return sysDto;
   },
 
   /**
