@@ -6,6 +6,18 @@ import type {
   SessionFilterInput,
 } from "../types";
 
+const SESSION_TOKEN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const SESSION_TOKEN_LENGTH = 6;
+
+/** Generate a 6-character uppercase alphanumeric token (e.g. "HUA1K8") for customer room links. */
+export function generateRoomSessionToken(length: number = SESSION_TOKEN_LENGTH): string {
+  let token = "";
+  for (let i = 0; i < length; i++) {
+    token += SESSION_TOKEN_ALPHABET[crypto.randomInt(0, SESSION_TOKEN_ALPHABET.length)];
+  }
+  return token;
+}
+
 export const conversationRepository = {
   /**
    * Find or create persistent customer room mapped to Qontak identity.
@@ -61,14 +73,14 @@ export const conversationRepository = {
 
       let room = customer.room;
       if (!room) {
-        let sessionToken = crypto.randomBytes(8).toString("hex");
+        let sessionToken = generateRoomSessionToken();
         for (let attempt = 0; attempt < 5; attempt++) {
           const exists = await tx.conversationRoom.findUnique({
             where: { sessionToken },
             select: { id: true },
           });
           if (!exists) break;
-          sessionToken = crypto.randomBytes(8).toString("hex");
+          sessionToken = generateRoomSessionToken();
         }
 
         room = await tx.conversationRoom.create({
