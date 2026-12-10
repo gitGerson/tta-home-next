@@ -530,7 +530,7 @@ export function CustomerContextDrawer({
                     border: "1px solid var(--gray-a3)",
                   }}
                 >
-                  <Text size="2" weight="bold" mb="2">
+                  <Text as="div" size="2" weight="bold" mb="3">
                     Conversation Actions
                   </Text>
 

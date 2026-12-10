@@ -9,7 +9,6 @@ import {
   Badge,
   IconButton,
   Avatar,
-  ScrollArea,
   Tooltip,
 } from "@radix-ui/themes";
 import {
@@ -460,8 +459,8 @@ export function ConversationListPane({
         </Box>
       </Box>
 
-      {/* Session List with Radix ScrollArea */}
-      <ScrollArea scrollbars="vertical" style={{ flex: 1, height: "100%" }}>
+      {/* Session List */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {isLoading ? (
           <Flex direction="column" gap="2" p="3">
             {[1, 2, 3, 4, 5].map((idx) => (
@@ -510,7 +509,7 @@ export function ConversationListPane({
             </Text>
           </Flex>
         ) : (
-          <Flex direction="column">
+          <Flex direction="column" style={{ width: "100%", minWidth: 0 }}>
             {filteredSessions.map((session) => {
               const isSelected = session.id === selectedSessionId;
               const hasUnread = session.unreadCount > 0;
@@ -828,7 +827,7 @@ export function ConversationListPane({
             })}
           </Flex>
         )}
-      </ScrollArea>
+      </div>
     </Flex>
   );
 }
