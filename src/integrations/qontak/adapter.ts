@@ -1,8 +1,10 @@
 import { env } from "@/lib/env";
 import {
+  buildQontakAuthHeaders,
   createQontakClient,
-  getQontakAccessToken,
+  getQontakAuthConfig,
   getQontakBaseUrl,
+  getQontakSecretValues,
   QontakAdapterError,
   redactSensitiveData,
 } from "./client";
@@ -48,8 +50,9 @@ export async function checkAndRegisterQontakWebhook(
   overrideBaseUrl?: string,
   timeoutMs = 10000
 ): Promise<WebhookRegistrationResult> {
-  const accessToken = getQontakAccessToken();
+  getQontakAuthConfig();
   const webhookToken = env.QONTAK_WEBHOOK_TOKEN?.trim();
+  const secretsToRedact = [...getQontakSecretValues(), webhookToken];
   const { signedUrl, redactedUrl, isHttps } = buildWebhookCallbackUrls(overrideBaseUrl);
 
   if (!isHttps) {
@@ -90,7 +93,7 @@ export async function checkAndRegisterQontakWebhook(
   const msgBodyRaw = await msgResponse.json().catch(() => null);
   const msgData =
     msgBodyRaw && typeof msgBodyRaw === "object" && !Array.isArray(msgBodyRaw)
-      ? redactSensitiveData(msgBodyRaw as Record<string, unknown>, [accessToken, webhookToken])
+      ? redactSensitiveData(msgBodyRaw as Record<string, unknown>, secretsToRedact)
       : { raw: "Invalid JSON response" };
 
   const msgSuccess = msgResponse.ok && msgData.status === "success";
@@ -135,7 +138,7 @@ export async function checkAndRegisterQontakWebhook(
   const roomBodyRaw = await roomResponse.json().catch(() => null);
   const roomData =
     roomBodyRaw && typeof roomBodyRaw === "object" && !Array.isArray(roomBodyRaw)
-      ? redactSensitiveData(roomBodyRaw as Record<string, unknown>, [accessToken, webhookToken])
+      ? redactSensitiveData(roomBodyRaw as Record<string, unknown>, secretsToRedact)
       : { raw: "Invalid JSON response" };
 
   const roomSuccess = roomResponse.ok && roomData.status === "success";
@@ -164,13 +167,13 @@ export async function sendWhatsAppMessage(
   httpCode: number;
   messageId?: string;
 }> {
-  const token = getQontakAccessToken();
+  getQontakAuthConfig();
   const parsedChannel = whatsappChannelSchema.safeParse(channel);
   if (!parsedChannel.success) {
     throw new QontakAdapterError("Unsupported WhatsApp channel type.", 400);
   }
 
-  const endpoint = parsedChannel.data === "wa_cloud" ? "wa_cloud" : "whatsapp";
+  const endpoint = parsedChannel.data === "wa_cloud" ? "wa_cloud/bot" : "whatsapp";
 
   const parsedBody = sendMessagePayloadSchema.safeParse(body);
   if (!parsedBody.success) {
@@ -178,15 +181,16 @@ export async function sendWhatsAppMessage(
   }
 
   const base = getQontakBaseUrl();
+  const targetUrl = `${base}/v1/messages/${endpoint}`;
   const form = new FormData();
   form.set("room_id", parsedBody.data.room_id);
   form.set("type", parsedBody.data.type);
   form.set("text", parsedBody.data.text);
 
-  const response = await fetch(`${base}/v1/messages/${endpoint}`, {
+  const response = await fetch(targetUrl, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...buildQontakAuthHeaders("POST", targetUrl),
       Accept: "application/json",
     },
     body: form,
@@ -259,14 +263,15 @@ export async function resolveQontakRoom(
   httpCode: number;
   message?: string;
 }> {
-  const token = getQontakAccessToken();
+  getQontakAuthConfig();
   const base = getQontakBaseUrl();
+  const targetUrl = `${base}/v1/rooms/${encodeURIComponent(roomId)}/resolve`;
 
   try {
-    let response = await fetch(`${base}/v1/rooms/${encodeURIComponent(roomId)}/resolve`, {
-      method: "POST",
+    let response = await fetch(targetUrl, {
+      method: "PUT",
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...buildQontakAuthHeaders("PUT", targetUrl),
         Accept: "application/json",
         "Content-Type": "application/json",
       },
@@ -274,12 +279,12 @@ export async function resolveQontakRoom(
       redirect: "error",
     });
 
-    // If POST returns 405 Method Not Allowed, fallback to PUT
+    // Fallback to POST if legacy endpoint returns 405 Method Not Allowed
     if (response.status === 405) {
-      response = await fetch(`${base}/v1/rooms/${encodeURIComponent(roomId)}/resolve`, {
-        method: "PUT",
+      response = await fetch(targetUrl, {
+        method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...buildQontakAuthHeaders("POST", targetUrl),
           Accept: "application/json",
           "Content-Type": "application/json",
         },

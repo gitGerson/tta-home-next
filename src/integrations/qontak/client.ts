@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import ky from "ky";
 import { env } from "@/lib/env";
 
@@ -10,28 +11,60 @@ export class QontakAdapterError extends Error {
   }
 }
 
-export function getQontakAccessToken(): string {
-  const token = (
+export type QontakAuthConfig =
+  | { mode: "hmac"; clientId: string; clientSecret: string }
+  | { mode: "bearer"; token: string };
+
+function readHmacCredentials(): { clientId: string; clientSecret: string } {
+  const clientId = (process.env.QONTAK_CLIENT_ID ?? env.QONTAK_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.QONTAK_CLIENT_SECRET ?? env.QONTAK_CLIENT_SECRET ?? "").trim();
+  return { clientId, clientSecret };
+}
+
+function readLegacyBearerToken(): string {
+  return (
     process.env.QONTAK_ACCESS_TOKEN ??
     process.env.QONTAK_API_TOKEN ??
     env.QONTAK_ACCESS_TOKEN ??
     env.QONTAK_API_TOKEN ??
     ""
   ).trim();
-  if (!token) {
-    throw new QontakAdapterError(
-      "QONTAK_ACCESS_TOKEN is not configured in the server environment.",
-      503
-    );
+}
+
+export function isQontakConfigured(): boolean {
+  const { clientId, clientSecret } = readHmacCredentials();
+  if (clientId && clientSecret) return true;
+  return Boolean(readLegacyBearerToken());
+}
+
+export function getQontakAuthConfig(): QontakAuthConfig {
+  const { clientId, clientSecret } = readHmacCredentials();
+  if (clientId && clientSecret) {
+    return { mode: "hmac", clientId, clientSecret };
   }
-  return token;
+
+  const token = readLegacyBearerToken();
+  if (token) {
+    return { mode: "bearer", token };
+  }
+
+  throw new QontakAdapterError(
+    "Qontak API credentials (QONTAK_CLIENT_ID / QONTAK_CLIENT_SECRET or QONTAK_ACCESS_TOKEN) are not configured in the server environment.",
+    503
+  );
+}
+
+export function getQontakSecretValues(): string[] {
+  const { clientId, clientSecret } = readHmacCredentials();
+  const token = readLegacyBearerToken();
+  return [clientSecret, clientId, token].filter((v) => v.length > 0);
 }
 
 export function getQontakBaseUrl(): string {
   const raw = (
     process.env.QONTAK_API_BASE_URL ||
     env.QONTAK_API_BASE_URL ||
-    "https://service-chat.qontak.com/api/open"
+    "https://api.mekari.com/qontak/chat"
   ).trim();
   let parsed: URL;
   try {
@@ -60,8 +93,39 @@ export function getQontakBaseUrl(): string {
   return parsed.toString().replace(/\/+$/, "");
 }
 
+/**
+ * Build authentication headers for a Qontak API request.
+ * Uses Mekari API Gateway HMAC-SHA256 when QONTAK_CLIENT_ID/QONTAK_CLIENT_SECRET
+ * are set, falling back to legacy Bearer token auth.
+ */
+export function buildQontakAuthHeaders(
+  method: string,
+  fullUrl: string,
+  now: Date = new Date()
+): Record<string, string> {
+  const auth = getQontakAuthConfig();
+  if (auth.mode === "bearer") {
+    return { Authorization: `Bearer ${auth.token}` };
+  }
+
+  const dateHeader = now.toUTCString();
+  const parsed = new URL(fullUrl);
+  const requestTarget = `${parsed.pathname}${parsed.search}`;
+  const requestLine = `${method.toUpperCase()} ${requestTarget} HTTP/1.1`;
+  const signingString = `date: ${dateHeader}\n${requestLine}`;
+  const signature = crypto
+    .createHmac("sha256", auth.clientSecret)
+    .update(signingString)
+    .digest("base64");
+
+  return {
+    Date: dateHeader,
+    Authorization: `hmac username="${auth.clientId}", algorithm="hmac-sha256", headers="date request-line", signature="${signature}"`,
+  };
+}
+
 export function createQontakClient(timeoutMs = 10000) {
-  const token = getQontakAccessToken();
+  getQontakAuthConfig();
   const prefix = getQontakBaseUrl();
 
   return ky.create({
@@ -71,8 +135,17 @@ export function createQontakClient(timeoutMs = 10000) {
       limit: 0, // Never auto-retry mutating requests
     },
     headers: {
-      Authorization: `Bearer ${token}`,
       Accept: "application/json",
+    },
+    hooks: {
+      beforeRequest: [
+        ({ request }) => {
+          const authHeaders = buildQontakAuthHeaders(request.method, request.url);
+          for (const [k, v] of Object.entries(authHeaders)) {
+            request.headers.set(k, v);
+          }
+        },
+      ],
     },
     throwHttpErrors: false,
   });

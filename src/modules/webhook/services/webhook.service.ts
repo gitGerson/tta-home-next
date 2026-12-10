@@ -6,6 +6,7 @@ import {
   checkAndRegisterQontakWebhook,
   sendWhatsAppOpeningMessage,
 } from "@/integrations/qontak/adapter";
+import { isQontakConfigured } from "@/integrations/qontak/client";
 import { whatsappChannelSchema } from "@/integrations/qontak/schemas";
 import { conversationService } from "@/modules/conversations/services/conversation.service";
 import {
@@ -78,7 +79,6 @@ export const webhookService = {
     const map = await webhookRepository.getSettingsMap();
     const { redactedUrl, isHttps } = buildWebhookCallbackUrls(overrideBaseUrl);
 
-    const accessToken = (env.QONTAK_ACCESS_TOKEN || env.QONTAK_API_TOKEN || "").trim();
     const webhookToken = (env.QONTAK_WEBHOOK_TOKEN || "").trim();
     const whitelistedChannels = parseWhitelistedChannels(
       map[WEBHOOK_SETTING_KEYS.WHITELISTED_CHANNELS]
@@ -96,7 +96,7 @@ export const webhookService = {
         map[WEBHOOK_SETTING_KEYS.OPENING_MESSAGE]?.trim() || DEFAULT_OPENING_MESSAGE,
       whitelistedChannelIds,
       whitelistedChannels,
-      accessTokenConfigured: Boolean(accessToken),
+      accessTokenConfigured: isQontakConfigured(),
       webhookTokenConfigured: Boolean(webhookToken),
       callbackUrl: redactedUrl,
       isHttpsCallback: isHttps,
@@ -416,7 +416,7 @@ export const webhookService = {
     const initialDetail = !settings.autoReplyEnabled
       ? "Room created & session initialized (Auto-reply is currently disabled)."
       : !settings.accessTokenConfigured
-        ? "Room created & session initialized (QONTAK_ACCESS_TOKEN not configured)."
+        ? "Room created & session initialized (Qontak API credentials not configured)."
         : "Room created & session initialized; opening WhatsApp reply scheduled.";
 
     const createdEvent = await webhookRepository.createWebhookEvent({

@@ -68,7 +68,9 @@ const envSchema = z.object({
   }, z.boolean()).default(true),
 
   // Optional External Integrations (validated only when supplied)
-  QONTAK_API_BASE_URL: z.string().url().default("https://service-chat.qontak.com/api/open"),
+  QONTAK_API_BASE_URL: z.string().url().default("https://api.mekari.com/qontak/chat"),
+  QONTAK_CLIENT_ID: z.string().optional().default(""),
+  QONTAK_CLIENT_SECRET: z.string().optional().default(""),
   QONTAK_ACCESS_TOKEN: z.string().optional().default(""),
   QONTAK_WEBHOOK_TOKEN: z.string().optional().default(""),
   QONTAK_API_TOKEN: z.string().optional(),
