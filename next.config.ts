@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfkit"],
   experimental: {
     agentFeedback: true,
+    authInterrupts: true,
   },
   cacheComponents: true,
   partialPrefetching: true,

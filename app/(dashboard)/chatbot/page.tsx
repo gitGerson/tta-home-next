@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { ChatbotWorkspace } from "@/modules/chatbot/components/ChatbotWorkspace";
+import { PermissionGuard } from "@/modules/rbac/components/PermissionGuard";
+import { ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
 
 export const metadata = {
   title: "Chatbot Conversations | Tong Tji CRM",
@@ -9,8 +11,9 @@ export const metadata = {
 export default function ChatbotPage() {
   return (
     <Suspense fallback={null}>
-      <ChatbotWorkspace />
+      <PermissionGuard anyOf={ROUTE_PERMISSIONS.chatbot}>
+        <ChatbotWorkspace />
+      </PermissionGuard>
     </Suspense>
   );
 }
-

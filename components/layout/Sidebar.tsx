@@ -17,23 +17,34 @@ import {
 import { Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
 import { logoutAction } from "@/modules/auth/actions";
 import { PwaNotificationController } from "@/modules/notifications/components/PwaNotificationController";
+import { hasAnyPerm, ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
 import { useSidebar } from "./SidebarContext";
 
 interface NavItem {
   title: string;
   href: string;
   icon: typeof Home;
+  requiredPermissions: readonly string[];
 }
 
 const navItems: NavItem[] = [
-  { title: "Dashboard", href: "/", icon: Home },
-  { title: "Live Chat", href: "/live-chat", icon: MessageSquare },
-  { title: "Chatbot", href: "/chatbot", icon: Bot },
-  { title: "Tickets", href: "/tickets", icon: Ticket },
-  { title: "Settings", href: "/settings", icon: Settings },
+  { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
+  { title: "Live Chat", href: "/live-chat", icon: MessageSquare, requiredPermissions: ROUTE_PERMISSIONS.liveChat },
+  { title: "Chatbot", href: "/chatbot", icon: Bot, requiredPermissions: ROUTE_PERMISSIONS.chatbot },
+  { title: "Tickets", href: "/tickets", icon: Ticket, requiredPermissions: ROUTE_PERMISSIONS.tickets },
+  { title: "Settings", href: "/settings", icon: Settings, requiredPermissions: ROUTE_PERMISSIONS.settings },
 ];
 
-export function Sidebar({ userId }: { userId?: number | null }) {
+export function Sidebar({
+  userId,
+  permissions = [],
+}: {
+  userId?: number | null;
+  permissions?: string[];
+}) {
+  const visibleNavItems = navItems.filter((item) =>
+    hasAnyPerm(permissions, item.requiredPermissions)
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const { isMobileOpen, closeMobileSidebar } = useSidebar();
@@ -144,7 +155,7 @@ export function Sidebar({ userId }: { userId?: number | null }) {
             overflowY: "auto",
           }}
         >
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
 
@@ -397,7 +408,7 @@ export function Sidebar({ userId }: { userId?: number | null }) {
             overflowX: "hidden",
           }}
         >
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
 

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { getUserPermissions } from "@/lib/access";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider } from "@/components/layout/SidebarContext";
 import { Box, Flex } from "@radix-ui/themes";
@@ -18,6 +19,8 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
 
+  const permissions = await getUserPermissions(session.userId);
+
   return (
     <SidebarProvider>
       <Flex
@@ -29,7 +32,7 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
           backgroundColor: "var(--gray-1)",
         }}
       >
-        <Sidebar userId={session.userId} />
+        <Sidebar userId={session.userId} permissions={permissions} />
         <Box
           style={{
             flex: 1,
