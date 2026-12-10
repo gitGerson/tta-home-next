@@ -33,11 +33,19 @@ import {
   Loader2,
   Send,
   AlertCircle,
+  FolderPlus,
 } from "lucide-react";
 import { Callout } from "@radix-ui/themes";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
+import { ConversationGroupModal } from "./ConversationGroupModal";
+import { getGroupColorStyle } from "../utils/group-colors";
 import { sendFollowUpAction } from "../actions";
-import type { ConversationSessionDTO, SessionStatusType } from "../types";
+import type {
+  ConversationGroupDTO,
+  ConversationGroupStateDTO,
+  ConversationSessionDTO,
+  SessionStatusType,
+} from "../types";
 import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials, isWebVisitorId } from "../utils/format";
 import { getTicketsByCustomerIdAction } from "@/modules/tickets/actions";
 import type { TicketDTO } from "@/modules/tickets/types";
@@ -49,6 +57,9 @@ interface CustomerContextDrawerProps {
   onClose: () => void;
   onTransferClick: () => void;
   onResolveClick: () => void;
+  groups?: ConversationGroupDTO[];
+  currentGroupId?: string | null;
+  onGroupsUpdated?: (state: ConversationGroupStateDTO) => void;
 }
 
 function getStatusBadgeColor(
@@ -71,6 +82,9 @@ export function CustomerContextDrawer({
   onClose,
   onTransferClick,
   onResolveClick,
+  groups = [],
+  currentGroupId = null,
+  onGroupsUpdated,
 }: CustomerContextDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"summary" | "tickets">("summary");
@@ -79,6 +93,7 @@ export function CustomerContextDrawer({
   const [selectedTicket, setSelectedTicket] = useState<TicketDTO | null>(null);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   const [confirmFollowUpOpen, setConfirmFollowUpOpen] = useState(false);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [isSendingFollowUp, setIsSendingFollowUp] = useState(false);
   const [followUpFeedback, setFollowUpFeedback] = useState<{
     type: "success" | "error";
@@ -127,7 +142,14 @@ export function CustomerContextDrawer({
       }
     );
 
-    return () => {
+    const currentGroup = currentGroupId
+    ? groups.find((g) => g.id === currentGroupId) || null
+    : null;
+  const currentGroupStyle = currentGroup
+    ? getGroupColorStyle(currentGroup.color)
+    : null;
+
+  return () => {
       ignore = true;
       clearTimeout(timer);
       unsubscribe();
@@ -177,10 +199,24 @@ export function CustomerContextDrawer({
   const getInitials = (name: string): string => {
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
+      const currentGroup = currentGroupId
+    ? groups.find((g) => g.id === currentGroupId) || null
+    : null;
+  const currentGroupStyle = currentGroup
+    ? getGroupColorStyle(currentGroup.color)
+    : null;
+
+  return (parts[0][0] + parts[1][0]).toUpperCase();
     }
     return name.slice(0, 2).toUpperCase();
   };
+
+  const currentGroup = currentGroupId
+    ? groups.find((g) => g.id === currentGroupId) || null
+    : null;
+  const currentGroupStyle = currentGroup
+    ? getGroupColorStyle(currentGroup.color)
+    : null;
 
   return (
     <Flex
@@ -535,6 +571,31 @@ export function CustomerContextDrawer({
                   </Text>
 
                   <Flex direction="column" gap="2">
+                    <Button
+                      size="2"
+                      variant="soft"
+                      color="gray"
+                      onClick={() => setGroupModalOpen(true)}
+                      style={{ cursor: "pointer" }}
+                    >
+                      {currentGroupStyle ? (
+                        <span
+                          style={{
+                            width: "9px",
+                            height: "9px",
+                            borderRadius: "9999px",
+                            backgroundColor: currentGroupStyle.swatch,
+                            flexShrink: 0,
+                          }}
+                        />
+                      ) : (
+                        <FolderPlus size={14} />
+                      )}
+                      <span>
+                        {currentGroup ? `Group: ${currentGroup.name}` : "Add to Group"}
+                      </span>
+                    </Button>
+
                     {hasWhatsAppChannel && (
                       <Button
                         size="2"
@@ -732,6 +793,19 @@ export function CustomerContextDrawer({
         busy={isSendingFollowUp}
         onConfirm={handleConfirmFollowUp}
       />
+
+      {/* Add to Group Modal */}
+      {onGroupsUpdated && (
+        <ConversationGroupModal
+          open={groupModalOpen}
+          onOpenChange={setGroupModalOpen}
+          sessionId={session.id}
+          customerLabel={displayName}
+          groups={groups}
+          currentGroupId={currentGroupId}
+          onUpdated={onGroupsUpdated}
+        />
+      )}
     </Flex>
   );
 }

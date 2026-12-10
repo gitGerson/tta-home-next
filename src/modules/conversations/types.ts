@@ -88,6 +88,30 @@ export interface ConversationActionResponse<T = undefined> {
   data?: T;
 }
 
+export type ConversationGroupColor =
+  | "emerald"
+  | "blue"
+  | "amber"
+  | "purple"
+  | "rose"
+  | "indigo"
+  | "teal"
+  | "slate";
+
+export interface ConversationGroupDTO {
+  id: string;
+  name: string;
+  color: ConversationGroupColor;
+  count: number;
+  createdAt: string;
+}
+
+export interface ConversationGroupStateDTO {
+  groups: ConversationGroupDTO[];
+  /** Maps sessionId -> groupId for the current authenticated user. */
+  assignments: Record<string, string>;
+}
+
 export interface TncConfigDTO {
   isActive: boolean;
   title: string;

@@ -18,14 +18,17 @@ import { tncService } from "./services/tnc.service";
 import { turnstileService } from "@/modules/captcha/services/turnstile.service";
 import { CustomerChoiceError } from "@/modules/chatbot/choice-rules";
 import {
+  assignConversationGroupSchema,
   sendAgentMessageSchema,
   sendCustomerMessageSchema,
   sessionFilterSchema,
   transferSessionSchema,
 } from "./schemas/conversation.schema";
+import { conversationGroupService } from "./services/conversation-group.service";
 import { updateTncConfigSchema } from "./schemas/tnc.schema";
 import type {
   ConversationActionResponse,
+  ConversationGroupStateDTO,
   ConversationSessionDTO,
   MessageDTO,
   SessionFilterInput,
@@ -594,6 +597,74 @@ export async function sendFollowUpAction(
     return {
       success: false,
       message: err.message || "Failed to send follow-up message.",
+    };
+  }
+}
+
+export async function listMyConversationGroupsAction(): Promise<
+  ConversationActionResponse<ConversationGroupStateDTO>
+> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canRead && !ctx.canReadAll) {
+    return { success: false, message: "Forbidden." };
+  }
+
+  try {
+    const state = await conversationGroupService.listUserGroups(session.userId);
+    return { success: true, data: state };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to load conversation groups.",
+    };
+  }
+}
+
+export async function assignConversationGroupAction(
+  rawInput: unknown
+): Promise<ConversationActionResponse<ConversationGroupStateDTO>> {
+  const session = await getSession();
+  if (!session) {
+    return { success: false, message: "Unauthorized. Please sign in." };
+  }
+
+  const ctx = await getSessionActorContext(session.userId);
+  if (!ctx.canRead && !ctx.canReadAll) {
+    return { success: false, message: "Forbidden." };
+  }
+
+  const parsed = assignConversationGroupSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message || "Invalid group input.",
+    };
+  }
+
+  try {
+    const state = await conversationGroupService.assignSessionToGroup(
+      parsed.data,
+      ctx
+    );
+    return {
+      success: true,
+      message:
+        parsed.data.mode === "remove"
+          ? "Removed from group."
+          : "Conversation added to group.",
+      data: state,
+    };
+  } catch (error) {
+    const err = error as Error;
+    return {
+      success: false,
+      message: err.message || "Failed to update conversation group.",
     };
   }
 }

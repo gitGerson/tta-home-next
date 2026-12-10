@@ -4,13 +4,20 @@ import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { Box, Flex } from "@radix-ui/themes";
 import { realtimeClient } from "@/realtime/client";
-import { listConversationsAction } from "../actions";
+import {
+  listConversationsAction,
+  listMyConversationGroupsAction,
+} from "../actions";
 import {
   ConversationListPane,
   type FilterTabKey,
 } from "./ConversationListPane";
 import { ChatStreamPane } from "./ChatStreamPane";
-import type { ConversationSessionDTO } from "../types";
+import type {
+  ConversationGroupDTO,
+  ConversationGroupStateDTO,
+  ConversationSessionDTO,
+} from "../types";
 
 export function LiveChatWorkspace() {
   const searchParams = useSearchParams();
@@ -21,6 +28,9 @@ export function LiveChatWorkspace() {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterTabKey>("ALL");
+  const [groups, setGroups] = useState<ConversationGroupDTO[]>([]);
+  const [groupAssignments, setGroupAssignments] = useState<Record<string, string>>({});
+  const [activeGroupFilter, setActiveGroupFilter] = useState<string>("ALL");
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRealtimeConnected, setIsRealtimeConnected] = useState(false);
@@ -37,13 +47,25 @@ export function LiveChatWorkspace() {
     }
   }, []);
 
+  const handleGroupsUpdated = useCallback((state: ConversationGroupStateDTO) => {
+    setGroups(state.groups);
+    setGroupAssignments(state.assignments);
+  }, []);
+
   useEffect(() => {
     let ignore = false;
     async function init() {
-      const res = await listConversationsAction({});
+      const [convRes, groupRes] = await Promise.all([
+        listConversationsAction({}),
+        listMyConversationGroupsAction(),
+      ]);
       if (ignore) return;
-      if (res.success && res.data) {
-        setSessions(res.data);
+      if (convRes.success && convRes.data) {
+        setSessions(convRes.data);
+      }
+      if (groupRes.success && groupRes.data) {
+        setGroups(groupRes.data.groups);
+        setGroupAssignments(groupRes.data.assignments);
       }
       setIsLoading(false);
     }
@@ -137,6 +159,10 @@ export function LiveChatWorkspace() {
           onSearchChange={setSearchQuery}
           activeFilter={activeFilter}
           onFilterChange={setActiveFilter}
+          groups={groups}
+          groupAssignments={groupAssignments}
+          activeGroupFilter={activeGroupFilter}
+          onGroupFilterChange={setActiveGroupFilter}
           onSelectSession={handleSelectSession}
           onRefresh={handleRefresh}
           isLoading={isLoading}
@@ -161,6 +187,9 @@ export function LiveChatWorkspace() {
           selectedSession={selectedSession}
           onSessionUpdated={handleSessionUpdated}
           onBackMobile={() => setSelectedSessionId(null)}
+          groups={groups}
+          groupAssignments={groupAssignments}
+          onGroupsUpdated={handleGroupsUpdated}
         />
       </Flex>
     </Flex>

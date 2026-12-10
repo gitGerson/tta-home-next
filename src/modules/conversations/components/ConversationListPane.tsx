@@ -22,7 +22,12 @@ import {
   Menu,
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
-import type { ConversationSessionDTO, MessageDTO } from "../types";
+import type {
+  ConversationGroupDTO,
+  ConversationSessionDTO,
+  MessageDTO,
+} from "../types";
+import { getGroupColorStyle } from "../utils/group-colors";
 import { getCustomerDisplayName, formatPhoneNumber, getCustomerInitials } from "../utils/format";
 
 export type FilterTabKey = "ALL" | "QUEUED" | "ACTIVE" | "RESOLVED";
@@ -34,6 +39,10 @@ interface ConversationListPaneProps {
   onSearchChange: (q: string) => void;
   activeFilter: FilterTabKey;
   onFilterChange: (f: FilterTabKey) => void;
+  groups?: ConversationGroupDTO[];
+  groupAssignments?: Record<string, string>;
+  activeGroupFilter?: string;
+  onGroupFilterChange?: (groupId: string) => void;
   onSelectSession: (session: ConversationSessionDTO) => void;
   onRefresh: () => void;
   isLoading: boolean;
@@ -218,6 +227,10 @@ export function ConversationListPane({
   onSearchChange,
   activeFilter,
   onFilterChange,
+  groups = [],
+  groupAssignments = {},
+  activeGroupFilter = "ALL",
+  onGroupFilterChange,
   onSelectSession,
   onRefresh,
   isLoading,
@@ -265,6 +278,12 @@ export function ConversationListPane({
         return false;
       }
 
+      if (activeGroupFilter !== "ALL") {
+        if (groupAssignments[s.id] !== activeGroupFilter) {
+          return false;
+        }
+      }
+
       if (searchQuery.trim().length > 0) {
         const q = searchQuery.trim().toLowerCase();
         const nameMatch = s.customer.name?.toLowerCase().includes(q);
@@ -276,7 +295,15 @@ export function ConversationListPane({
 
       return true;
     });
-  }, [sessions, activeFilter, searchQuery]);
+  }, [sessions, activeFilter, activeGroupFilter, groupAssignments, searchQuery]);
+
+  const groupMap = useMemo(() => {
+    const map = new Map<string, ConversationGroupDTO>();
+    for (const g of groups) {
+      map.set(g.id, g);
+    }
+    return map;
+  }, [groups]);
 
   const filterTabs: { key: FilterTabKey; label: string; count: number }[] = [
     { key: "ALL", label: "All", count: counts.ALL },
@@ -457,6 +484,99 @@ export function ConversationListPane({
             })}
           </div>
         </Box>
+
+        {/* Per-User Conversation Group Filter Bar (horizontally scrollable) */}
+        {groups.length > 0 && onGroupFilterChange && (
+          <Box mt="2">
+            <div
+              role="tablist"
+              aria-label="Filter conversations by group"
+              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5"
+              style={{ width: "100%" }}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeGroupFilter === "ALL"}
+                onClick={() => onGroupFilterChange("ALL")}
+                style={{
+                  flexShrink: 0,
+                  height: "24px",
+                  padding: "0 9px",
+                  borderRadius: "9999px",
+                  border:
+                    activeGroupFilter === "ALL"
+                      ? "1px solid var(--gray-a6)"
+                      : "1px solid var(--gray-a4)",
+                  backgroundColor:
+                    activeGroupFilter === "ALL" ? "var(--gray-a3)" : "transparent",
+                  color: activeGroupFilter === "ALL" ? "var(--gray-12)" : "var(--gray-11)",
+                  fontSize: "11px",
+                  fontWeight: activeGroupFilter === "ALL" ? 600 : 500,
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                }}
+              >
+                All Groups
+              </button>
+
+              {groups.map((g) => {
+                const isGroupActive = activeGroupFilter === g.id;
+                const c = getGroupColorStyle(g.color);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isGroupActive}
+                    onClick={() =>
+                      onGroupFilterChange(isGroupActive ? "ALL" : g.id)
+                    }
+                    style={{
+                      flexShrink: 0,
+                      height: "24px",
+                      padding: "0 9px",
+                      borderRadius: "9999px",
+                      border: `1px solid ${isGroupActive ? c.borderAccent : c.pillBorder}`,
+                      backgroundColor: isGroupActive ? c.pillBg : "transparent",
+                      color: isGroupActive ? c.pillText : "var(--gray-11)",
+                      fontSize: "11px",
+                      fontWeight: isGroupActive ? 600 : 500,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      whiteSpace: "nowrap",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: "7px",
+                        height: "7px",
+                        borderRadius: "9999px",
+                        backgroundColor: c.swatch,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{g.name}</span>
+                    {g.count > 0 && (
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 700,
+                          fontVariantNumeric: "tabular-nums",
+                          opacity: 0.8,
+                        }}
+                      >
+                        {g.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </Box>
+        )}
       </Box>
 
       {/* Session List */}
@@ -524,6 +644,9 @@ export function ConversationListPane({
                 : null;
               const lastMsg = session.latestMessage;
               const snippet = getSessionSnippet(lastMsg);
+              const assignedGroupId = groupAssignments[session.id];
+              const assignedGroup = assignedGroupId ? groupMap.get(assignedGroupId) : undefined;
+              const groupStyle = assignedGroup ? getGroupColorStyle(assignedGroup.color) : null;
 
               return (
                 <div
@@ -550,23 +673,33 @@ export function ConversationListPane({
                     borderBottom: "1px solid var(--gray-a3)",
                     cursor: "pointer",
                     backgroundColor: isSelected
-                      ? "var(--gray-a3)"
-                      : "transparent",
+                      ? groupStyle
+                        ? groupStyle.pillBg
+                        : "var(--gray-a3)"
+                      : groupStyle
+                        ? groupStyle.rowBg
+                        : "transparent",
                     borderLeft: isSelected
-                      ? "3px solid var(--jade-9)"
-                      : "3px solid transparent",
+                      ? `4px solid ${groupStyle ? groupStyle.borderAccent : "var(--jade-9)"}`
+                      : groupStyle
+                        ? `3px solid ${groupStyle.borderAccent}`
+                        : "3px solid transparent",
                     transition: "background-color 120ms ease",
                     outline: "none",
                     overflow: "hidden",
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = "var(--gray-a2)";
+                      e.currentTarget.style.backgroundColor = groupStyle
+                        ? groupStyle.pillBg
+                        : "var(--gray-a2)";
                     }
                   }}
                   onMouseLeave={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.backgroundColor = "transparent";
+                      e.currentTarget.style.backgroundColor = groupStyle
+                        ? groupStyle.rowBg
+                        : "transparent";
                     }
                   }}
                 >
@@ -576,7 +709,13 @@ export function ConversationListPane({
                       size="3"
                       radius="full"
                       fallback={getInitials(session.customer.name, session.customer.phoneNumber)}
-                      color={session.status === "ACTIVE" ? "jade" : "gray"}
+                      color={
+                        groupStyle
+                          ? groupStyle.radixColor
+                          : session.status === "ACTIVE"
+                            ? "jade"
+                            : "gray"
+                      }
                       variant={isSelected ? "solid" : "soft"}
                     />
                     {hasUnread && (

@@ -94,6 +94,7 @@ model ConversationSession {
 
   messages           Message[]
   tickets            Ticket[]
+  groupItems         ConversationGroupItem[]
 
   @@index([roomId])
   @@index([status])
@@ -101,6 +102,39 @@ model ConversationSession {
   @@index([flowId])
   @@index([qontakRoomId])
   @@map("conversation_sessions")
+}
+
+model ConversationGroup {
+  id        String                  @id @default(cuid())
+  userId    Int                     @map("user_id")
+  name      String                  @db.VarChar(60)
+  color     String                  @db.VarChar(20)
+  createdAt DateTime                @default(now()) @map("created_at")
+  updatedAt DateTime                @updatedAt @map("updated_at")
+
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     ConversationGroupItem[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("conversation_groups")
+}
+
+model ConversationGroupItem {
+  id        String              @id @default(cuid())
+  userId    Int                 @map("user_id")
+  groupId   String              @map("group_id")
+  sessionId String              @map("session_id")
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     ConversationGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  session   ConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sessionId])
+  @@index([groupId])
+  @@index([sessionId])
+  @@map("conversation_group_items")
 }
 
 // -----------------------------------------------------------------------------
@@ -184,6 +218,8 @@ model User {
   createdFlows     ChatbotFlow[]         @relation("FlowCreator")
   releasedSnapshots ChatbotFlowSnapshot[] @relation("SnapshotReleaser")
   deviceTokens     DeviceToken[]
+  conversationGroups ConversationGroup[]
+  conversationGroupItems ConversationGroupItem[]
   createdAt        DateTime              @default(now()) @map("created_at")
   updatedAt        DateTime              @updatedAt @map("updated_at")
 

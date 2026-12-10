@@ -35,6 +35,8 @@ import { getTicketByIdAction, getTicketsByCustomerIdAction } from "@/modules/tic
 import { TicketDetailModal } from "@/modules/tickets/components/TicketDetailModal";
 import type { TicketDTO } from "@/modules/tickets/types";
 import type {
+  ConversationGroupDTO,
+  ConversationGroupStateDTO,
   ConversationSessionDTO,
   MessageDTO,
   SessionStatusType,
@@ -45,6 +47,9 @@ interface ChatStreamPaneProps {
   selectedSession: ConversationSessionDTO | null;
   onSessionUpdated: (updated: ConversationSessionDTO) => void;
   onBackMobile?: () => void;
+  groups?: ConversationGroupDTO[];
+  groupAssignments?: Record<string, string>;
+  onGroupsUpdated?: (state: ConversationGroupStateDTO) => void;
 }
 
 function getStatusBadgeColor(
@@ -81,6 +86,9 @@ export function ChatStreamPane({
   selectedSession,
   onSessionUpdated,
   onBackMobile,
+  groups = [],
+  groupAssignments = {},
+  onGroupsUpdated,
 }: ChatStreamPaneProps) {
   const [sessionDetail, setSessionDetail] = useState<ConversationSessionDTO | null>(null);
   const [messages, setMessages] = useState<MessageDTO[]>([]);
@@ -864,6 +872,9 @@ export function ChatStreamPane({
           onClose={() => setIsDesktopInfoOpen(false)}
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
+          groups={groups}
+          currentGroupId={groupAssignments[active.id] || null}
+          onGroupsUpdated={onGroupsUpdated}
         />
       </div>
     </Box>
@@ -917,6 +928,9 @@ export function ChatStreamPane({
           onClose={() => setIsMobileInfoOpen(false)}
           onTransferClick={() => setTransferModalOpen(true)}
           onResolveClick={() => setResolveConfirmOpen(true)}
+          groups={groups}
+          currentGroupId={groupAssignments[active.id] || null}
+          onGroupsUpdated={onGroupsUpdated}
         />
       </div>
     </Box>

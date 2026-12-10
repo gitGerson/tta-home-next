@@ -90,6 +90,41 @@ export const transferSessionSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+export const conversationGroupColorSchema = z.enum([
+  "emerald",
+  "blue",
+  "amber",
+  "purple",
+  "rose",
+  "indigo",
+  "teal",
+  "slate",
+]);
+
+export const assignConversationGroupSchema = z.discriminatedUnion("mode", [
+  z.object({
+    sessionId: z.string().min(1, "Session ID is required"),
+    mode: z.literal("existing"),
+    groupId: z.string().min(1, "Please select a group"),
+  }),
+  z.object({
+    sessionId: z.string().min(1, "Session ID is required"),
+    mode: z.literal("create"),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Group name is required")
+      .max(60, "Group name must be at most 60 characters"),
+    color: conversationGroupColorSchema,
+  }),
+  z.object({
+    sessionId: z.string().min(1, "Session ID is required"),
+    mode: z.literal("remove"),
+  }),
+]);
+
+export type AssignConversationGroupInput = z.infer<typeof assignConversationGroupSchema>;
+
 export type SendMessageSchemaType = z.infer<typeof sendMessageSchema>;
 export type UpdateSessionStatusSchemaType = z.infer<typeof updateSessionStatusSchema>;
 export type AssignAgentSchemaType = z.infer<typeof assignAgentSchema>;
