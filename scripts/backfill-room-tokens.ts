@@ -1,8 +1,9 @@
 /**
- * One-off backfill: replace legacy hex `conversation_rooms.session_token`
- * values with 6-character uppercase alphanumeric tokens (e.g. "HUA1K8").
+ * One-off backfill: update `conversation_rooms.session_token` values to
+ * 3 distinct lowercase letters + last 4 digits of customer phone (e.g. "kmp6789").
  *
- * Idempotent: rooms already matching /^[0-9A-Z]{6}$/ are left untouched.
+ * Idempotent: rooms already matching /^[a-z]{3}\d{4}$/ with 3 distinct letters
+ * are left untouched.
  *
  * Usage:
  *   pnpm exec tsx scripts/backfill-room-tokens.ts
@@ -13,26 +14,46 @@ import crypto from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
-const TOKEN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const TOKEN_LENGTH = 6;
-const SHORT_TOKEN_RE = /^[0-9A-Z]{6}$/;
+const TOKEN_LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const TOKEN_RE = /^[a-z]{3}\d{4}$/;
 
-function generateToken(): string {
-  let token = "";
-  for (let i = 0; i < TOKEN_LENGTH; i++) {
-    token += TOKEN_ALPHABET[crypto.randomInt(0, TOKEN_ALPHABET.length)];
+function isValidNewToken(token: string): boolean {
+  if (!TOKEN_RE.test(token)) return false;
+  return new Set(token.slice(0, 3)).size === 3;
+}
+
+function generateToken(phoneOrId?: string | null): string {
+  const pool = TOKEN_LETTERS.split("");
+  let letters = "";
+  for (let i = 0; i < 3; i++) {
+    const idx = crypto.randomInt(0, pool.length);
+    letters += pool[idx];
+    pool.splice(idx, 1);
   }
-  return token;
+
+  const digits = (phoneOrId || "").replace(/\D/g, "");
+  const suffix =
+    digits.length >= 4
+      ? digits.slice(-4)
+      : String(crypto.randomInt(0, 10000)).padStart(4, "0");
+
+  return `${letters}${suffix}`;
 }
 
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const rooms = await prisma.conversationRoom.findMany({
-    select: { id: true, sessionToken: true },
+    select: {
+      id: true,
+      sessionToken: true,
+      customerIdentity: {
+        select: { phoneNumber: true, accountUniqId: true },
+      },
+    },
   });
 
   const usedTokens = new Set(rooms.map((r) => r.sessionToken));
-  const toUpdate = rooms.filter((r) => !SHORT_TOKEN_RE.test(r.sessionToken));
+  const toUpdate = rooms.filter((r) => !isValidNewToken(r.sessionToken));
 
   console.log(
     `[backfill-room-tokens] Found ${rooms.length} room(s); ${toUpdate.length} need updating.`
@@ -44,9 +65,11 @@ async function main() {
 
   let updatedCount = 0;
   for (const room of toUpdate) {
-    let nextToken = generateToken();
-    for (let attempt = 0; attempt < 20 && usedTokens.has(nextToken); attempt++) {
-      nextToken = generateToken();
+    const phoneSource =
+      room.customerIdentity?.phoneNumber || room.customerIdentity?.accountUniqId;
+    let nextToken = generateToken(phoneSource);
+    for (let attempt = 0; attempt < 30 && usedTokens.has(nextToken); attempt++) {
+      nextToken = generateToken(phoneSource);
     }
     if (usedTokens.has(nextToken)) {
       throw new Error(`Could not allocate a unique token for room ${room.id}`);

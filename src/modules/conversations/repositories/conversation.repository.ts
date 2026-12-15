@@ -6,16 +6,30 @@ import type {
   SessionFilterInput,
 } from "../types";
 
-const SESSION_TOKEN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SESSION_TOKEN_LENGTH = 6;
+const SESSION_TOKEN_LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const SESSION_TOKEN_LETTER_COUNT = 3;
 
-/** Generate a 6-character uppercase alphanumeric token (e.g. "HUA1K8") for customer room links. */
-export function generateRoomSessionToken(length: number = SESSION_TOKEN_LENGTH): string {
-  let token = "";
-  for (let i = 0; i < length; i++) {
-    token += SESSION_TOKEN_ALPHABET[crypto.randomInt(0, SESSION_TOKEN_ALPHABET.length)];
+/**
+ * Generate a room token made of 3 distinct lowercase letters followed by the
+ * last 4 digits of the customer's phone number (e.g. "kmp6789").
+ * Falls back to 4 random digits when no 4-digit phone number is available.
+ */
+export function generateRoomSessionToken(phoneOrId?: string | null): string {
+  const pool = SESSION_TOKEN_LETTERS.split("");
+  let letters = "";
+  for (let i = 0; i < SESSION_TOKEN_LETTER_COUNT; i++) {
+    const idx = crypto.randomInt(0, pool.length);
+    letters += pool[idx];
+    pool.splice(idx, 1);
   }
-  return token;
+
+  const digits = (phoneOrId || "").replace(/\D/g, "");
+  const suffix =
+    digits.length >= 4
+      ? digits.slice(-4)
+      : String(crypto.randomInt(0, 10000)).padStart(4, "0");
+
+  return `${letters}${suffix}`;
 }
 
 export const conversationRepository = {
@@ -73,14 +87,15 @@ export const conversationRepository = {
 
       let room = customer.room;
       if (!room) {
-        let sessionToken = generateRoomSessionToken();
-        for (let attempt = 0; attempt < 5; attempt++) {
+        const phoneSource = customer.phoneNumber || customer.accountUniqId;
+        let sessionToken = generateRoomSessionToken(phoneSource);
+        for (let attempt = 0; attempt < 10; attempt++) {
           const exists = await tx.conversationRoom.findUnique({
             where: { sessionToken },
             select: { id: true },
           });
           if (!exists) break;
-          sessionToken = generateRoomSessionToken();
+          sessionToken = generateRoomSessionToken(phoneSource);
         }
 
         room = await tx.conversationRoom.create({
