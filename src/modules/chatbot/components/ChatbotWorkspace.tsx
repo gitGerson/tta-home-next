@@ -67,6 +67,9 @@ import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { autoLayoutFlowNodes } from "../utils/auto-layout";
 import { stripHtmlToText } from "../utils/rich-text";
+
+// Hidden for now; set true to re-enable the Auto Layout toolbar button.
+const SHOW_AUTO_LAYOUT = false;
 import { realtimeClient } from "@/realtime/client";
 import {
   listChatbotFlowsAction,
@@ -1670,25 +1673,27 @@ export function ChatbotWorkspace() {
                 </div>
 
                 {/* Auto Layout Button beside Done Editing */}
-                <Tooltip content="Auto Layout Nodes">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNodes((nds) => autoLayoutFlowNodes(nds, edges));
-                      setTimeout(() => {
-                        reactFlowInstanceRef.current?.fitView({
-                          padding: 0.15,
-                          duration: 350,
-                        });
-                      }, 20);
-                    }}
-                    className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-all duration-150 cursor-pointer bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 hover:border-neutral-300 shadow-2xs"
-                    aria-label="Auto Layout Nodes"
-                  >
-                    <LayoutGrid size={14} className="text-emerald-700" />
-                    <span className="hidden sm:inline">Auto Layout</span>
-                  </button>
-                </Tooltip>
+                {SHOW_AUTO_LAYOUT && (
+                  <Tooltip content="Auto Layout Nodes">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNodes((nds) => autoLayoutFlowNodes(nds, edges));
+                        setTimeout(() => {
+                          reactFlowInstanceRef.current?.fitView({
+                            padding: 0.15,
+                            duration: 350,
+                          });
+                        }, 20);
+                      }}
+                      className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-all duration-150 cursor-pointer bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 hover:border-neutral-300 shadow-2xs"
+                      aria-label="Auto Layout Nodes"
+                    >
+                      <LayoutGrid size={14} className="text-emerald-700" />
+                      <span className="hidden sm:inline">Auto Layout</span>
+                    </button>
+                  </Tooltip>
+                )}
 
                 {/* Done Editing Button beside Add Node */}
                 <Tooltip content="Done Editing (Exit Edit Mode)">
