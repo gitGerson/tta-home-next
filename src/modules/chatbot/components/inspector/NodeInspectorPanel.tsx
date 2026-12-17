@@ -1,7 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { Edge } from "@xyflow/react";
 import { TextField, Button, Select, Badge, IconButton, Tooltip } from "@radix-ui/themes";
+import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
+import {
+  planNodeTypeSwitch,
+  reorderOptions,
+  SWITCHABLE_NODE_TYPES,
+  type SwitchableNodeType,
+} from "../../utils/node-transforms";
 import {
   MessageCopyEditor,
   type MessageCopyEditorHandle,
@@ -28,6 +36,10 @@ import {
   PanelRightClose,
   Upload,
   Loader2,
+  ArrowUp,
+  ArrowDown,
+  GripVertical,
+  ArrowLeftRight,
 } from "lucide-react";
 import type {
   CustomFlowNode,
@@ -39,7 +51,9 @@ import type {
 
 interface NodeInspectorPanelProps {
   selectedNode: CustomFlowNode | null;
+  edges?: Edge[];
   onUpdateNodeData: (nodeId: string, updates: Partial<CustomFlowNode["data"]>) => void;
+  onChangeNodeType?: (nodeId: string, targetType: SwitchableNodeType) => void;
   onDeleteNode: (nodeId: string) => void;
   onClose: () => void;
   onCollapse?: () => void;
@@ -99,7 +113,9 @@ const NODE_META: Record<
 
 export function NodeInspectorPanel({
   selectedNode,
+  edges = [],
   onUpdateNodeData,
+  onChangeNodeType,
   onDeleteNode,
   onClose,
   onCollapse,
@@ -112,6 +128,8 @@ export function NodeInspectorPanel({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [dragOptionIndex, setDragOptionIndex] = useState<number | null>(null);
+  const [pendingSwitchType, setPendingSwitchType] = useState<SwitchableNodeType | null>(null);
 
   if (!selectedNode) {
     return (
@@ -177,6 +195,14 @@ export function NodeInspectorPanel({
     });
   };
 
+  const handleMoveButton = (fromIdx: number, toIdx: number) => {
+    const current = data.buttons || [];
+    const next = reorderOptions(current, fromIdx, toIdx);
+    if (next !== current) {
+      onUpdateNodeData(id, { buttons: next });
+    }
+  };
+
   const handleAddListItem = () => {
     const current = data.listItems || [];
     if (current.length >= 10) return;
@@ -200,6 +226,19 @@ export function NodeInspectorPanel({
       listItems: current.filter((o) => o.id !== optId),
     });
   };
+
+  const handleMoveListItem = (fromIdx: number, toIdx: number) => {
+    const current = data.listItems || [];
+    const next = reorderOptions(current, fromIdx, toIdx);
+    if (next !== current) {
+      onUpdateNodeData(id, { listItems: next });
+    }
+  };
+
+  const switchPreviewPlan =
+    pendingSwitchType && onChangeNodeType
+      ? planNodeTypeSwitch(selectedNode, edges, pendingSwitchType)
+      : null;
 
   return (
     <div className="h-full flex flex-col bg-white overflow-hidden text-neutral-900 select-none">
@@ -293,6 +332,36 @@ export function NodeInspectorPanel({
             className="w-full !rounded-lg"
           />
         </div>
+
+        {/* Section 1B: Switch Node Type (non-start nodes) */}
+        {!isStart && onChangeNodeType && (
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
+              <ArrowLeftRight size={12} className="text-neutral-400" />
+              <span>Node Type</span>
+            </label>
+            <Select.Root
+              size="2"
+              disabled={!isEditing}
+              value={type || "text"}
+              onValueChange={(val) => {
+                const nextType = val as SwitchableNodeType;
+                if (nextType !== type) {
+                  setPendingSwitchType(nextType);
+                }
+              }}
+            >
+              <Select.Trigger className="w-full !rounded-lg" />
+              <Select.Content position="popper">
+                {SWITCHABLE_NODE_TYPES.map((t) => (
+                  <Select.Item key={t.value} value={t.value}>
+                    {t.label}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          </div>
+        )}
 
         {/* Section: Reuse Bot Response (type === "reuse") */}
         {isReuse && (
@@ -532,9 +601,34 @@ export function NodeInspectorPanel({
             </div>
 
             <div className="space-y-2">
-              {(data.buttons || []).map((btn, idx) => (
-                <div key={btn.id} className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center">
+              {(data.buttons || []).map((btn, idx, arr) => (
+                <div
+                  key={btn.id}
+                  draggable={isEditing}
+                  onDragStart={() => setDragOptionIndex(idx)}
+                  onDragOver={(e) => {
+                    if (isEditing) e.preventDefault();
+                  }}
+                  onDrop={() => {
+                    if (isEditing && dragOptionIndex !== null && dragOptionIndex !== idx) {
+                      handleMoveButton(dragOptionIndex, idx);
+                    }
+                    setDragOptionIndex(null);
+                  }}
+                  onDragEnd={() => setDragOptionIndex(null)}
+                  className={`flex items-center gap-1 rounded-lg transition-opacity ${
+                    dragOptionIndex === idx ? "opacity-50" : ""
+                  }`}
+                >
+                  {isEditing && (
+                    <span
+                      className="text-neutral-300 hover:text-neutral-500 cursor-grab active:cursor-grabbing shrink-0"
+                      title="Drag to reorder"
+                    >
+                      <GripVertical size={13} />
+                    </span>
+                  )}
+                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center shrink-0">
                     {idx + 1}.
                   </span>
                   <TextField.Root
@@ -546,15 +640,43 @@ export function NodeInspectorPanel({
                     placeholder="Label tombol..."
                   />
                   {isEditing && (
-                    <IconButton
-                      size="2"
-                      variant="ghost"
-                      color="red"
-                      className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
-                      onClick={() => handleRemoveButton(btn.id)}
-                    >
-                      <Trash2 size={13} />
-                    </IconButton>
+                    <div className="flex items-center shrink-0">
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="gray"
+                        disabled={idx === 0}
+                        className="cursor-pointer"
+                        title="Move up"
+                        aria-label="Move button up"
+                        onClick={() => handleMoveButton(idx, idx - 1)}
+                      >
+                        <ArrowUp size={12} />
+                      </IconButton>
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="gray"
+                        disabled={idx === arr.length - 1}
+                        className="cursor-pointer"
+                        title="Move down"
+                        aria-label="Move button down"
+                        onClick={() => handleMoveButton(idx, idx + 1)}
+                      >
+                        <ArrowDown size={12} />
+                      </IconButton>
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="red"
+                        className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
+                        onClick={() => handleRemoveButton(btn.id)}
+                        title="Remove button"
+                        aria-label="Remove button"
+                      >
+                        <Trash2 size={12} />
+                      </IconButton>
+                    </div>
                   )}
                 </div>
               ))}
@@ -584,9 +706,34 @@ export function NodeInspectorPanel({
             </div>
 
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-              {(data.listItems || []).map((item, idx) => (
-                <div key={item.id} className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center">
+              {(data.listItems || []).map((item, idx, arr) => (
+                <div
+                  key={item.id}
+                  draggable={isEditing}
+                  onDragStart={() => setDragOptionIndex(idx)}
+                  onDragOver={(e) => {
+                    if (isEditing) e.preventDefault();
+                  }}
+                  onDrop={() => {
+                    if (isEditing && dragOptionIndex !== null && dragOptionIndex !== idx) {
+                      handleMoveListItem(dragOptionIndex, idx);
+                    }
+                    setDragOptionIndex(null);
+                  }}
+                  onDragEnd={() => setDragOptionIndex(null)}
+                  className={`flex items-center gap-1 rounded-lg transition-opacity ${
+                    dragOptionIndex === idx ? "opacity-50" : ""
+                  }`}
+                >
+                  {isEditing && (
+                    <span
+                      className="text-neutral-300 hover:text-neutral-500 cursor-grab active:cursor-grabbing shrink-0"
+                      title="Drag to reorder"
+                    >
+                      <GripVertical size={13} />
+                    </span>
+                  )}
+                  <span className="text-[11px] font-bold text-neutral-400 w-4 text-center shrink-0">
                     {idx + 1}.
                   </span>
                   <TextField.Root
@@ -598,15 +745,43 @@ export function NodeInspectorPanel({
                     placeholder="Label menu item..."
                   />
                   {isEditing && (
-                    <IconButton
-                      size="2"
-                      variant="ghost"
-                      color="red"
-                      className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
-                      onClick={() => handleRemoveListItem(item.id)}
-                    >
-                      <Trash2 size={13} />
-                    </IconButton>
+                    <div className="flex items-center shrink-0">
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="gray"
+                        disabled={idx === 0}
+                        className="cursor-pointer"
+                        title="Move up"
+                        aria-label="Move option up"
+                        onClick={() => handleMoveListItem(idx, idx - 1)}
+                      >
+                        <ArrowUp size={12} />
+                      </IconButton>
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="gray"
+                        disabled={idx === arr.length - 1}
+                        className="cursor-pointer"
+                        title="Move down"
+                        aria-label="Move option down"
+                        onClick={() => handleMoveListItem(idx, idx + 1)}
+                      >
+                        <ArrowDown size={12} />
+                      </IconButton>
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="red"
+                        className="rounded-lg cursor-pointer hover:bg-red-50 text-neutral-400 hover:text-red-600"
+                        onClick={() => handleRemoveListItem(item.id)}
+                        title="Remove option"
+                        aria-label="Remove option"
+                      >
+                        <Trash2 size={12} />
+                      </IconButton>
+                    </div>
                   )}
                 </div>
               ))}
@@ -763,6 +938,46 @@ export function NodeInspectorPanel({
           </Button>
         </div>
       )}
+
+      {/* Confirm Node Type Switch Warning */}
+      <ConfirmDialog
+        open={Boolean(pendingSwitchType)}
+        onOpenChange={(open) => !open && setPendingSwitchType(null)}
+        title="Switch Node Type?"
+        description={(() => {
+          if (!pendingSwitchType || !switchPreviewPlan) return "";
+          const targetLabel =
+            SWITCHABLE_NODE_TYPES.find((t) => t.value === pendingSwitchType)?.label ||
+            pendingSwitchType;
+          const parts = [
+            `Switch this node from "${meta.label}" to "${targetLabel}". Incoming connections will be kept.`,
+          ];
+          if (switchPreviewPlan.truncatedOptionCount > 0) {
+            parts.push(
+              `Warning: ${switchPreviewPlan.truncatedOptionCount} extra option(s) beyond the 3-button limit will be removed.`
+            );
+          }
+          if (switchPreviewPlan.removedOutgoingCount > 0) {
+            parts.push(
+              `Warning: ${switchPreviewPlan.removedOutgoingCount} outgoing connection(s) are incompatible with "${targetLabel}" and will be unlinked.`
+            );
+          } else if (switchPreviewPlan.preservedOutgoingCount > 0) {
+            parts.push(
+              `${switchPreviewPlan.preservedOutgoingCount} outgoing connection(s) will remain connected.`
+            );
+          }
+          return parts.join(" ");
+        })()}
+        confirmLabel="Switch Type"
+        cancelLabel="Cancel"
+        color="amber"
+        onConfirm={() => {
+          if (pendingSwitchType && onChangeNodeType) {
+            onChangeNodeType(id, pendingSwitchType);
+          }
+          setPendingSwitchType(null);
+        }}
+      />
     </div>
   );
 }

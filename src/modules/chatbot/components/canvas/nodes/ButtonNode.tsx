@@ -1,7 +1,7 @@
 "use client";
 
-import { memo } from "react";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { memo, useEffect } from "react";
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import { MousePointerClick, Image as ImageIcon, UserCheck, CheckCircle2 } from "lucide-react";
 import { NodeQuickAddPopover } from "./NodeQuickAddPopover";
 import { stripHtmlToText } from "../../../utils/rich-text";
@@ -12,7 +12,13 @@ export const ButtonNode = memo(function ButtonNode({
   data,
   selected,
 }: NodeProps<CustomFlowNode>) {
+  const updateNodeInternals = useUpdateNodeInternals();
   const buttons = data.buttons || [];
+  const buttonOrderKey = buttons.map((b) => b.id).join(",");
+
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, buttonOrderKey, updateNodeInternals]);
   const isAssign = data.action === "ASSIGN";
   const isResolve = data.action === "RESOLVE";
   const isTerminal = isResolve || isAssign;

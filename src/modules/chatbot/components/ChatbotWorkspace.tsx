@@ -66,6 +66,7 @@ import { NodeSearchControl } from "./canvas/NodeSearchControl";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { autoLayoutFlowNodes } from "../utils/auto-layout";
+import { planNodeTypeSwitch, type SwitchableNodeType } from "../utils/node-transforms";
 import { stripHtmlToText } from "../utils/rich-text";
 
 // Hidden for now; set true to re-enable the Auto Layout toolbar button.
@@ -796,6 +797,22 @@ export function ChatbotWorkspace() {
       updates.reuseTargetNodeId !== undefined;
 
     queueAutoSave(updatedNodes, nextEdges, isStructuralDataChange ? 500 : 1500);
+  };
+
+  const handleChangeNodeType = (nodeId: string, targetType: SwitchableNodeType) => {
+    if (!isEditingRef.current) return;
+    const targetNode = nodesRef.current.find((n) => n.id === nodeId);
+    if (!targetNode || targetNode.type === "start" || targetNode.type === targetType) return;
+
+    const plan = planNodeTypeSwitch(targetNode, edgesRef.current, targetType);
+    const updatedNodes = nodesRef.current.map((n) =>
+      n.id === nodeId ? plan.nextNode : n
+    );
+    nodesRef.current = updatedNodes;
+    edgesRef.current = plan.nextEdges;
+    setNodes(updatedNodes);
+    setEdges(plan.nextEdges);
+    queueAutoSave(updatedNodes, plan.nextEdges, 500);
   };
 
   // Delete node
@@ -1842,7 +1859,9 @@ export function ChatbotWorkspace() {
             <div className="w-[300px] lg:w-[340px] h-full">
               <NodeInspectorPanel
                 selectedNode={selectedNode}
+                edges={edges}
                 onUpdateNodeData={handleUpdateNodeData}
+                onChangeNodeType={handleChangeNodeType}
                 onDeleteNode={handleDeleteNode}
                 onClose={() => {
                   setSelectedNodeId(null);
