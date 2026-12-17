@@ -36,7 +36,7 @@ export const StartNode = memo(function StartNode({
 
       <Handle
         type="source"
-        position={Position.Bottom}
+        position={Position.Right}
         id="start_out"
         className="!w-3.5 !h-3.5 !bg-emerald-600 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
@@ -44,7 +44,7 @@ export const StartNode = memo(function StartNode({
       <NodeQuickAddPopover
         sourceNodeId={id}
         sourceHandle="start_out"
-        placement="bottom"
+        placement="right"
       />
     </div>
   );

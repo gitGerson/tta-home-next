@@ -27,7 +27,7 @@ export const ButtonNode = memo(function ButtonNode({
     >
       <Handle
         type="target"
-        position={Position.Top}
+        position={Position.Left}
         className="!w-3.5 !h-3.5 !bg-neutral-500 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
 

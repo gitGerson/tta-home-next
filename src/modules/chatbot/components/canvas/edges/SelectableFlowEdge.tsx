@@ -5,13 +5,71 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getBezierPath,
+  useReactFlow,
   type EdgeProps,
 } from "@xyflow/react";
 import { Trash2 } from "lucide-react";
 import { useChatbotFlow } from "../ChatbotFlowContext";
 
+function buildBackEdgePath(
+  id: string,
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  sourceBox?: { top: number; bottom: number }
+): { path: string; labelX: number; labelY: number } {
+  // Deterministic small lane offset so parallel back-edges don't overlap identically
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  }
+  const laneSlot = Math.abs(hash) % 4;
+  const laneOffset = laneSlot * 8;
+
+  const stub = 24 + laneSlot * 6;
+  // Route just below the source card (inside VERTICAL_GAP) or just above if closer to top
+  const distToTop = sourceBox ? sourceY - sourceBox.top : 999;
+  const distToBottom = sourceBox ? sourceBox.bottom - sourceY : 0;
+  const goAbove = sourceBox ? distToTop < distToBottom : sourceY < targetY;
+
+  const loopY = sourceBox
+    ? goAbove
+      ? sourceBox.top - 16 - laneOffset
+      : sourceBox.bottom + 16 + laneOffset
+    : goAbove
+      ? Math.min(sourceY, targetY) - 160 - laneOffset
+      : Math.max(sourceY, targetY) + 48 + laneOffset;
+
+  const r = 12;
+  const x1 = sourceX + stub;
+  const x2 = targetX - stub;
+  const dirY1 = loopY < sourceY ? -1 : 1;
+  const dirY2 = targetY > loopY ? 1 : -1;
+
+  const path = [
+    `M ${sourceX} ${sourceY}`,
+    `L ${x1 - r} ${sourceY}`,
+    `Q ${x1} ${sourceY} ${x1} ${sourceY + dirY1 * r}`,
+    `L ${x1} ${loopY - dirY1 * r}`,
+    `Q ${x1} ${loopY} ${x1 - r} ${loopY}`,
+    `L ${x2 + r} ${loopY}`,
+    `Q ${x2} ${loopY} ${x2} ${loopY + dirY2 * r}`,
+    `L ${x2} ${targetY - dirY2 * r}`,
+    `Q ${x2} ${targetY} ${x2 + r} ${targetY}`,
+    `L ${targetX} ${targetY}`,
+  ].join(" ");
+
+  return {
+    path,
+    labelX: (x1 + x2) / 2,
+    labelY: loopY,
+  };
+}
+
 export const SelectableFlowEdge = memo(function SelectableFlowEdge({
   id,
+  source,
   sourceX,
   sourceY,
   targetX,
@@ -22,15 +80,36 @@ export const SelectableFlowEdge = memo(function SelectableFlowEdge({
   markerEnd,
 }: EdgeProps) {
   const { deleteEdge, isEditing } = useChatbotFlow();
+  const { getNode } = useReactFlow();
 
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const isBackEdge = sourceX > targetX + 10;
+
+  let edgePath: string;
+  let labelX: number;
+  let labelY: number;
+
+  if (isBackEdge) {
+    const sourceNode = getNode(source);
+    const sourceBox = sourceNode
+      ? {
+          top: sourceNode.position.y,
+          bottom: sourceNode.position.y + (sourceNode.measured?.height ?? 140),
+        }
+      : undefined;
+    const back = buildBackEdgePath(id, sourceX, sourceY, targetX, targetY, sourceBox);
+    edgePath = back.path;
+    labelX = back.labelX;
+    labelY = back.labelY;
+  } else {
+    [edgePath, labelX, labelY] = getBezierPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+    });
+  }
 
   return (
     <>
@@ -53,8 +132,15 @@ export const SelectableFlowEdge = memo(function SelectableFlowEdge({
         markerEnd={markerEnd}
         interactionWidth={24}
         style={{
-          stroke: selected ? (isEditing ? "#dc2626" : "#d97706") : "#059669",
-          strokeWidth: selected ? 3 : 2,
+          stroke: selected
+            ? isEditing
+              ? "#dc2626"
+              : "#d97706"
+            : isBackEdge
+              ? "#f97316"
+              : "#059669",
+          strokeWidth: selected ? 3 : isBackEdge ? 1.75 : 2,
+          strokeOpacity: selected ? 1 : isBackEdge ? 0.85 : 1,
           transition: "stroke 150ms ease, stroke-width 150ms ease",
         }}
       />

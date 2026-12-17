@@ -26,7 +26,7 @@ export const FormNode = memo(function FormNode({
     >
       <Handle
         type="target"
-        position={Position.Top}
+        position={Position.Left}
         className="!w-3.5 !h-3.5 !bg-neutral-500 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
       />
 
@@ -73,13 +73,13 @@ export const FormNode = memo(function FormNode({
         <>
           <Handle
             type="source"
-            position={Position.Bottom}
+            position={Position.Right}
             className="!w-3.5 !h-3.5 !bg-amber-600 !border-2 !border-white shadow-xs cursor-crosshair hover:scale-125 transition-transform z-10"
           />
 
           <NodeQuickAddPopover
             sourceNodeId={id}
-            placement="bottom"
+            placement="right"
           />
         </>
       )}

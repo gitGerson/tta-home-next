@@ -43,6 +43,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
+  LayoutGrid,
   PanelRightOpen,
   Map,
   MapPinOff,
@@ -64,6 +65,7 @@ import { ReuseBotResponseDialog } from "./canvas/dialogs/ReuseBotResponseDialog"
 import { NodeSearchControl } from "./canvas/NodeSearchControl";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
+import { autoLayoutFlowNodes } from "../utils/auto-layout";
 import { stripHtmlToText } from "../utils/rich-text";
 import { realtimeClient } from "@/realtime/client";
 import {
@@ -1666,6 +1668,27 @@ export function ChatbotWorkspace() {
                     </div>
                   )}
                 </div>
+
+                {/* Auto Layout Button beside Done Editing */}
+                <Tooltip content="Auto Layout Nodes">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNodes((nds) => autoLayoutFlowNodes(nds, edges));
+                      setTimeout(() => {
+                        reactFlowInstanceRef.current?.fitView({
+                          padding: 0.15,
+                          duration: 350,
+                        });
+                      }, 20);
+                    }}
+                    className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-all duration-150 cursor-pointer bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 hover:border-neutral-300 shadow-2xs"
+                    aria-label="Auto Layout Nodes"
+                  >
+                    <LayoutGrid size={14} className="text-emerald-700" />
+                    <span className="hidden sm:inline">Auto Layout</span>
+                  </button>
+                </Tooltip>
 
                 {/* Done Editing Button beside Add Node */}
                 <Tooltip content="Done Editing (Exit Edit Mode)">
