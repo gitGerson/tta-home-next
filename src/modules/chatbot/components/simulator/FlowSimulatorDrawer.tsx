@@ -360,23 +360,24 @@ export function FlowSimulatorDrawer({
     sourceHandleId?: string,
     formSubmission?: SimMessage["formSubmission"]
   ) => {
-    // 1. Guard against clicking an already answered message
+    const choiceKey = sourceHandleId || optionLabel;
+    // 1. Guard against re-clicking the already selected option on this prompt
     const targetMsg = messages.find((m) => m.id === messageId);
-    if (targetMsg?.isAnswered) {
+    if (targetMsg?.isAnswered && targetMsg.selectedOptionId === choiceKey) {
       return;
     }
 
-    // 2. Mark all existing messages up to and including messageId as answered
+    // 2. Record the latest choice on the clicked menu (other menus remain re-selectable)
     const updatedMessages = messages.map((m) => {
       if (m.id === messageId) {
         return {
           ...m,
           isAnswered: true,
           selectedOptionLabel: optionLabel,
-          selectedOptionId: sourceHandleId || optionLabel,
+          selectedOptionId: choiceKey,
         };
       }
-      return { ...m, isAnswered: true };
+      return m;
     });
 
     // 3. Add user reply bubble
@@ -720,33 +721,20 @@ export function FlowSimulatorDrawer({
                         m.isAnswered &&
                         (m.selectedOptionId === btn.id || m.selectedOptionLabel === btn.label);
 
-                      // If prompt is already answered
-                      if (m.isAnswered) {
-                        if (isThisSelected) {
-                          return (
-                            <div
-                              key={btn.id}
-                              className="w-full py-2 px-3 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
-                            >
-                              <span className="truncate pr-2">{btn.label}</span>
-                              <span className="text-emerald-700 text-xs font-bold shrink-0 flex items-center gap-1">
-                                ✓ Terpilih
-                              </span>
-                            </div>
-                          );
-                        }
-                        // Unselected in answered prompt: disabled and dimmed
+                      if (isThisSelected) {
                         return (
                           <div
                             key={btn.id}
-                            className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                            className="w-full py-2 px-3 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
                           >
-                            <span className="truncate pr-2">{btn.label}</span>
+                            <span className="min-w-0 break-words pr-2">{btn.label}</span>
+                            <span className="text-emerald-700 text-xs font-bold shrink-0 flex items-center gap-1">
+                              ✓ Terpilih
+                            </span>
                           </div>
                         );
                       }
 
-                      // Active button
                       return (
                         <button
                           key={btn.id}
@@ -761,7 +749,7 @@ export function FlowSimulatorDrawer({
                           }
                           className="w-full py-2 px-3 bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-950 border border-emerald-200/90 rounded-xl text-xs font-semibold shadow-2xs hover:border-emerald-300 transition-all cursor-pointer text-left flex items-center justify-between group"
                         >
-                          <span className="truncate pr-2">{btn.label}</span>
+                          <span className="min-w-0 break-words pr-2">{btn.label}</span>
                           <span className="text-emerald-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
                             →
                           </span>
@@ -779,36 +767,21 @@ export function FlowSimulatorDrawer({
                         m.isAnswered &&
                         (m.selectedOptionId === item.id || m.selectedOptionLabel === item.label);
 
-                      if (m.isAnswered) {
-                        if (isThisSelected) {
-                          return (
-                            <div
-                              key={item.id}
-                              className="w-full py-2 px-3 bg-purple-50 text-purple-950 border border-purple-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
-                            >
-                              <div className="flex items-center gap-2 truncate pr-2">
-                                <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
-                                  {idx + 1}.
-                                </span>
-                                <span className="truncate">{item.label}</span>
-                              </div>
-                              <span className="text-purple-700 text-xs font-bold shrink-0">
-                                ✓ Terpilih
-                              </span>
-                            </div>
-                          );
-                        }
+                      if (isThisSelected) {
                         return (
                           <div
                             key={item.id}
-                            className="w-full py-2 px-3 bg-gray-50/80 text-gray-400 border border-gray-200/60 rounded-xl text-xs font-normal shadow-2xs flex items-center justify-between opacity-50 select-none cursor-not-allowed"
+                            className="w-full py-2 px-3 bg-purple-50 text-purple-950 border border-purple-300 rounded-xl text-xs font-semibold shadow-2xs flex items-center justify-between select-none"
                           >
-                            <div className="flex items-center gap-2 truncate pr-2">
-                              <span className="font-mono text-[11px] text-gray-400 shrink-0">
+                            <div className="flex items-start gap-2 min-w-0 flex-1 pr-2">
+                              <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
                                 {idx + 1}.
                               </span>
-                              <span className="truncate">{item.label}</span>
+                              <span className="min-w-0 break-words">{item.label}</span>
                             </div>
+                            <span className="text-purple-700 text-xs font-bold shrink-0">
+                              ✓ Terpilih
+                            </span>
                           </div>
                         );
                       }
@@ -827,11 +800,11 @@ export function FlowSimulatorDrawer({
                           }
                           className="w-full py-2 px-3 bg-white hover:bg-purple-50 active:bg-purple-100 text-purple-950 border border-purple-200/90 rounded-xl text-xs font-medium shadow-2xs hover:border-purple-300 transition-all cursor-pointer text-left flex items-center justify-between group"
                         >
-                          <div className="flex items-center gap-2 truncate pr-2">
+                          <div className="flex items-start gap-2 min-w-0 flex-1 pr-2">
                             <span className="font-semibold text-purple-700 font-mono text-[11px] shrink-0">
                               {idx + 1}.
                             </span>
-                            <span className="truncate">{item.label}</span>
+                            <span className="min-w-0 break-words">{item.label}</span>
                           </div>
                           <span className="text-purple-600 group-hover:translate-x-0.5 transition-transform text-xs font-bold shrink-0">
                             →
