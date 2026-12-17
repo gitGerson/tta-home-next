@@ -61,6 +61,7 @@ import { FlowSnapshotsDrawer } from "./snapshots/FlowSnapshotsDrawer";
 import { ReleaseFlowModal } from "./snapshots/ReleaseFlowModal";
 import { FlowChannelBindingDialog } from "./channels/FlowChannelBindingDialog";
 import { ReuseBotResponseDialog } from "./canvas/dialogs/ReuseBotResponseDialog";
+import { NodeSearchControl } from "./canvas/NodeSearchControl";
 import { ConfirmDialog } from "@/components/overlays/ConfirmDialog";
 import { validateChatbotGraph } from "../services/graph-validator";
 import { stripHtmlToText } from "../utils/rich-text";
@@ -1493,6 +1494,17 @@ export function ChatbotWorkspace() {
                 onDeleteFlow={handleRequestDeleteFlow}
                 validation={validation}
                 onSelectNodeById={(id) => {
+                  const target = nodes.find((n) => n.id === id);
+                  if (target) {
+                    const width = target.measured?.width ?? 280;
+                    const height = target.measured?.height ?? 140;
+                    reactFlowInstanceRef.current?.setCenter(
+                      target.position.x + width / 2,
+                      target.position.y + height / 2,
+                      { zoom: 1.05, duration: 350 }
+                    );
+                  }
+                  setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === id })));
                   setSelectedNodeId(id);
                   setIsRightPaneOpen(true);
                 }}
@@ -1504,8 +1516,8 @@ export function ChatbotWorkspace() {
 
           {/* Center Panel: React Flow Canvas (Flex-1) */}
           <div ref={canvasContainerRef} className="flex-1 h-full relative bg-neutral-50">
-            {/* Top-Left Controls: Static + Add Node Button, Done Editing & View Notice */}
-            <div className="absolute top-4 left-4 z-20 flex items-center gap-2 select-none">
+            {/* Top-Left Controls: Static + Add Node Button, Done Editing, View Notice & Node Search */}
+            <div className="absolute top-4 left-4 z-20 flex items-center gap-2 flex-wrap select-none">
               {!isLeftPaneOpen && (
                 <Tooltip content="Buka Panel Alur">
                   <button
@@ -1682,6 +1694,22 @@ export function ChatbotWorkspace() {
                   </button>
                 </div>
               )}
+
+              <NodeSearchControl
+                nodes={nodes}
+                onSelectNode={(target) => {
+                  const width = target.measured?.width ?? 280;
+                  const height = target.measured?.height ?? 140;
+                  reactFlowInstanceRef.current?.setCenter(
+                    target.position.x + width / 2,
+                    target.position.y + height / 2,
+                    { zoom: 1.05, duration: 350 }
+                  );
+                  setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === target.id })));
+                  setSelectedNodeId(target.id);
+                  setIsRightPaneOpen(true);
+                }}
+              />
             </div>
 
             {/* Top-Right Floating Inspector Re-open badge */}
