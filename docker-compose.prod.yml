@@ -3,7 +3,7 @@
 # GitLab builds the image. scripts/deploy-docker.sh pulls it and gives it the
 # local tag tta-crm-core:latest used below.
 # See docs/DOCKER.md.
-name: tta-crm-core
+name: prod-tta-crm-core
 
 x-logging: &logging
   driver: json-file
@@ -30,6 +30,7 @@ x-app: &app
 services:
   app:
     <<: *app
+    container_name: tta-crm-core-app-production
     command: ["node", "server.mjs"]
     restart: unless-stopped
     ports:
@@ -49,6 +50,7 @@ services:
 
   worker:
     <<: *app
+    container_name: tta-crm-core-worker-production
     command: ["node_modules/.bin/tsx", "server/workers/index.ts"]
     restart: unless-stopped
     stop_grace_period: 30s
@@ -71,6 +73,7 @@ services:
 
   mysql:
     image: mysql:8.4
+    container_name: tta-crm-core-mysql-production
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:?set DB_DATABASE in .env}
@@ -93,6 +96,7 @@ services:
 
   redis:
     image: redis:8-alpine
+    container_name: tta-crm-core-redis-production
     # noeviction: BullMQ loses jobs if Redis evicts keys
     command:
       - sh
@@ -114,4 +118,11 @@ services:
 
 volumes:
   mysql-data:
+    name: tta-crm-core-prod-mysql-data
   redis-data:
+    name: tta-crm-core-prod-redis-data
+
+networks:
+  default:
+    name: tta-crm-core-prod-network
+    driver: bridge

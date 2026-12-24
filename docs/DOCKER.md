@@ -13,7 +13,7 @@ On a push to `main`, GitLab builds the image and pushes it to `registry.tongtji.
 
 Files are stored on `https://cdn.tongtji.com`.
 
-Commands below run on the server in `/opt/stacks/tta-crm-core`. This shortcut is used throughout:
+Commands below run on the server in `/opt/stacks/prod-tta-crm-core`. This shortcut is used throughout:
 
 ```bash
 alias dc='docker compose -f docker-compose.prod.yml'
@@ -47,8 +47,8 @@ Create a production bucket and access key on `cdn.tongtji.com`. The bucket must 
 2. Create the folder and copy `docker-compose.prod.yml` and `.env.production.example` into it. Then create the settings file and fill in the empty required values.
 
    ```bash
-   mkdir -p /opt/stacks/tta-crm-core
-   cd /opt/stacks/tta-crm-core
+   mkdir -p /opt/stacks/prod-tta-crm-core
+   cd /opt/stacks/prod-tta-crm-core
    cp .env.production.example .env
    chmod 600 .env
    ```

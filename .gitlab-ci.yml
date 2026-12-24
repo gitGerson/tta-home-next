@@ -10,6 +10,7 @@ deploy-dev:
     - git config --global http.sslVerify false
     - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
     - eval $(ssh-agent -s)
+    - trap 'ssh-agent -k >/dev/null 2>&1 || true' EXIT
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
@@ -25,6 +26,7 @@ deploy-staging:
     - git config --global http.sslVerify false
     - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
     - eval $(ssh-agent -s)
+    - trap 'ssh-agent -k >/dev/null 2>&1 || true' EXIT
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
@@ -64,12 +66,14 @@ deploy-production:
   stage: deploy
   only:
     - main
+  resource_group: deploy-tta-crm-core-prod
   variables:
     DEPLOY_HOST: "19.38.40.32"
-    DEPLOY_DIR: "/opt/stacks/tta-crm-core"
+    DEPLOY_DIR: "/opt/stacks/prod-tta-crm-core"
   before_script:
     - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
     - eval $(ssh-agent -s)
+    - trap 'ssh-agent -k >/dev/null 2>&1 || true' EXIT
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
