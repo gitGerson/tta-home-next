@@ -1,6 +1,21 @@
 stages:
   - build
   - deploy
+  
+deploy-dev:
+  stage: deploy
+  only:
+    - development
+  before_script:
+    - git config --global http.sslVerify false
+    - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh-keyscan -H 19.38.40.46 >> ~/.ssh/known_hosts
+  script:
+    - ssh root@19.38.40.46 "bash /root/deploy-dev-tta-crm-core.sh"
 
 deploy-staging:
   stage: deploy
@@ -66,17 +81,3 @@ deploy-production:
     # The registry password goes through stdin so it never appears in a command line
     - echo "$CI_JOB_TOKEN" | ssh "root@$DEPLOY_HOST" "APP_IMAGE=$CI_REGISTRY_IMAGE IMAGE_TAG=$CI_COMMIT_SHA REGISTRY_AUTH_USER=gitlab-ci-token bash $DEPLOY_DIR/scripts/deploy-docker.sh"
 
-deploy-dev:
-  stage: deploy
-  only:
-    - development
-  before_script:
-    - git config --global http.sslVerify false
-    - "which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )"
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - ssh-keyscan -H 19.38.40.46 >> ~/.ssh/known_hosts
-  script:
-    - ssh root@19.38.40.46 "bash /root/deploy-dev-tta-crm-core.sh"
