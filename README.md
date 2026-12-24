@@ -158,6 +158,8 @@ pnpm run worker:dev
 
 ### 2. Production Mode (`prod`)
 
+> The `main` branch is deployed with Docker. See [docs/DOCKER.md](docs/DOCKER.md). The steps below apply to servers without Docker.
+
 To build and run the application in a production environment:
 
 #### Step 1: Build the Application

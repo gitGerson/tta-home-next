@@ -1,0 +1,163 @@
+# Production only (main). Local, development and staging do not use Docker.
+#   docker compose -f docker-compose.prod.yml <command>
+# See docs/DOCKER.md.
+name: tta-crm
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  image: ${APP_IMAGE:-tta-crm}:latest
+  env_file:
+    - ${APP_ENV_FILE:-.env}
+  environment: &app-env
+    NODE_ENV: production
+    PORT: "3000"
+    WS_HOST: 0.0.0.0
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+  init: true
+  logging: *logging
+
+services:
+  app:
+    <<: *app
+    build:
+      context: .
+      # Same code gives the same image ID, which the rollback tag relies on
+      provenance: false
+      args:
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-}
+        NEXT_PUBLIC_CDN_URL: ${NEXT_PUBLIC_CDN_URL:-}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${NEXT_PUBLIC_FIREBASE_VAPID_KEY:-}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+    command: ["node", "server.mjs"]
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PUBLISH_PORT:-3000}:3000"
+    depends_on: &app-deps
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 3s
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "server/workers/index.ts"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on: *app-deps
+
+  # One-time job on every deploy: env check, migrations, media backfill
+  migrate:
+    <<: *app
+    command:
+      - sh
+      - -ec
+      - |
+        node scripts/check-env.mjs --strict
+        node_modules/.bin/prisma migrate deploy
+        node_modules/.bin/tsx scripts/backfill-media-objects.ts --soft
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # One-time job: create the private bucket if it is missing
+  minio-init:
+    <<: *app
+    command: ["node", "scripts/ensure-bucket.mjs"]
+    environment:
+      <<: *app-env
+      AWS_ENDPOINT: http://minio:9000
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?set DB_DATABASE in .env}
+      MYSQL_USER: ${DB_USERNAME:?set DB_USERNAME in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    healthcheck:
+      # TCP on purpose: the temporary first-start server only listens on a socket
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h127.0.0.1 -u\"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+      start_interval: 3s
+
+  redis:
+    image: redis:8-alpine
+    # noeviction: BullMQ loses jobs if Redis evicts keys
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory-policy noeviction
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 2s
+
+  # Community build of MinIO: the official images can no longer be pulled
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID in .env}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env}
+    ports:
+      - "${MINIO_BIND:-127.0.0.1}:${MINIO_PUBLISH_PORT:-9000}:9000"
+    volumes:
+      - minio-data:/data
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 2s
+
+volumes:
+  mysql-data:
+  redis-data:
+  minio-data:
