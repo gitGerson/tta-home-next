@@ -10,22 +10,15 @@ import {
   Heading,
   IconButton,
   Text,
-  TextArea,
   TextField,
 } from "@radix-ui/themes";
 import {
   ArrowLeft,
-  Check,
-  CheckCheck,
   Download,
-  FileText,
   Loader2,
   Menu,
   MessageSquarePlus,
-  Paperclip,
   Search,
-  Send,
-  X,
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
 import { AppDialog } from "@/components/overlays/AppDialog";
@@ -41,8 +34,13 @@ import type {
   ChatConversationDTO,
   ChatMessageDTO,
   ChatRealtimeEvent,
+  ChatReplyDTO,
   ChatUserDTO,
 } from "../types";
+import { stripChatHtml } from "../utils/chat-html";
+import { ChatInput } from "./ChatInput";
+import { ChatMessageBubble } from "./ChatMessageBubble";
+import { ChatHintsButton } from "./ChatHintsButton";
 import "./chat.css";
 
 interface ChatWorkspaceProps {
@@ -76,15 +74,10 @@ function formatTime(iso: string | null): string {
   return date.toLocaleDateString([], { day: "2-digit", month: "short" });
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function lastMessagePreview(msg: ChatMessageDTO | null): string {
   if (!msg) return "No messages yet";
-  if (msg.content) return msg.content;
+  const text = stripChatHtml(msg.content, 80);
+  if (text) return text;
   if (msg.attachments.length > 0) {
     const first = msg.attachments[0];
     return msg.attachments.length === 1
@@ -113,18 +106,13 @@ export function ChatWorkspace({
   const [loadingOlder, setLoadingOlder] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [draft, setDraft] = useState("");
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const [sending, setSending] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<ChatReplyDTO | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  // Typing indicators by conversationId
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
   const typingTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map()
   );
-  const myTypingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const myTypingLastSentRef = useRef<number>(0);
 
   // New chat modal
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -135,7 +123,6 @@ export function ChatWorkspace({
   // Image preview lightbox
   const [previewImage, setPreviewImage] = useState<ChatAttachmentDTO | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const conversationsRef = useRef<ChatConversationDTO[]>(initialConversations);
@@ -158,9 +145,7 @@ export function ChatWorkspace({
     if (!q) return conversations;
     return conversations.filter((c) => {
       const label = displayLabel(c.peer).toLowerCase();
-      return (
-        label.includes(q) || c.peer.username.toLowerCase().includes(q)
-      );
+      return label.includes(q) || c.peer.username.toLowerCase().includes(q);
     });
   }, [conversations, searchQuery]);
 
@@ -187,7 +172,7 @@ export function ChatWorkspace({
           body: JSON.stringify({ conversationId, isTyping }),
         });
       } catch {
-        // Non-critical ephemeral event
+        // Ephemeral event
       }
     },
     [canSend]
@@ -197,7 +182,7 @@ export function ChatWorkspace({
     async (conversationId: string) => {
       setSelectedId(conversationId);
       setSendError(null);
-      setPendingFiles([]);
+      setReplyingTo(null);
       setLoadingMessages(true);
       const res = await listMessagesAction({ conversationId, limit: 50 });
       setLoadingMessages(false);
@@ -208,7 +193,6 @@ export function ChatWorkspace({
         scrollToBottom("auto");
       }
 
-      // Mark read immediately and clear local unread badge
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))
       );
@@ -237,7 +221,7 @@ export function ChatWorkspace({
     }
   };
 
-  // Subscribe to realtime SSE stream
+  // Realtime SSE stream
   useEffect(() => {
     const source = new EventSource("/api/chat/stream");
     const typingTimeouts = typingTimeoutsRef.current;
@@ -300,7 +284,6 @@ export function ChatWorkspace({
         const fromPeer = msg.senderId !== currentUserId;
 
         if (fromPeer) {
-          // Peer sent a message -> clear typing indicator
           const existing = typingTimeouts.get(data.conversationId);
           if (existing) {
             clearTimeout(existing);
@@ -390,47 +373,22 @@ export function ChatWorkspace({
     await openConversation(conv.id);
   };
 
-  const handleDraftChange = (val: string) => {
-    setDraft(val);
-    if (!selectedId || !canSend) return;
-
-    const now = Date.now();
-    if (val.trim().length > 0 && now - myTypingLastSentRef.current > 1800) {
-      myTypingLastSentRef.current = now;
-      void sendTypingPing(selectedId, true);
-    }
-
-    if (myTypingStopRef.current) clearTimeout(myTypingStopRef.current);
-    myTypingStopRef.current = setTimeout(() => {
-      myTypingLastSentRef.current = 0;
-      void sendTypingPing(selectedId, false);
-    }, 2000);
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
-    setPendingFiles((prev) => [...prev, ...files].slice(0, 5));
-    e.target.value = "";
-  };
-
-  const removePendingFile = (idx: number) => {
-    setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleSend = async () => {
-    if (!selectedId || !canSend || sending) return;
-    const text = draft.trim();
-    if (!text && pendingFiles.length === 0) return;
-
-    setSending(true);
+  const handleSendMessage = async (payload: {
+    content: string;
+    files: File[];
+    replyTo?: ChatReplyDTO | null;
+  }): Promise<boolean> => {
+    if (!selectedId || !canSend) return false;
     setSendError(null);
 
     try {
       const formData = new FormData();
       formData.append("conversationId", selectedId);
-      formData.append("content", text);
-      for (const file of pendingFiles) {
+      formData.append("content", payload.content);
+      if (payload.replyTo?.id) {
+        formData.append("replyToId", payload.replyTo.id);
+      }
+      for (const file of payload.files) {
         formData.append("files", file);
       }
 
@@ -441,14 +399,8 @@ export function ChatWorkspace({
       const data = await res.json();
       if (!res.ok) {
         setSendError(data.error || "Failed to send message.");
-        return;
+        return false;
       }
-
-      setDraft("");
-      setPendingFiles([]);
-      if (myTypingStopRef.current) clearTimeout(myTypingStopRef.current);
-      myTypingLastSentRef.current = 0;
-      void sendTypingPing(selectedId, false);
 
       const sentMsg = data.message as ChatMessageDTO;
       setMessages((prev) => {
@@ -471,10 +423,10 @@ export function ChatWorkspace({
         );
       });
       scrollToBottom("smooth");
+      return true;
     } catch {
       setSendError("Network error while sending message.");
-    } finally {
-      setSending(false);
+      return false;
     }
   };
 
@@ -727,7 +679,7 @@ export function ChatWorkspace({
                 variant="soft"
                 fallback={initialsOf(selectedConversation.peer)}
               />
-              <Flex direction="column" style={{ minWidth: 0 }}>
+              <Flex direction="column" style={{ minWidth: 0, flex: 1 }}>
                 <Text size="3" weight="medium" truncate>
                   {displayLabel(selectedConversation.peer)}
                 </Text>
@@ -740,6 +692,7 @@ export function ChatWorkspace({
                   {isPeerTyping ? "typing..." : `@${selectedConversation.peer.username}`}
                 </Text>
               </Flex>
+              <ChatHintsButton />
             </Flex>
 
             {/* Message Stream */}
@@ -770,7 +723,11 @@ export function ChatWorkspace({
 
               {loadingMessages ? (
                 <Flex align="center" justify="center" style={{ flex: 1 }}>
-                  <Loader2 size={20} className="animate-spin" style={{ color: "var(--jade-11)" }} />
+                  <Loader2
+                    size={20}
+                    className="animate-spin"
+                    style={{ color: "var(--jade-11)" }}
+                  />
                 </Flex>
               ) : messages.length === 0 ? (
                 <Flex align="center" justify="center" style={{ flex: 1 }}>
@@ -788,134 +745,18 @@ export function ChatWorkspace({
                       new Date(msg.createdAt).getTime();
 
                   return (
-                    <Flex
+                    <ChatMessageBubble
                       key={msg.id}
-                      justify={mine ? "end" : "start"}
-                      style={{ width: "100%" }}
-                    >
-                      <Box
-                        style={{
-                          maxWidth: "75%",
-                          padding: "10px 12px",
-                          borderRadius: mine
-                            ? "14px 14px 4px 14px"
-                            : "14px 14px 14px 4px",
-                          backgroundColor: mine
-                            ? "var(--jade-9)"
-                            : "var(--color-surface)",
-                          color: mine ? "#ffffff" : "var(--gray-12)",
-                          border: mine ? "none" : "1px solid var(--gray-a4)",
-                          wordBreak: "break-word",
-                        }}
-                      >
-                        {msg.attachments.length > 0 && (
-                          <Flex
-                            direction="column"
-                            gap="2"
-                            mb={msg.content ? "2" : "1"}
-                          >
-                            {msg.attachments.map((att) =>
-                              att.isImage ? (
-                                <button
-                                  key={att.id}
-                                  type="button"
-                                  onClick={() => setPreviewImage(att)}
-                                  style={{
-                                    border: "none",
-                                    padding: 0,
-                                    background: "transparent",
-                                    cursor: "pointer",
-                                    borderRadius: "8px",
-                                    overflow: "hidden",
-                                    display: "block",
-                                  }}
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={att.url}
-                                    alt={att.fileName}
-                                    style={{
-                                      maxWidth: "260px",
-                                      maxHeight: "220px",
-                                      width: "100%",
-                                      objectFit: "cover",
-                                      display: "block",
-                                    }}
-                                  />
-                                </button>
-                              ) : (
-                                <a
-                                  key={att.id}
-                                  href={att.url}
-                                  download={att.fileName}
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "8px",
-                                    padding: "8px 10px",
-                                    borderRadius: "8px",
-                                    backgroundColor: mine
-                                      ? "rgba(255,255,255,0.16)"
-                                      : "var(--gray-a2)",
-                                    color: mine ? "#ffffff" : "var(--gray-12)",
-                                    textDecoration: "none",
-                                  }}
-                                >
-                                  <FileText size={16} style={{ flexShrink: 0 }} />
-                                  <Box style={{ minWidth: 0, flex: 1 }}>
-                                    <Text size="2" truncate as="div">
-                                      {att.fileName}
-                                    </Text>
-                                    <Text
-                                      size="1"
-                                      as="div"
-                                      style={{ opacity: 0.8 }}
-                                    >
-                                      {formatFileSize(att.size)}
-                                    </Text>
-                                  </Box>
-                                  <Download size={14} style={{ flexShrink: 0 }} />
-                                </a>
-                              )
-                            )}
-                          </Flex>
-                        )}
-
-                        {msg.content && (
-                          <Text
-                            size="2"
-                            as="div"
-                            style={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}
-                          >
-                            {msg.content}
-                          </Text>
-                        )}
-
-                        <Flex
-                          align="center"
-                          justify="end"
-                          gap="1"
-                          mt="1"
-                          style={{ opacity: 0.82 }}
-                        >
-                          <Text
-                            size="1"
-                            style={{
-                              fontSize: "11px",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {formatTime(msg.createdAt)}
-                          </Text>
-                          {mine &&
-                            (isRead ? (
-                              <CheckCheck size={13} aria-label="Read" />
-                            ) : (
-                              <Check size={13} aria-label="Sent" />
-                            ))}
-                        </Flex>
-                      </Box>
-                    </Flex>
+                      message={msg}
+                      mine={mine}
+                      isRead={isRead}
+                      senderLabel={
+                        mine ? "You" : displayLabel(selectedConversation.peer)
+                      }
+                      canReply={canSend}
+                      onReply={setReplyingTo}
+                      onPreviewImage={setPreviewImage}
+                    />
                   );
                 })
               )}
@@ -944,116 +785,38 @@ export function ChatWorkspace({
               <div ref={messagesEndRef} />
             </Box>
 
-            {/* Composer */}
-            <Box
-              p="3"
-              style={{
-                backgroundColor: "var(--color-surface)",
-                borderTop: "1px solid var(--gray-a3)",
-                flexShrink: 0,
-              }}
-            >
-              {sendError && (
-                <Text size="1" color="red" as="div" mb="2">
+            {sendError && (
+              <Box px="4" pt="1" style={{ backgroundColor: "var(--color-surface)" }}>
+                <Text size="1" color="red">
                   {sendError}
                 </Text>
-              )}
+              </Box>
+            )}
 
-              {pendingFiles.length > 0 && (
-                <Flex gap="2" wrap="wrap" mb="2">
-                  {pendingFiles.map((file, idx) => (
-                    <Flex
-                      key={`${file.name}-${idx}`}
-                      align="center"
-                      gap="2"
-                      px="2"
-                      py="1"
-                      style={{
-                        borderRadius: "8px",
-                        backgroundColor: "var(--gray-a3)",
-                        maxWidth: "220px",
-                      }}
-                    >
-                      <FileText size={13} style={{ flexShrink: 0 }} />
-                      <Text size="1" truncate>
-                        {file.name}
-                      </Text>
-                      <button
-                        type="button"
-                        onClick={() => removePendingFile(idx)}
-                        aria-label={`Remove ${file.name}`}
-                        style={{
-                          border: "none",
-                          background: "transparent",
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          padding: 0,
-                          color: "var(--gray-11)",
-                        }}
-                      >
-                        <X size={13} />
-                      </button>
-                    </Flex>
-                  ))}
-                </Flex>
-              )}
-
-              {canSend ? (
-                <Flex align="end" gap="2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    accept="image/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.zip"
-                    onChange={handleFileChange}
-                    style={{ display: "none" }}
-                  />
-                  <IconButton
-                    size="3"
-                    variant="soft"
-                    color="gray"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={sending || pendingFiles.length >= 5}
-                    aria-label="Attach files"
-                    title="Attach file or image (max 5, 10MB each)"
-                    style={{ cursor: "pointer", flexShrink: 0 }}
-                  >
-                    <Paperclip size={16} />
-                  </IconButton>
-
-                  <Box style={{ flex: 1 }}>
-                    <TextArea
-                      placeholder="Write a message..."
-                      value={draft}
-                      onChange={(e) => handleDraftChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          void handleSend();
-                        }
-                      }}
-                      rows={1}
-                      style={{ minHeight: "40px", maxHeight: "120px" }}
-                    />
-                  </Box>
-
-                  <IconButton
-                    size="3"
-                    color="jade"
-                    onClick={() => void handleSend()}
-                    disabled={sending || (!draft.trim() && pendingFiles.length === 0)}
-                    aria-label="Send message"
-                    style={{ cursor: "pointer", flexShrink: 0 }}
-                  >
-                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                  </IconButton>
-                </Flex>
-              ) : (
+            {/* Shared TipTap Composer */}
+            {canSend ? (
+              <ChatInput
+                onSendMessage={handleSendMessage}
+                onTypingChange={(isTyping) => {
+                  if (selectedId) void sendTypingPing(selectedId, isTyping);
+                }}
+                replyingTo={replyingTo}
+                onCancelReply={() => setReplyingTo(null)}
+                mentionCandidates={[selectedConversation.peer]}
+              />
+            ) : (
+              <Box
+                p="3"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderTop: "1px solid var(--gray-a3)",
+                }}
+              >
                 <Text size="2" color="gray">
                   You have read-only access to chat.
                 </Text>
-              )}
-            </Box>
+              </Box>
+            )}
           </>
         )}
       </Flex>
@@ -1063,14 +826,16 @@ export function ChatWorkspace({
         open={newChatOpen}
         onOpenChange={setNewChatOpen}
         title="New Direct Chat"
-        description="Choose a colleague to start a 1-on-1 conversation."
-        maxWidth="440px"
+        description="Pick a colleague to start a 1-on-1 chat."
+        maxWidth="380px"
+        footer={null}
       >
-        <Flex direction="column" gap="3">
+        <Flex direction="column" gap="2">
           <TextField.Root
             placeholder="Search by name or username..."
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
+            size="2"
             autoFocus
           >
             <TextField.Slot>
@@ -1078,13 +843,19 @@ export function ChatWorkspace({
             </TextField.Slot>
           </TextField.Root>
 
-          <Box style={{ maxHeight: "320px", overflowY: "auto" }}>
+          <Box style={{ maxHeight: "260px", overflowY: "auto" }}>
             {loadingUsers ? (
-              <Flex justify="center" p="4">
-                <Loader2 size={18} className="animate-spin" />
+              <Flex justify="center" p="3">
+                <Loader2 size={16} className="animate-spin" />
               </Flex>
             ) : availableUsers.length === 0 ? (
-              <Text size="2" color="gray" align="center" as="div" style={{ padding: "16px" }}>
+              <Text
+                size="2"
+                color="gray"
+                align="center"
+                as="div"
+                style={{ padding: "12px" }}
+              >
                 No users found.
               </Text>
             ) : (
@@ -1097,8 +868,8 @@ export function ChatWorkspace({
                     width: "100%",
                     display: "flex",
                     alignItems: "center",
-                    gap: "12px",
-                    padding: "10px 8px",
+                    gap: "10px",
+                    padding: "8px",
                     border: "none",
                     borderRadius: "8px",
                     background: "transparent",
@@ -1135,27 +906,43 @@ export function ChatWorkspace({
           if (!open) setPreviewImage(null);
         }}
         title={previewImage?.fileName ?? "Image Preview"}
-        maxWidth="760px"
+        maxWidth="600px"
+        footer={
+          previewImage ? (
+            <Flex gap="2" align="center">
+              <Button asChild size="2" variant="soft" color="jade">
+                <a href={previewImage.url} download={previewImage.fileName}>
+                  <Download size={14} />
+                  <span>Download</span>
+                </a>
+              </Button>
+              <Button
+                size="2"
+                variant="soft"
+                color="gray"
+                onClick={() => setPreviewImage(null)}
+                style={{ cursor: "pointer" }}
+              >
+                Close
+              </Button>
+            </Flex>
+          ) : null
+        }
       >
         {previewImage && (
-          <Flex direction="column" gap="3" align="center">
+          <Flex justify="center" align="center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewImage.url}
               alt={previewImage.fileName}
               style={{
                 maxWidth: "100%",
-                maxHeight: "70vh",
+                maxHeight: "55vh",
                 objectFit: "contain",
                 borderRadius: "8px",
+                display: "block",
               }}
             />
-            <Button asChild variant="soft" color="jade">
-              <a href={previewImage.url} download={previewImage.fileName}>
-                <Download size={14} />
-                <span>Download</span>
-              </a>
-            </Button>
           </Flex>
         )}
       </AppDialog>

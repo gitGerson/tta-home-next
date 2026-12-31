@@ -4,6 +4,7 @@ import type {
   ChatAttachmentDTO,
   ChatConversationDTO,
   ChatMessageDTO,
+  ChatReplyDTO,
   ChatUserDTO,
 } from "../types";
 import { publishChatEvent } from "./chat-events";
@@ -12,6 +13,36 @@ import {
   isImageMime,
   type StoredChatFile,
 } from "./chat-storage";
+import { sanitizeChatHtml, stripChatHtml } from "../utils/chat-html";
+
+const USER_SELECT = {
+  id: true,
+  username: true,
+  name: true,
+  displayName: true,
+  profilePicture: true,
+} as const;
+
+const MESSAGE_INCLUDE = {
+  attachments: {
+    select: { id: true, fileName: true, mimeType: true, size: true },
+    orderBy: { createdAt: "asc" as const },
+  },
+  replyTo: {
+    select: {
+      id: true,
+      senderId: true,
+      content: true,
+      sender: {
+        select: { name: true, displayName: true, username: true },
+      },
+      attachments: {
+        select: { fileName: true },
+        take: 1,
+      },
+    },
+  },
+};
 
 function makeDirectKey(a: number, b: number): string {
   const min = Math.min(a, b);
@@ -51,6 +82,34 @@ function toAttachmentDTO(att: {
   };
 }
 
+function toReplyDTO(
+  replyTo: {
+    id: string;
+    senderId: number;
+    content: string;
+    sender: { name: string; displayName: string | null; username: string };
+    attachments: Array<{ fileName: string }>;
+  } | null
+): ChatReplyDTO | null {
+  if (!replyTo) return null;
+  const authorName =
+    replyTo.sender.displayName?.trim() ||
+    replyTo.sender.name ||
+    replyTo.sender.username;
+  const textSnippet = stripChatHtml(replyTo.content, 90);
+  const snippet =
+    textSnippet ||
+    (replyTo.attachments[0]?.fileName
+      ? `Attachment: ${replyTo.attachments[0].fileName}`
+      : "Message");
+  return {
+    id: replyTo.id,
+    senderId: replyTo.senderId,
+    authorName,
+    snippet,
+  };
+}
+
 function toMessageDTO(msg: {
   id: string;
   conversationId: string;
@@ -63,12 +122,20 @@ function toMessageDTO(msg: {
     mimeType: string;
     size: number;
   }>;
+  replyTo?: {
+    id: string;
+    senderId: number;
+    content: string;
+    sender: { name: string; displayName: string | null; username: string };
+    attachments: Array<{ fileName: string }>;
+  } | null;
 }): ChatMessageDTO {
   return {
     id: msg.id,
     conversationId: msg.conversationId,
     senderId: msg.senderId,
     content: msg.content,
+    replyTo: toReplyDTO(msg.replyTo ?? null),
     createdAt: msg.createdAt.toISOString(),
     attachments: msg.attachments.map(toAttachmentDTO),
   };
@@ -111,13 +178,7 @@ export const chatService = {
             }
           : {}),
       },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        displayName: true,
-        profilePicture: true,
-      },
+      select: USER_SELECT,
       orderBy: [{ name: "asc" }],
       take: 50,
     });
@@ -130,32 +191,12 @@ export const chatService = {
         OR: [{ userOneId: userId }, { userTwoId: userId }],
       },
       include: {
-        userOne: {
-          select: {
-            id: true,
-            username: true,
-            name: true,
-            displayName: true,
-            profilePicture: true,
-          },
-        },
-        userTwo: {
-          select: {
-            id: true,
-            username: true,
-            name: true,
-            displayName: true,
-            profilePicture: true,
-          },
-        },
+        userOne: { select: USER_SELECT },
+        userTwo: { select: USER_SELECT },
         messages: {
           orderBy: { createdAt: "desc" },
           take: 1,
-          include: {
-            attachments: {
-              select: { id: true, fileName: true, mimeType: true, size: true },
-            },
-          },
+          include: MESSAGE_INCLUDE,
         },
       },
       orderBy: [{ lastMessageAt: "desc" }, { updatedAt: "desc" }],
@@ -233,14 +274,7 @@ export const chatService = {
 
     const peer = await prisma.user.findUnique({
       where: { id: peerUserId },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        displayName: true,
-        profilePicture: true,
-        isActive: true,
-      },
+      select: { ...USER_SELECT, isActive: true },
     });
     if (!peer || !peer.isActive) {
       throw new Error("Selected user is not available.");
@@ -262,11 +296,7 @@ export const chatService = {
         messages: {
           orderBy: { createdAt: "desc" },
           take: 1,
-          include: {
-            attachments: {
-              select: { id: true, fileName: true, mimeType: true, size: true },
-            },
-          },
+          include: MESSAGE_INCLUDE,
         },
       },
     });
@@ -318,12 +348,7 @@ export const chatService = {
         conversationId,
         ...(beforeCreatedAt ? { createdAt: { lt: beforeCreatedAt } } : {}),
       },
-      include: {
-        attachments: {
-          select: { id: true, fileName: true, mimeType: true, size: true },
-          orderBy: { createdAt: "asc" },
-        },
-      },
+      include: MESSAGE_INCLUDE,
       orderBy: { createdAt: "desc" },
       take: limit + 1,
     });
@@ -345,15 +370,29 @@ export const chatService = {
   async sendMessage(
     senderId: number,
     conversationId: string,
-    content: string,
-    files: StoredChatFile[]
+    rawContent: string,
+    files: StoredChatFile[],
+    replyToId?: string
   ): Promise<ChatMessageDTO> {
-    const trimmed = content.trim();
-    if (!trimmed && files.length === 0) {
+    const sanitized = sanitizeChatHtml(rawContent.trim());
+    const hasText = stripChatHtml(sanitized, 10).length > 0;
+    if (!hasText && files.length === 0) {
       throw new Error("Please enter a message or attach a file.");
     }
 
     const conv = await assertParticipant(conversationId, senderId);
+
+    let verifiedReplyToId: string | null = null;
+    if (replyToId) {
+      const parent = await prisma.chatMessage.findUnique({
+        where: { id: replyToId },
+        select: { id: true, conversationId: true },
+      });
+      if (parent && parent.conversationId === conversationId) {
+        verifiedReplyToId = parent.id;
+      }
+    }
+
     const now = new Date();
     const isSenderOne = conv.userOneId === senderId;
 
@@ -364,7 +403,8 @@ export const chatService = {
           data: {
             conversationId,
             senderId,
-            content: trimmed,
+            replyToId: verifiedReplyToId,
+            content: hasText ? sanitized : "",
             createdAt: now,
             ...(files.length > 0
               ? {
@@ -379,11 +419,7 @@ export const chatService = {
                 }
               : {}),
           },
-          include: {
-            attachments: {
-              select: { id: true, fileName: true, mimeType: true, size: true },
-            },
-          },
+          include: MESSAGE_INCLUDE,
         });
 
         await tx.chatConversation.update({
@@ -397,14 +433,12 @@ export const chatService = {
         return msg;
       });
     } catch (err) {
-      // Clean up orphaned files if DB insert fails
       await Promise.all(files.map((f) => deleteChatFileQuietly(f.storageKey)));
       throw err;
     }
 
     const dto = toMessageDTO(created);
 
-    // Notify both participants (sender sees other tabs synced; peer sees instant delivery)
     publishChatEvent([conv.userOneId, conv.userTwoId], {
       type: "message.created",
       conversationId,

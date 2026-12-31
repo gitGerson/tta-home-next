@@ -15,11 +15,19 @@ export interface ChatAttachmentDTO {
   url: string;
 }
 
+export interface ChatReplyDTO {
+  id: string;
+  senderId: number;
+  authorName: string;
+  snippet: string;
+}
+
 export interface ChatMessageDTO {
   id: string;
   conversationId: string;
   senderId: number;
   content: string;
+  replyTo?: ChatReplyDTO | null;
   createdAt: string;
   attachments: ChatAttachmentDTO[];
 }

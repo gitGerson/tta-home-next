@@ -16,7 +16,13 @@ export const listMessagesSchema = z.object({
 
 export const sendMessageFieldsSchema = z.object({
   conversationId: z.string().min(1).max(64),
-  content: z.string().trim().max(4000).default(""),
+  content: z.string().trim().max(12000).default(""),
+  replyToId: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
 });
 
 export const typingSchema = z.object({

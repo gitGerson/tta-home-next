@@ -7,12 +7,11 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
-  MessageSquare,
   Settings,
   LogOut,
   X,
 } from "lucide-react";
-import { Badge, Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
+import { Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
 import { logoutAction } from "@/modules/auth/actions";
 import { hasAnyPerm, ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
 import { useSidebar } from "./SidebarContext";
@@ -26,25 +25,23 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
-  { title: "Chat", href: "/chat", icon: MessageSquare, requiredPermissions: ROUTE_PERMISSIONS.chat },
-  { title: "Settings", href: "/settings", icon: Settings, requiredPermissions: ROUTE_PERMISSIONS.settings },
 ];
 
 export function Sidebar({
   permissions = [],
-  initialUnreadChatCount = 0,
 }: {
   userId?: number | null;
   permissions?: string[];
-  initialUnreadChatCount?: number;
 }) {
   const visibleNavItems = navItems.filter((item) =>
     hasAnyPerm(permissions, item.requiredPermissions)
   );
+  const canViewSettings = hasAnyPerm(permissions, ROUTE_PERMISSIONS.settings);
   const [collapsed, setCollapsed] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const { isMobileOpen, closeMobileSidebar } = useSidebar();
   const pathname = usePathname();
+  const isSettingsActive = pathname === "/settings";
 
   const easeCurve = "cubic-bezier(0.4, 0, 0.2, 1)";
   const transitionDuration = "0.2s";
@@ -173,23 +170,12 @@ export function Sidebar({
                 <Text size="2" style={{ flex: 1 }}>
                   {item.title}
                 </Text>
-                {item.href === "/chat" && initialUnreadChatCount > 0 && (
-                  <Badge
-                    color={isActive ? "gray" : "jade"}
-                    variant="solid"
-                    radius="full"
-                    size="1"
-                    style={{ fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {initialUnreadChatCount}
-                  </Badge>
-                )}
               </Link>
             );
           })}
         </Flex>
 
-        {/* Mobile Footer: Sign Out */}
+        {/* Mobile Footer: Settings + Sign Out */}
         <Flex
           direction="column"
           gap="2"
@@ -198,6 +184,31 @@ export function Sidebar({
             borderTop: "1px solid var(--gray-a3)",
           }}
         >
+          {canViewSettings && (
+            <Link
+              href="/settings"
+              onClick={closeMobileSidebar}
+              style={{
+                width: "100%",
+                height: "40px",
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "0 12px",
+                borderRadius: "var(--radius-3)",
+                textDecoration: "none",
+                backgroundColor: isSettingsActive ? "var(--jade-9)" : "transparent",
+                color: isSettingsActive ? "#ffffff" : "var(--gray-12)",
+                fontWeight: isSettingsActive ? 600 : 500,
+              }}
+            >
+              <Settings
+                size={18}
+                color={isSettingsActive ? "#ffffff" : "currentColor"}
+              />
+              <Text size="2">Settings</Text>
+            </Link>
+          )}
           <form action={logoutAction} style={{ width: "100%" }}>
             <button
               type="submit"
@@ -463,21 +474,6 @@ export function Sidebar({
                       {item.title}
                     </Text>
                   </span>
-                  {!collapsed && item.href === "/chat" && initialUnreadChatCount > 0 && (
-                    <Badge
-                      color={isActive ? "gray" : "jade"}
-                      variant="solid"
-                      radius="full"
-                      size="1"
-                      style={{
-                        marginLeft: "auto",
-                        marginRight: "10px",
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {initialUnreadChatCount}
-                    </Badge>
-                  )}
                 </Link>
               </Tooltip>
             );
@@ -493,6 +489,88 @@ export function Sidebar({
             borderTop: "1px solid var(--gray-a3)",
           }}
         >
+          {canViewSettings && (
+            <Tooltip
+              content="Settings"
+              side="right"
+              sideOffset={10}
+              open={collapsed && hoveredNav === "settings"}
+              onOpenChange={(isOpen) => {
+                if (!collapsed) return;
+                setHoveredNav(isOpen ? "settings" : null);
+              }}
+            >
+              <Link
+                href="/settings"
+                style={{
+                  width: "100%",
+                  height: "40px",
+                  display: "flex",
+                  alignItems: "center",
+                  borderRadius: "var(--radius-3)",
+                  textDecoration: "none",
+                  backgroundColor: isSettingsActive ? "var(--jade-9)" : "transparent",
+                  color: isSettingsActive ? "#ffffff" : "var(--gray-11)",
+                  transition: "background-color 0.15s ease, color 0.15s ease",
+                  overflow: "hidden",
+                  whiteSpace: "nowrap",
+                  padding: 0,
+                }}
+                onMouseEnter={(e) => {
+                  if (!isSettingsActive) {
+                    e.currentTarget.style.backgroundColor = "var(--gray-a3)";
+                    e.currentTarget.style.color = "var(--gray-12)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isSettingsActive) {
+                    e.currentTarget.style.backgroundColor = "transparent";
+                    e.currentTarget.style.color = "var(--gray-11)";
+                  }
+                }}
+                aria-label="Settings"
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "40px",
+                    height: "40px",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Settings
+                    size={18}
+                    color={isSettingsActive ? "#ffffff" : "currentColor"}
+                    style={{ flexShrink: 0 }}
+                  />
+                </div>
+                <span
+                  style={{
+                    opacity: collapsed ? 0 : 1,
+                    transform: collapsed ? "translateX(-6px)" : "translateX(0)",
+                    transition: `opacity 0.2s ease, transform ${transitionDuration} ${easeCurve}`,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    pointerEvents: collapsed ? "none" : "auto",
+                  }}
+                >
+                  <Text
+                    size="2"
+                    weight={isSettingsActive ? "bold" : "medium"}
+                    style={{
+                      whiteSpace: "nowrap",
+                      color: isSettingsActive ? "#ffffff" : "inherit",
+                    }}
+                  >
+                    Settings
+                  </Text>
+                </span>
+              </Link>
+            </Tooltip>
+          )}
           <form action={logoutAction} style={{ width: "100%" }}>
             <Tooltip
               content="Sign Out"

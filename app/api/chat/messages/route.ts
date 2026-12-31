@@ -28,6 +28,7 @@ export async function POST(req: Request) {
     const parsed = sendMessageFieldsSchema.safeParse({
       conversationId: formData.get("conversationId"),
       content: formData.get("content") ?? "",
+      replyToId: formData.get("replyToId") ?? undefined,
     });
     if (!parsed.success) {
       return NextResponse.json(
@@ -63,7 +64,8 @@ export async function POST(req: Request) {
       session.userId,
       parsed.data.conversationId,
       parsed.data.content,
-      savedFiles
+      savedFiles,
+      parsed.data.replyToId
     );
 
     return NextResponse.json({ message }, { status: 201 });
