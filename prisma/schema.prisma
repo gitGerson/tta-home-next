@@ -27,8 +27,11 @@ model User {
   userRoles      UserRole[]
   chatUserOne    ChatConversation[] @relation("ChatUserOne")
   chatUserTwo    ChatConversation[] @relation("ChatUserTwo")
-  chatMessages   ChatMessage[]      @relation("ChatMessageSender")
-  createdAt      DateTime           @default(now()) @map("created_at")
+  chatMessages     ChatMessage[]      @relation("ChatMessageSender")
+  shortLinksOwned  ShortLink[]        @relation("ShortLinkCreator")
+  shortLinksEdited ShortLink[]        @relation("ShortLinkUpdater")
+  shortLinksTrashed ShortLink[]       @relation("ShortLinkDeleter")
+  createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
   @@map("users")
@@ -148,4 +151,32 @@ model ChatAttachment {
 
   @@index([messageId])
   @@map("chat_attachments")
+}
+
+// -----------------------------------------------------------------------------
+// Short Links
+// -----------------------------------------------------------------------------
+
+model ShortLink {
+  id           Int       @id @default(autoincrement())
+  name         String    @db.VarChar(255)
+  slug         String    @unique @db.VarChar(100)
+  redirectLink String    @map("redirect_link") @db.VarChar(2048)
+  clicks       Int       @default(0)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdById  Int?      @map("created_by")
+  updatedById  Int?      @map("updated_by")
+  deletedById  Int?      @map("deleted_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  creator      User?     @relation("ShortLinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updater      User?     @relation("ShortLinkUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  deleter      User?     @relation("ShortLinkDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@index([deletedAt])
+  @@index([slug, isActive])
+  @@map("short_links")
 }

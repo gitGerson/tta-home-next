@@ -12,6 +12,12 @@ export const SETTINGS_TAB_PERMISSIONS: Record<SettingsTab, readonly string[]> = 
 export const ROUTE_PERMISSIONS = {
   dashboard: [] as readonly string[],
   chat: [PERMISSIONS.CHAT_READ, PERMISSIONS.CHAT_SEND],
+  shortLinks: [
+    PERMISSIONS.SHORT_LINKS_READ,
+    PERMISSIONS.SHORT_LINKS_READ_ALL,
+    PERMISSIONS.SHORT_LINKS_MANAGE,
+    PERMISSIONS.SHORT_LINKS_DELETE,
+  ],
   settings: Array.from(
     new Set(Object.values(SETTINGS_TAB_PERMISSIONS).flat())
   ),

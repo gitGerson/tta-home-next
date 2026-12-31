@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
+  Link2,
   Settings,
   LogOut,
   X,
@@ -25,6 +26,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
+  { title: "Short Links", href: "/short-links", icon: Link2, requiredPermissions: ROUTE_PERMISSIONS.shortLinks },
 ];
 
 export function Sidebar({

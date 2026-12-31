@@ -16,6 +16,12 @@ export const PERMISSIONS = {
   // Internal 1-on-1 Chat
   CHAT_READ: "chat.read",
   CHAT_SEND: "chat.send",
+
+  // Short Links
+  SHORT_LINKS_READ: "short_links.read",
+  SHORT_LINKS_READ_ALL: "short_links.read_all",
+  SHORT_LINKS_MANAGE: "short_links.manage",
+  SHORT_LINKS_DELETE: "short_links.delete",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -45,6 +51,24 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.CHAT_SEND,
     description: "Send messages and attachments in internal 1-on-1 chats",
+  },
+
+  // Short Links
+  {
+    name: PERMISSIONS.SHORT_LINKS_READ,
+    description: "View own short links and download QR codes",
+  },
+  {
+    name: PERMISSIONS.SHORT_LINKS_READ_ALL,
+    description: "View and manage all users' short links",
+  },
+  {
+    name: PERMISSIONS.SHORT_LINKS_MANAGE,
+    description: "Create, edit, and toggle active status of short links",
+  },
+  {
+    name: PERMISSIONS.SHORT_LINKS_DELETE,
+    description: "Soft-delete, restore, and permanently delete short links",
   },
 ];
 
