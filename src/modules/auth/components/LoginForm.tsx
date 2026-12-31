@@ -28,7 +28,7 @@ const releaseNotes = [
     version: "1.0",
     title: "Version 1.0.0 - Foundation Release",
     description:
-      "Version 1.0.0 establishes the foundational baseline for Tong Tji Customer relationship Management (CRM), including LDAP authentication, Qontak Room Interaction webhook registration, single-reply room_created deduplication, MySQL + Prisma persistence, and Redis/WebSocket real-time synchronization.",
+      "Version 1.0.0 establishes the foundational baseline for Tong Tji App, including LDAP authentication, role-based access control (RBAC), user management, MySQL + Prisma persistence, and Redis rate limiting.",
     delay: "0s",
   },
 ];
@@ -72,8 +72,7 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
         >
           <Box width="100%">
             <Heading as="h1" mb="4" className="tea-title">
-              <span className="block whitespace-nowrap">Tong Tji</span>
-              <span className="block whitespace-nowrap">Customer Relationship Management (CRM)</span>
+              <span className="block whitespace-nowrap">Tong Tji App</span>
             </Heading>
 
             <Box mb="4">
@@ -118,23 +117,12 @@ export default function LoginForm({ callbackUrl }: LoginFormProps) {
           style={{ minHeight: "100vh" }}
         >
           <Box width="100%" maxWidth="384px">
-            {/* Logos */}
-            {/* <Flex justify="center" mb="3">
-              <Image
-                src="/assets/logo.png"
-                alt="Tong Tji Logo"
-                width={130}
-                height={54}
-                style={{ objectFit: "contain" }}
-                priority
-              />
-            </Flex> */}
-
+            {/* Logo */}
             <Flex justify="center" mb="6">
               <Image
-                src="/assets/logo-2.png"
-                alt="Tong Tji CRM Logo"
-                width={130}
+                src="/assets/logo.png"
+                alt="Tong Tji App"
+                width={150}
                 height={60}
                 style={{ objectFit: "contain" }}
                 priority

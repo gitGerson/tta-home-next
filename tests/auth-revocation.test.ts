@@ -7,14 +7,6 @@ import { authDeps, authService } from "../src/modules/auth/services/auth.service
 import { userRepository as authUserRepository } from "../src/modules/auth/repositories/user.repository";
 import { userService } from "../src/modules/users/services/user.service";
 import { rbacRepository } from "../src/modules/rbac/repositories/rbac.repository";
-import { cacheRedis } from "../src/infrastructure/redis/client";
-import { publishConversationListChanged } from "../src/realtime/publisher";
-import {
-  AUTH_SESSION_REVOKED,
-  SESSION_ACCESS_CHANGED,
-  WS_CLOSE_SESSION_REVOKED,
-  dispatchRealtimeEvent,
-} from "../server/realtime-relay.mjs";
 
 // -----------------------------------------------------------------------------
 // Stub helper
@@ -32,7 +24,7 @@ afterEach(() => {
 });
 
 // -----------------------------------------------------------------------------
-// 2. Session currency (revocation)
+// Session currency (revocation)
 // -----------------------------------------------------------------------------
 test("isSessionCurrent: active + matching version is valid", () => {
   assert.equal(isSessionCurrent({ userId: 1, username: "a", tv: 3 }, { isActive: true, tokenVersion: 3 }), true);
@@ -50,7 +42,7 @@ test("isSessionCurrent: disabled, deleted or bumped accounts are rejected", () =
 });
 
 // -----------------------------------------------------------------------------
-// 3. Login: LDAP fallback rules + disabled accounts
+// Login: LDAP fallback rules + disabled accounts
 // -----------------------------------------------------------------------------
 async function makeUser(over: Partial<User>): Promise<User> {
   return {
@@ -58,14 +50,12 @@ async function makeUser(over: Partial<User>): Promise<User> {
     username: "budi",
     password: await hashPassword("old-secret"),
     name: "Budi",
+    displayName: null,
     email: "budi@tongtji.com",
     phone: null,
     profilePicture: null,
     guid: null,
     domain: null,
-    specialization: null,
-    workingHours: null,
-    timezone: "Asia/Jakarta",
     isActive: true,
     tokenVersion: 2,
     createdAt: new Date(),
@@ -95,7 +85,6 @@ test("Login: LDAP unavailable -> local fallback works and returns token version"
 });
 
 test("Login: local-only account may use local password when LDAP rejects", async () => {
-  // Seeded admin has domain "default" but no LDAP guid -> still local-only
   const user = await makeUser({ domain: "default" });
   stub(authDeps, "authenticateLdapUser", async () => {
     throw new Error("Invalid username or password");
@@ -122,7 +111,7 @@ test("Login: disabled accounts are rejected on every path", async () => {
 });
 
 // -----------------------------------------------------------------------------
-// 4. Account disable guards
+// Account disable guards
 // -----------------------------------------------------------------------------
 function stubRoles(rolesByUser: Record<number, string[]>) {
   stub(rbacRepository, "getUserRoles", async (id: number) => rolesByUser[id] ?? []);
@@ -138,112 +127,10 @@ test("Disable: only super_admin may disable a super_admin", async () => {
   await assert.rejects(userService.assertCanSetActive(10, 1, false), /super_admin/);
   await userService.assertCanSetActive(10, 20, false);
   await userService.assertCanSetActive(1, 10, false);
-  // Enabling is never restricted by these guards
   await userService.assertCanSetActive(10, 1, true);
 });
 
 test("Sign out all devices: non-super_admin cannot target a super_admin", async () => {
   stubRoles({ 10: ["user_admin"], 1: ["super_admin"] });
   await assert.rejects(userService.revokeUserSessions(10, 1), /super_admin/);
-});
-
-// -----------------------------------------------------------------------------
-// 5. Realtime relay
-// -----------------------------------------------------------------------------
-type FakeWs = {
-  user: { userId: number } | null;
-  userId: number | null;
-  readyState: number;
-  sent: string[];
-  closedWith?: number;
-  agentAccess?: unknown;
-  send(data: string): void;
-  close(code: number): void;
-};
-function fakeWs(userId: number | null): FakeWs {
-  return {
-    user: userId === null ? null : { userId },
-    userId,
-    readyState: 1,
-    sent: [],
-    send(data) {
-      this.sent.push(data);
-    },
-    close(code) {
-      this.closedWith = code;
-    },
-  };
-}
-
-test("Relay: access change drops the former assignee, keeps authorized agents and customers", async () => {
-  const oldAssignee = fakeWs(5);
-  const supervisor = fakeWs(9);
-  const customer = fakeWs(null);
-  const scope = "session:s1";
-  const subs = new Map([[scope, new Set<FakeWs>([oldAssignee, supervisor, customer])]]);
-  const removed: FakeWs[] = [];
-
-  const result = await dispatchRealtimeEvent({
-    event: { type: SESSION_ACCESS_CHANGED, scope, payload: { sessionId: "s1" } },
-    topicSubscriptions: subs,
-    clients: [oldAssignee, supervisor, customer],
-    removeFromScope: (_s: string, ws: FakeWs) => {
-      subs.get(scope)!.delete(ws);
-      removed.push(ws);
-    },
-    authorize: async (ws: FakeWs) => ws.userId === 9,
-  });
-
-  assert.equal(result.revoked, 1);
-  assert.deepEqual(removed, [oldAssignee]);
-  assert.match(oldAssignee.sent[0], /"access_revoked"/);
-  assert.equal(supervisor.sent.length, 0); // control event is never forwarded
-  assert.equal(customer.sent.length, 0);
-});
-
-test("Relay: revoke closes every socket of the user only", async () => {
-  const a1 = fakeWs(5);
-  const a2 = fakeWs(5);
-  const other = fakeWs(6);
-  const result = await dispatchRealtimeEvent({
-    event: { type: AUTH_SESSION_REVOKED, scope: "user:5", payload: { userId: 5 } },
-    topicSubscriptions: new Map(),
-    clients: [a1, a2, other],
-    removeFromScope: () => {},
-    authorize: async () => true,
-  });
-  assert.equal(result.closed, 2);
-  assert.equal(a1.closedWith, WS_CLOSE_SESSION_REVOKED);
-  assert.equal(a2.closedWith, WS_CLOSE_SESSION_REVOKED);
-  assert.equal(other.closedWith, undefined);
-});
-
-test("Relay: regular events are forwarded to scope subscribers", async () => {
-  const ws = fakeWs(5);
-  const result = await dispatchRealtimeEvent({
-    event: { type: "conversation.message.created", scope: "session:s1", payload: {} },
-    topicSubscriptions: new Map([["session:s1", new Set([ws])]]),
-    clients: [ws],
-    removeFromScope: () => {},
-    authorize: async () => true,
-  });
-  assert.equal(result.forwarded, 1);
-  assert.match(ws.sent[0], /"type":"event"/);
-});
-
-// -----------------------------------------------------------------------------
-// 6. conversations:list carries no content
-// -----------------------------------------------------------------------------
-test("conversations:list event payload contains only the sessionId", async () => {
-  const published: string[] = [];
-  stub(cacheRedis, "status", "ready");
-  stub(cacheRedis, "publish", async (_channel: string, message: string) => {
-    published.push(message);
-    return 1;
-  });
-  await publishConversationListChanged("s1");
-  assert.equal(published.length, 1);
-  const event = JSON.parse(published[0]);
-  assert.equal(event.scope, "conversations:list");
-  assert.deepEqual(event.payload, { sessionId: "s1" });
 });

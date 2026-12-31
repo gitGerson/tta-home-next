@@ -6,22 +6,12 @@ import { Flex, Heading, Text, Tabs, Box, IconButton } from "@radix-ui/themes";
 import {
   Settings as SettingsIcon,
   Users,
-  Headphones,
   ShieldCheck,
-  Webhook,
-  MessageSquareText,
-  FileText,
-  ScrollText,
   Menu,
 } from "lucide-react";
 import { useSidebar } from "@/components/layout/SidebarContext";
 import { UsersTab } from "@/modules/users/components/UsersTab";
-import { AgentsTab } from "@/modules/assignments/components/AgentsTab";
 import { RolesTab } from "@/modules/rbac/components/RolesTab";
-import { WebhookTab } from "@/modules/webhook/components/WebhookTab";
-import { CannedResponsesTab } from "@/modules/canned-responses/components/CannedResponsesTab";
-import { FormTemplatesTab } from "@/modules/forms/components/FormTemplatesTab";
-import { TncBuilderTab } from "@/modules/conversations/components/TncBuilderTab";
 import type { SettingsTab } from "@/modules/rbac/navigation";
 
 const STORAGE_KEY = "tta_settings_active_tab";
@@ -31,16 +21,7 @@ const TAB_META: Record<
   { label: string; icon: typeof Users; render: () => React.ReactNode }
 > = {
   users: { label: "Users", icon: Users, render: () => <UsersTab /> },
-  agents: { label: "Agents", icon: Headphones, render: () => <AgentsTab /> },
   roles: { label: "Roles & Permissions", icon: ShieldCheck, render: () => <RolesTab /> },
-  webhook: { label: "Webhook", icon: Webhook, render: () => <WebhookTab /> },
-  "canned-responses": {
-    label: "Template Responses",
-    icon: MessageSquareText,
-    render: () => <CannedResponsesTab />,
-  },
-  forms: { label: "Form Templates", icon: FileText, render: () => <FormTemplatesTab /> },
-  tnc: { label: "T&C Builder", icon: ScrollText, render: () => <TncBuilderTab /> },
 };
 
 export function SettingsClient({ allowedTabs }: { allowedTabs: SettingsTab[] }) {
@@ -125,7 +106,7 @@ export function SettingsClient({ allowedTabs }: { allowedTabs: SettingsTab[] }) 
             </Flex>
           </Flex>
           <Text size="2" color="gray">
-            Manage system user accounts, access roles, permissions, and webhook integrations.
+            Manage system user accounts, access roles, and permissions.
           </Text>
         </Flex>
 

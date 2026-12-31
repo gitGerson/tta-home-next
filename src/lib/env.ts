@@ -3,51 +3,29 @@ import { z } from "zod";
 const envSchema = z.object({
   // Application
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  APP_NAME: z.string().default("TongTji-CRM"),
+  APP_NAME: z.string().default("Starter-Kit"),
   APP_ENV: z.string().default("local"),
   APP_DEBUG: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  // Public customer-facing domain (web chat, /inbound). Empty = same as APP_URL.
-  CUSTOMER_APP_URL: z.preprocess(
-    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
-    z.string().url().optional()
-  ),
   SESSION_SECRET: z.string().min(16).default("dev-session-secret-change-in-production"),
 
   // Database
   DB_CONNECTION: z.string().default("mysql"),
   DB_HOST: z.string().default("127.0.0.1"),
   DB_PORT: z.coerce.number().default(3306),
-  DB_DATABASE: z.string().default("tta_crm"),
+  DB_DATABASE: z.string().default("tta_starter"),
   DB_USERNAME: z.string().default("root"),
   DB_PASSWORD: z.string().default(""),
   DB_CHARSET: z.string().default("utf8mb4"),
   DATABASE_URL: z.string().default(""),
 
-  // Redis & Queues
+  // Redis (rate limiting / ephemeral cache)
   REDIS_CLIENT: z.string().default("ioredis"),
   REDIS_HOST: z.string().default("127.0.0.1"),
   REDIS_PORT: z.coerce.number().default(6379),
   REDIS_PASSWORD: z.string().optional().default(""),
   REDIS_DB: z.coerce.number().default(0),
-  REDIS_PREFIX: z.string().default("ttacrm:cache:"),
-  QUEUE_REDIS_PREFIX: z.string().default("ttacrm:queue:"),
-  QUEUE_CONCURRENCY: z.coerce.number().default(5),
-
-  // S3 / MinIO Storage
-  AWS_ACCESS_KEY_ID: z.string().optional().default(""),
-  AWS_SECRET_ACCESS_KEY: z.string().optional().default(""),
-  AWS_DEFAULT_REGION: z.string().default("us-east-1"),
-  AWS_BUCKET: z.string().default("tta-crm-attachments"),
-  AWS_ENDPOINT: z.string().optional().default("http://127.0.0.1:9000"),
-  AWS_USE_PATH_STYLE_ENDPOINT: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(true),
-  AWS_URL: z.string().optional().default(""),
-  NEXT_PUBLIC_CDN_URL: z.string().optional().default(""),
-
-  // WebSocket (Unified single-port on /ws)
-  WS_HOST: z.string().default("0.0.0.0"),
-  WS_PORT: z.coerce.number().default(3000),
-  NEXT_PUBLIC_WS_URL: z.string().optional().default(""),
+  REDIS_PREFIX: z.string().default("app:cache:"),
 
   // LDAP Configuration
   LDAP_CONNECTION: z.string().default("default"),
@@ -66,28 +44,6 @@ const envSchema = z.object({
     if (val === undefined || val === "") return true;
     return val === "true" || val === true;
   }, z.boolean()).default(true),
-
-  // Optional External Integrations (validated only when supplied)
-  QONTAK_API_BASE_URL: z.string().url().default("https://api.mekari.com/qontak/chat"),
-  QONTAK_CLIENT_ID: z.string().optional().default(""),
-  QONTAK_CLIENT_SECRET: z.string().optional().default(""),
-  QONTAK_ACCESS_TOKEN: z.string().optional().default(""),
-  QONTAK_WEBHOOK_TOKEN: z.string().optional().default(""),
-  QONTAK_API_TOKEN: z.string().optional(),
-  // HOME Work Order integration is out of MVP: off unless explicitly enabled
-  HOME_INTEGRATION_ENABLED: z.preprocess((val) => val === "true" || val === true, z.boolean()).default(false),
-  HOME_API_BASE_URL: z.string().url().optional(),
-  HOME_API_TOKEN: z.string().optional(),
-
-  // Firebase Cloud Messaging (FCM Push Notifications - Server & Client Optional)
-  FIREBASE_PROJECT_ID: z.string().optional().default(""),
-  FIREBASE_CLIENT_EMAIL: z.string().optional().default(""),
-  FIREBASE_PRIVATE_KEY: z.string().optional().default(""),
-  NEXT_PUBLIC_FIREBASE_API_KEY: z.string().optional().default(""),
-  NEXT_PUBLIC_FIREBASE_PROJECT_ID: z.string().optional().default(""),
-  NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: z.string().optional().default(""),
-  NEXT_PUBLIC_FIREBASE_APP_ID: z.string().optional().default(""),
-  NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().optional().default(""),
 
   // Cloudflare Turnstile (Captcha)
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().optional().default(""),
@@ -118,7 +74,7 @@ function getValidatedEnv(): Env {
     const pass = process.env.DB_PASSWORD ? `:${encodeURIComponent(process.env.DB_PASSWORD)}` : "";
     const host = process.env.DB_HOST || "127.0.0.1";
     const port = process.env.DB_PORT || "3306";
-    const database = process.env.DB_DATABASE || "tta_crm";
+    const database = process.env.DB_DATABASE || "tta_starter";
     const charset = process.env.DB_CHARSET || "utf8mb4";
     process.env.DATABASE_URL = `mysql://${user}${pass}@${host}:${port}/${database}?charset=${charset}`;
   }
@@ -132,4 +88,3 @@ function getValidatedEnv(): Env {
 }
 
 export const env = getValidatedEnv();
-

@@ -7,16 +7,12 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
-  MessageSquare,
-  Bot,
-  Ticket,
   Settings,
   LogOut,
   X,
 } from "lucide-react";
 import { Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
 import { logoutAction } from "@/modules/auth/actions";
-import { PwaNotificationController } from "@/modules/notifications/components/PwaNotificationController";
 import { hasAnyPerm, ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
 import { useSidebar } from "./SidebarContext";
 
@@ -29,14 +25,10 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
-  { title: "Live Chat", href: "/live-chat", icon: MessageSquare, requiredPermissions: ROUTE_PERMISSIONS.liveChat },
-  { title: "Chatbot", href: "/chatbot", icon: Bot, requiredPermissions: ROUTE_PERMISSIONS.chatbot },
-  { title: "Tickets", href: "/tickets", icon: Ticket, requiredPermissions: ROUTE_PERMISSIONS.tickets },
   { title: "Settings", href: "/settings", icon: Settings, requiredPermissions: ROUTE_PERMISSIONS.settings },
 ];
 
 export function Sidebar({
-  userId,
   permissions = [],
 }: {
   userId?: number | null;
@@ -118,17 +110,10 @@ export function Sidebar({
           >
             <Image
               src="/assets/logo.png"
-              alt="Tong Tji Logo"
-              width={90}
-              height={34}
-              style={{ objectFit: "contain", height: "32px", width: "auto" }}
-            />
-            <Image
-              src="/assets/logo-2.png"
-              alt="CRM Logo"
-              width={60}
-              height={30}
-              style={{ objectFit: "contain", height: "28px", width: "auto" }}
+              alt="Tong Tji App"
+              width={110}
+              height={36}
+              style={{ objectFit: "contain", height: "34px", width: "auto" }}
             />
           </Link>
 
@@ -187,7 +172,7 @@ export function Sidebar({
           })}
         </Flex>
 
-        {/* Mobile Footer: PWA + Sign Out */}
+        {/* Mobile Footer: Sign Out */}
         <Flex
           direction="column"
           gap="2"
@@ -196,7 +181,6 @@ export function Sidebar({
             borderTop: "1px solid var(--gray-a3)",
           }}
         >
-          <PwaNotificationController collapsed={false} userId={userId} />
           <form action={logoutAction} style={{ width: "100%" }}>
             <button
               type="submit"
@@ -335,58 +319,26 @@ export function Sidebar({
               width: "100%",
               justifyContent: "center",
             }}
-            title={collapsed ? "Expand Sidebar / Home" : "Tong Tji CRM Home"}
+            title={collapsed ? "Expand Sidebar / Home" : "Tong Tji App Home"}
           >
             <div
               style={{
-                width: collapsed ? "0px" : "94px",
                 height: "36px",
-                opacity: collapsed ? 0 : 1,
-                overflow: "hidden",
-                marginRight: collapsed ? "0px" : "6px",
-                transform: collapsed ? "translateX(-20px)" : "translateX(0)",
-                transition: `width ${transitionDuration} ${easeCurve}, opacity ${transitionDuration} ${easeCurve}, margin-right ${transitionDuration} ${easeCurve}, transform ${transitionDuration} ${easeCurve}`,
-                flexShrink: 0,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
+                flexShrink: 0,
               }}
             >
               <Image
                 src="/assets/logo.png"
-                alt="Tong Tji Logo"
-                width={94}
+                alt="Tong Tji App"
+                width={120}
                 height={36}
                 style={{
                   objectFit: "contain",
-                  width: "94px",
-                  height: "36px",
-                  display: "block",
-                }}
-                priority
-              />
-            </div>
-
-            <div
-              style={{
-                height: "36px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                transform: collapsed ? "translateY(0)" : "translateY(-1px)",
-                transition: `transform ${transitionDuration} ${easeCurve}`,
-              }}
-            >
-              <Image
-                src="/assets/logo-2.png"
-                alt="CRM Logo"
-                width={67}
-                height={35}
-                style={{
-                  objectFit: "contain",
-                  width: collapsed ? "46px" : "67px",
-                  height: collapsed ? "24px" : "35px",
+                  width: collapsed ? "44px" : "110px",
+                  height: collapsed ? "22px" : "36px",
                   transition: `width ${transitionDuration} ${easeCurve}, height ${transitionDuration} ${easeCurve}`,
                   display: "block",
                 }}
@@ -509,7 +461,6 @@ export function Sidebar({
             borderTop: "1px solid var(--gray-a3)",
           }}
         >
-          <PwaNotificationController collapsed={collapsed} userId={userId} />
           <form action={logoutAction} style={{ width: "100%" }}>
             <Tooltip
               content="Sign Out"

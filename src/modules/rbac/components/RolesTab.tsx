@@ -207,7 +207,7 @@ export function RolesTab() {
             Roles & Domain Access
           </Text>
           <Text size="1" color="gray">
-            Configure system roles and define granular permission boundaries for CRM agents.
+            Configure system roles and define granular permission boundaries.
           </Text>
         </Flex>
 
@@ -269,13 +269,13 @@ export function RolesTab() {
           </Text>
           <Text size="2" color="gray" mt="1" mb="4">
             {canSeedDefaults
-              ? "Get started by seeding initial CRM roles and permissions or create a custom role."
-              : "Create a custom role, or ask a super admin to seed the default CRM roles."}
+              ? "Get started by seeding initial roles and permissions or create a custom role."
+              : "Create a custom role, or ask a super admin to seed the default roles."}
           </Text>
           {canSeedDefaults && (
             <Button color="jade" onClick={handleSeedDefaults} disabled={isSeeding}>
               <Sparkles size={14} />
-              <span>Seed Default CRM Roles</span>
+              <span>Seed Default Roles</span>
             </Button>
           )}
         </Box>

@@ -2,7 +2,6 @@ import { userRepository } from "../repositories/user.repository";
 import { rbacService } from "@/modules/rbac/services/rbac.service";
 import { ROLES } from "@/modules/rbac/constants";
 import { ForbiddenError, getUserRoles } from "@/lib/access";
-import { publishUserSessionsRevoked } from "@/realtime/publisher";
 import type {
   UserFilterInput,
   PaginatedResult,
@@ -134,14 +133,11 @@ export const userService = {
 
   /**
    * Enable or disable an account. Disabling revokes all sessions immediately
-   * (web via token version, WebSocket via a revoke event).
+   * via token version bump.
    */
   async setUserActive(actorId: number, targetUserId: number, isActive: boolean): Promise<void> {
     await this.assertCanSetActive(actorId, targetUserId, isActive);
     await userRepository.setActive(targetUserId, isActive, ROLES.SUPER_ADMIN);
-    if (!isActive) {
-      await publishUserSessionsRevoked(targetUserId);
-    }
   },
 
   /**
@@ -159,7 +155,6 @@ export const userService = {
       }
     }
     await userRepository.bumpTokenVersion(targetUserId);
-    await publishUserSessionsRevoked(targetUserId);
   },
 };
 

@@ -12,8 +12,8 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Tong Tji - Customer Relationship Management (CRM)",
-  description: "Tong Tji Customer Relationship Management (CRM)",
+  title: "Tong Tji App",
+  description: "Tong Tji App",
   icons: {
     icon: [
       { url: "/favicon/favicon.ico" },

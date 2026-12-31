@@ -61,8 +61,8 @@ export const userRepository = {
 
   /**
    * Enable/disable an account. Disabling also revokes every issued session
-   * (token version bump) and deactivates push device tokens. The "at least
-   * one active super_admin" invariant is checked inside the transaction.
+   * (token version bump). The "at least one active super_admin" invariant
+   * is checked inside the transaction.
    */
   async setActive(id: number, isActive: boolean, superAdminRoleName: string) {
     return prisma.$transaction(async (tx) => {
@@ -75,11 +75,6 @@ export const userRepository = {
       });
 
       if (!isActive) {
-        await tx.deviceToken.updateMany({
-          where: { userId: id, isActive: true },
-          data: { isActive: false },
-        });
-
         const activeSuperAdmins = await tx.user.count({
           where: {
             isActive: true,

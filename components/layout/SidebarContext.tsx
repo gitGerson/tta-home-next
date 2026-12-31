@@ -5,7 +5,6 @@ import React, {
   useContext,
   useState,
   useCallback,
-  useEffect,
 } from "react";
 import { usePathname } from "next/navigation";
 
@@ -26,15 +25,19 @@ const SidebarContext = createContext<SidebarContextValue>({
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const pathname = usePathname();
+  const [prevPathname, setPrevPathname] = useState(pathname);
+
+  // Automatically close mobile sidebar upon navigating to a new route
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (isMobileOpen) {
+      setIsMobileOpen(false);
+    }
+  }
 
   const openMobileSidebar = useCallback(() => setIsMobileOpen(true), []);
   const closeMobileSidebar = useCallback(() => setIsMobileOpen(false), []);
   const toggleMobileSidebar = useCallback(() => setIsMobileOpen((p) => !p), []);
-
-  // Automatically close mobile sidebar upon navigating to a new route
-  useEffect(() => {
-    setIsMobileOpen(false);
-  }, [pathname]);
 
   return (
     <SidebarContext.Provider
@@ -53,4 +56,3 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 export function useSidebar() {
   return useContext(SidebarContext);
 }
-

@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  serverExternalPackages: ["pdfkit"],
   experimental: {
     agentFeedback: true,
+    agentUpgrade: "security",
     authInterrupts: true,
   },
   cacheComponents: true,

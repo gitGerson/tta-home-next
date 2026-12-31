@@ -5,8 +5,8 @@ import { getSession } from "@/lib/auth";
 import LoginForm from "@/modules/auth/components/LoginForm";
 
 export const metadata: Metadata = {
-  title: "Tong Tji CRM | Login",
-  description: "Sign in with your LDAP account to access Tong Tji CRM",
+  title: "Tong Tji App | Login",
+  description: "Sign in with your LDAP account to access Tong Tji App",
 };
 
 interface LoginPageProps {

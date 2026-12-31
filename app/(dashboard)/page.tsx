@@ -1,22 +1,22 @@
-import { Suspense } from "react";
 import { Metadata } from "next";
-import { DashboardView } from "@/modules/reports/components/DashboardView";
-import { PermissionGuard } from "@/modules/rbac/components/PermissionGuard";
-import { ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
+import { Box, Flex, Heading, Text } from "@radix-ui/themes";
 
 export const metadata: Metadata = {
-  title: "Dashboard | Tong Tji CRM",
-  description: "Performa penanganan komplain pelanggan, pemenuhan SLA, dan beban kerja agen",
+  title: "Dashboard",
+  description: "Application starter kit dashboard",
 };
 
 export default function HomePage() {
   return (
-    <Suspense fallback={null}>
-      <PermissionGuard anyOf={ROUTE_PERMISSIONS.dashboard}>
-        <div className="w-full min-h-screen p-4 sm:p-6">
-          <DashboardView />
-        </div>
-      </PermissionGuard>
-    </Suspense>
+    <Box p={{ initial: "4", sm: "6" }} style={{ width: "100%", maxWidth: "100%" }}>
+      <Flex direction="column" gap="2">
+        <Heading as="h1" size={{ initial: "5", sm: "6" }} weight="medium">
+          Welcome
+        </Heading>
+        <Text size="2" color="gray">
+          Shell, authentication, RBAC, and user management are ready. Start adding your modules here.
+        </Text>
+      </Flex>
+    </Box>
   );
 }
