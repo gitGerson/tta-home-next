@@ -36,6 +36,7 @@ interface RoleModalProps {
 const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "users", label: "Users Management", prefix: "users." },
   { key: "roles", label: "Roles Management", prefix: "roles." },
+  { key: "chat", label: "Internal Chat", prefix: "chat." },
 ];
 
 export function RoleModal({

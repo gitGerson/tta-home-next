@@ -23,9 +23,12 @@ model User {
   guid           String?    @unique
   domain         String?
   isActive       Boolean    @default(true) @map("is_active") // false = disabled account, cannot sign in
-  tokenVersion   Int        @default(0) @map("token_version") // bump to revoke all issued sessions
+  tokenVersion   Int                @default(0) @map("token_version") // bump to revoke all issued sessions
   userRoles      UserRole[]
-  createdAt      DateTime   @default(now()) @map("created_at")
+  chatUserOne    ChatConversation[] @relation("ChatUserOne")
+  chatUserTwo    ChatConversation[] @relation("ChatUserTwo")
+  chatMessages   ChatMessage[]      @relation("ChatMessageSender")
+  createdAt      DateTime           @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
   @@map("users")
@@ -87,4 +90,58 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("system_settings")
+}
+
+// -----------------------------------------------------------------------------
+// Internal 1-on-1 User Chat
+// -----------------------------------------------------------------------------
+
+model ChatConversation {
+  id            String        @id @default(cuid())
+  directKey     String        @unique @map("direct_key") @db.VarChar(64) // "${minUserId}:${maxUserId}"
+  userOneId     Int           @map("user_one_id")
+  userTwoId     Int           @map("user_two_id")
+  userOneReadAt DateTime?     @map("user_one_read_at")
+  userTwoReadAt DateTime?     @map("user_two_read_at")
+  lastMessageAt DateTime?     @map("last_message_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  userOne       User          @relation("ChatUserOne", fields: [userOneId], references: [id], onDelete: Cascade)
+  userTwo       User          @relation("ChatUserTwo", fields: [userTwoId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+
+  @@index([userOneId, lastMessageAt])
+  @@index([userTwoId, lastMessageAt])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id             String           @id @default(cuid())
+  conversationId String           @map("conversation_id")
+  senderId       Int              @map("sender_id")
+  content        String           @db.Text
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User             @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    ChatAttachment[]
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatAttachment {
+  id         String      @id @default(cuid())
+  messageId  String      @map("message_id")
+  fileName   String      @map("file_name") @db.VarChar(255)
+  mimeType   String      @map("mime_type") @db.VarChar(128)
+  size       Int
+  storageKey String      @unique @map("storage_key") @db.VarChar(255)
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  message    ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("chat_attachments")
 }

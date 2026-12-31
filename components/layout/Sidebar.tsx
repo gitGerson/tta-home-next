@@ -7,11 +7,12 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   Home,
+  MessageSquare,
   Settings,
   LogOut,
   X,
 } from "lucide-react";
-import { Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
+import { Badge, Box, Flex, Text, Tooltip, IconButton } from "@radix-ui/themes";
 import { logoutAction } from "@/modules/auth/actions";
 import { hasAnyPerm, ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
 import { useSidebar } from "./SidebarContext";
@@ -25,14 +26,17 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
+  { title: "Chat", href: "/chat", icon: MessageSquare, requiredPermissions: ROUTE_PERMISSIONS.chat },
   { title: "Settings", href: "/settings", icon: Settings, requiredPermissions: ROUTE_PERMISSIONS.settings },
 ];
 
 export function Sidebar({
   permissions = [],
+  initialUnreadChatCount = 0,
 }: {
   userId?: number | null;
   permissions?: string[];
+  initialUnreadChatCount?: number;
 }) {
   const visibleNavItems = navItems.filter((item) =>
     hasAnyPerm(permissions, item.requiredPermissions)
@@ -166,7 +170,20 @@ export function Sidebar({
                 }}
               >
                 <Icon size={20} color={isActive ? "#ffffff" : "currentColor"} />
-                <Text size="2">{item.title}</Text>
+                <Text size="2" style={{ flex: 1 }}>
+                  {item.title}
+                </Text>
+                {item.href === "/chat" && initialUnreadChatCount > 0 && (
+                  <Badge
+                    color={isActive ? "gray" : "jade"}
+                    variant="solid"
+                    radius="full"
+                    size="1"
+                    style={{ fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {initialUnreadChatCount}
+                  </Badge>
+                )}
               </Link>
             );
           })}
@@ -446,6 +463,21 @@ export function Sidebar({
                       {item.title}
                     </Text>
                   </span>
+                  {!collapsed && item.href === "/chat" && initialUnreadChatCount > 0 && (
+                    <Badge
+                      color={isActive ? "gray" : "jade"}
+                      variant="solid"
+                      radius="full"
+                      size="1"
+                      style={{
+                        marginLeft: "auto",
+                        marginRight: "10px",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {initialUnreadChatCount}
+                    </Badge>
+                  )}
                 </Link>
               </Tooltip>
             );

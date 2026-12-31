@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getUserPermissions } from "@/lib/access";
+import { hasAnyPerm, ROUTE_PERMISSIONS } from "@/modules/rbac/navigation";
+import { chatService } from "@/modules/chat/services/chat.service";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider } from "@/components/layout/SidebarContext";
 import { Box, Flex } from "@radix-ui/themes";
@@ -20,6 +22,10 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
   }
 
   const permissions = await getUserPermissions(session.userId);
+  const canUseChat = hasAnyPerm(permissions, ROUTE_PERMISSIONS.chat);
+  const initialUnreadChatCount = canUseChat
+    ? await chatService.getTotalUnreadCount(session.userId)
+    : 0;
 
   return (
     <SidebarProvider>
@@ -32,7 +38,11 @@ async function SessionGuard({ children }: { children: React.ReactNode }) {
           backgroundColor: "var(--gray-1)",
         }}
       >
-        <Sidebar userId={session.userId} permissions={permissions} />
+        <Sidebar
+          userId={session.userId}
+          permissions={permissions}
+          initialUnreadChatCount={initialUnreadChatCount}
+        />
         <Box
           style={{
             flex: 1,

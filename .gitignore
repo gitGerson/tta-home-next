@@ -43,3 +43,6 @@ next-env.d.ts
 
 # production database backups made by scripts/deploy-docker.sh
 /backups/
+
+# private local chat attachment uploads
+/storage/

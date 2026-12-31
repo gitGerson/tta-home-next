@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { ROLES } from "@/modules/rbac/constants";
 import type { User } from "@prisma/client";
 
 export interface CreateUserData {
@@ -128,7 +129,7 @@ export const userRepository = {
       });
     }
 
-    return prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         username: data.username,
         password: data.password,
@@ -139,6 +140,19 @@ export const userRepository = {
         domain: data.domain || null,
       },
     });
+
+    // Assign default staff role to newly created LDAP users when present
+    const staffRole = await prisma.role.findUnique({
+      where: { name: ROLES.STAFF },
+      select: { id: true },
+    });
+    if (staffRole) {
+      await prisma.userRole.create({
+        data: { userId: created.id, roleId: staffRole.id },
+      });
+    }
+
+    return created;
   },
 };
 
