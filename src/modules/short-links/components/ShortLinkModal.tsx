@@ -1,15 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Box,
-  Button,
-  Callout,
-  Flex,
-  Switch,
-  Text,
-  TextField,
-} from "@radix-ui/themes";
+import { Box, Button, Callout, Flex, Text } from "@radix-ui/themes";
 import {
   AlertCircle,
   AlertTriangle,
@@ -18,6 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { AppDialog } from "@/components/overlays/AppDialog";
+import { FormInput, FormSwitch } from "@/components/form";
 import {
   checkSlugAvailabilityAction,
   createShortLinkAction,
@@ -86,12 +79,13 @@ export function ShortLinkModal({
   }
 
   const normalizedSlug = slug.trim().toLowerCase();
-  const slugChanged = Boolean(editingLink && normalizedSlug && normalizedSlug !== editingLink.slug);
+  const slugChanged = Boolean(
+    editingLink && normalizedSlug && normalizedSlug !== editingLink.slug
+  );
 
   // Live debounced slug check
   useEffect(() => {
-    if (!open) return;
-    if (!normalizedSlug) return;
+    if (!open || !normalizedSlug) return;
     if (editingLink && normalizedSlug === editingLink.slug) return;
 
     let cancelled = false;
@@ -198,40 +192,29 @@ export function ShortLinkModal({
             </Callout.Root>
           )}
 
-          {/* Name */}
-          <Flex direction="column" gap="1">
-            <Text as="label" htmlFor="sl-name" size="2" weight="medium">
-              Name <span style={{ color: "var(--red-10)" }}>*</span>
-            </Text>
-            <TextField.Root
-              id="sl-name"
-              placeholder="e.g. Official Instagram"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={255}
-            />
-          </Flex>
+          <FormInput
+            id="sl-name"
+            label="Name"
+            placeholder="e.g. Official Instagram"
+            value={name}
+            onChange={setName}
+            required
+            maxLength={255}
+          />
 
-          {/* Slug + Generate */}
-          <Flex direction="column" gap="1">
-            <Text as="label" htmlFor="sl-slug" size="2" weight="medium">
-              Slug <span style={{ color: "var(--red-10)" }}>*</span>
-            </Text>
-            <Flex gap="2" align="center">
-              <Box style={{ flex: 1 }}>
-                <TextField.Root
-                  id="sl-slug"
-                  placeholder="tongtji-ig"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
-                    setSlugStatus({ checking: false, available: null, message: "" });
-                  }}
-                  required
-                  maxLength={100}
-                />
-              </Box>
+          <FormInput
+            id="sl-slug"
+            label="Slug"
+            placeholder="tongtji-ig"
+            value={slug}
+            onChange={(val) => {
+              setSlug(val.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+              setSlugStatus({ checking: false, available: null, message: "" });
+            }}
+            required
+            maxLength={100}
+            error={slugStatus.available === false ? slugStatus.message : null}
+            action={
               <Button
                 type="button"
                 variant="outline"
@@ -243,34 +226,32 @@ export function ShortLinkModal({
                 <Dices size={14} />
                 <span>Generate</span>
               </Button>
-            </Flex>
-            <Text size="1" color="gray">
-              Lowercase letters, numbers, and hyphens (-) only.
-            </Text>
-            {slugStatus.message && (
-              <Flex align="center" gap="1">
-                {slugStatus.checking ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : slugStatus.available ? (
-                  <CheckCircle2 size={12} style={{ color: "var(--jade-11)" }} />
-                ) : (
-                  <AlertCircle size={12} style={{ color: "var(--red-11)" }} />
+            }
+            help={
+              <Flex direction="column" gap="1">
+                <span>Lowercase letters, numbers, and hyphens (-) only.</span>
+                {slugStatus.message && slugStatus.available !== false && (
+                  <Flex align="center" gap="1">
+                    {slugStatus.checking ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <CheckCircle2 size={12} style={{ color: "var(--jade-11)" }} />
+                    )}
+                    <Text
+                      size="1"
+                      style={{
+                        color: slugStatus.checking
+                          ? "var(--gray-10)"
+                          : "var(--jade-11)",
+                      }}
+                    >
+                      {slugStatus.message}
+                    </Text>
+                  </Flex>
                 )}
-                <Text
-                  size="1"
-                  style={{
-                    color: slugStatus.checking
-                      ? "var(--gray-10)"
-                      : slugStatus.available
-                        ? "var(--jade-11)"
-                        : "var(--red-11)",
-                  }}
-                >
-                  {slugStatus.message}
-                </Text>
               </Flex>
-            )}
-          </Flex>
+            }
+          />
 
           {/* Soft Green URL Preview Box */}
           <Box
@@ -309,52 +290,24 @@ export function ShortLinkModal({
             </Callout.Root>
           )}
 
-          {/* Redirect Link */}
-          <Flex direction="column" gap="1">
-            <Text as="label" htmlFor="sl-url" size="2" weight="medium">
-              Redirect Link <span style={{ color: "var(--red-10)" }}>*</span>
-            </Text>
-            <TextField.Root
-              id="sl-url"
-              type="url"
-              placeholder="https://example.com"
-              value={redirectLink}
-              onChange={(e) => setRedirectLink(e.target.value)}
-              required
-              maxLength={2048}
-            />
-            <Text size="1" color="gray">
-              Enter the full URL starting with https:// or http://
-            </Text>
-          </Flex>
+          <FormInput
+            id="sl-url"
+            type="url"
+            label="Redirect Link"
+            placeholder="https://example.com"
+            value={redirectLink}
+            onChange={setRedirectLink}
+            required
+            maxLength={2048}
+            help="Enter the full URL starting with https:// or http://"
+          />
 
-          {/* Direct Active Toggle */}
-          <Flex
-            align="center"
-            justify="between"
-            px="3"
-            py="2"
-            style={{
-              borderRadius: "8px",
-              border: "1px solid var(--gray-a4)",
-              backgroundColor: "var(--gray-a2)",
-            }}
-          >
-            <Flex direction="column">
-              <Text size="2" weight="medium">
-                Active
-              </Text>
-              <Text size="1" color="gray">
-                Inactive links return a 404 page.
-              </Text>
-            </Flex>
-            <Switch
-              checked={isActive}
-              onCheckedChange={setIsActive}
-              color="jade"
-              style={{ cursor: "pointer" }}
-            />
-          </Flex>
+          <FormSwitch
+            label="Active"
+            description="Inactive links return a 404 page."
+            checked={isActive}
+            onChange={setIsActive}
+          />
         </Flex>
       </form>
     </AppDialog>
