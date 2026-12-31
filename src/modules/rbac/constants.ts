@@ -22,6 +22,12 @@ export const PERMISSIONS = {
   SHORT_LINKS_READ_ALL: "short_links.read_all",
   SHORT_LINKS_MANAGE: "short_links.manage",
   SHORT_LINKS_DELETE: "short_links.delete",
+
+  // Share Files
+  SHARE_FILES_READ: "share_files.read",
+  SHARE_FILES_READ_ALL: "share_files.read_all",
+  SHARE_FILES_MANAGE: "share_files.manage",
+  SHARE_FILES_DELETE: "share_files.delete",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -69,6 +75,24 @@ export const INITIAL_PERMISSIONS: { name: string; description: string }[] = [
   {
     name: PERMISSIONS.SHORT_LINKS_DELETE,
     description: "Soft-delete, restore, and permanently delete short links",
+  },
+
+  // Share Files
+  {
+    name: PERMISSIONS.SHARE_FILES_READ,
+    description: "View own shared files and download QR codes",
+  },
+  {
+    name: PERMISSIONS.SHARE_FILES_READ_ALL,
+    description: "View and manage all users' shared files",
+  },
+  {
+    name: PERMISSIONS.SHARE_FILES_MANAGE,
+    description: "Upload, edit, and toggle active status of shared files",
+  },
+  {
+    name: PERMISSIONS.SHARE_FILES_DELETE,
+    description: "Soft-delete, restore, and permanently delete shared files",
   },
 ];
 

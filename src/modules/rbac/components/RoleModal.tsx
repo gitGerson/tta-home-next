@@ -38,6 +38,7 @@ const PERMISSION_DOMAINS: { key: string; label: string; prefix: string }[] = [
   { key: "roles", label: "Roles Management", prefix: "roles." },
   { key: "chat", label: "Internal Chat", prefix: "chat." },
   { key: "short_links", label: "Short Links", prefix: "short_links." },
+  { key: "share_files", label: "Share Files", prefix: "share_files." },
 ];
 
 export function RoleModal({

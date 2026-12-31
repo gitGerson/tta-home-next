@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronRight,
+  FileUp,
   Home,
   Link2,
   Settings,
@@ -27,6 +28,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: Home, requiredPermissions: ROUTE_PERMISSIONS.dashboard },
   { title: "Short Links", href: "/short-links", icon: Link2, requiredPermissions: ROUTE_PERMISSIONS.shortLinks },
+  { title: "Share Files", href: "/share-files", icon: FileUp, requiredPermissions: ROUTE_PERMISSIONS.shareFiles },
 ];
 
 export function Sidebar({
